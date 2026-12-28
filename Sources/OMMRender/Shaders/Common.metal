@@ -1,0 +1,194 @@
+#include <metal_stdlib>
+using namespace metal;
+
+constant float PI = 3.14159265359;
+constant float TAU = 6.28318530718;
+
+// Layouts mirror GPUTypes.swift.
+struct Frame {
+    float2 size;
+    float2 lightExtent;
+    float time, wall, dt, scale;
+    float4 ground, ground2, ink, accent;
+    float4 palette[8];
+    float sig[12];
+    float beatPhase, barPhase, bpm, duration;
+    float p[16];
+    float s[16];
+    float headroom, playing, seed, transparent;
+    int bar, beat, paletteCount, trackCount;
+    float lowUnit, highUnit, lowPitch, highPitch;
+    int chordRoot, chordQuality; float chordAge, keyTonic;
+    float dotFrom, dotTo, dotPhase, dotHop;
+    float dotRest, dotShow, dotVelocity, isLight;
+};
+
+struct Note {
+    float start, end, pitch, velocity;
+    float4 color;
+    int track, voice, next, flags;  // color.a is the note's presence while it waits: 0 hides it
+};
+
+struct Key {
+    float level, age, held, velocity;
+    float4 color;
+};
+
+struct BeatLine { float time, bar; };
+
+enum SignalIndex { Loudness, Bass, Mids, Treble, Attack, Density, Height, Tension, Beat, Bar };
+enum SharedParam { Glow, Reach, Ambient, Relief, Wall, Bloom, Grain, Vignette, Fringe, Exposure, Saturation, Contrast, Dot };
+enum NoteFlag { Drum = 1, Lead = 2 };
+
+constexpr sampler linearClamp(filter::linear, mip_filter::linear, address::clamp_to_edge);
+constexpr sampler linearRepeat(filter::linear, mip_filter::linear, address::repeat);
+constexpr sampler linearZero(filter::linear, mip_filter::linear, address::clamp_to_zero);
+
+inline float hash11(float p) { p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+inline float2 hash21(float p) { float3 q = fract(float3(p) * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+inline float3 hash31(float p) { float3 q = fract(float3(p) * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+inline float hash12(float2 p) { float3 q = fract(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+inline float2 hash22(float2 p) { float3 q = fract(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+
+inline float vnoise(float2 p) {
+    float2 i = floor(p), f = fract(p);
+    f = f * f * (3 - 2 * f);
+    return mix(mix(hash12(i), hash12(i + float2(1, 0)), f.x), mix(hash12(i + float2(0, 1)), hash12(i + float2(1, 1)), f.x), f.y);
+}
+inline float fbm(float2 p, int octaves) {
+    float sum = 0, amp = 0.5;
+    for (int i = 0; i < octaves; i++) { sum += amp * vnoise(p); p = float2x2(1.6, 1.2, -1.2, 1.6) * p + 17.3; amp *= 0.5; }
+    return sum;
+}
+inline float vnoise3(float3 p) {
+    float3 i = floor(p), f = fract(p);
+    f = f * f * (3 - 2 * f);
+    float n = i.x + i.y * 157.0 + 113.0 * i.z;
+    return mix(mix(mix(hash11(n), hash11(n + 1), f.x), mix(hash11(n + 157), hash11(n + 158), f.x), f.y),
+               mix(mix(hash11(n + 113), hash11(n + 114), f.x), mix(hash11(n + 270), hash11(n + 271), f.x), f.y), f.z);
+}
+
+inline float sdRoundBox(float2 p, float2 b, float r) {
+    r = min(r, min(b.x, b.y));
+    float2 q = abs(p) - b + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+inline float2x2 rot(float a) { float c = cos(a), s = sin(a); return float2x2(c, s, -s, c); }
+inline float luma(float3 c) { return dot(c, float3(0.2290, 0.6917, 0.0793)); }
+inline float fill(float d) { return saturate(0.5 - d); }
+
+inline float3 paletteAt(constant Frame &f, float t) {
+    int n = max(1, f.paletteCount);
+    float x = saturate(t) * float(n - 1);
+    int i = min(int(x), max(0, n - 2));
+    return mix(f.palette[i].rgb, f.palette[min(i + 1, n - 1)].rgb, smoothstep(0.0, 1.0, x - float(i)));
+}
+
+// Horizontal position of a key's centre, in white-key widths from C-1.
+inline bool isBlack(int pc) { return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; }
+inline float keyUnit(float pitch) {
+    constexpr float centers[12] = {0.5, 0.94, 1.5, 2.06, 2.5, 3.5, 3.91, 4.5, 5.0, 5.5, 6.09, 6.5};
+    int p = int(pitch + 0.5);
+    return float(p / 12) * 7.0 + centers[p % 12];
+}
+
+struct FullscreenOut { float4 position [[position]]; float2 uv; };
+vertex FullscreenOut fullscreenVertex(uint id [[vertex_id]]) {
+    float2 uv = float2((id << 1) & 2, id & 2);
+    return { float4(uv * 2 - 1, 0, 1), float2(uv.x, 1 - uv.y) };
+}
+
+inline float4 toClip(float2 px, float2 extent) { return float4(px.x / extent.x * 2 - 1, 1 - px.y / extent.y * 2, 0, 1); }
+inline float2 quadCorner(uint id) { return float2(id & 1, id >> 1) * 2 - 1; }
+
+// What a lit scene writes into the light buffers: glowing matter, plus coloured glass that filters light.
+struct LightOut {
+    float4 emission [[color(0)]];   // rgb premultiplied by density, a = density per light texel
+    float4 tint [[color(1)]];       // extra extinction per channel
+};
+inline LightOut emitter(float3 radiance, float density) { return { float4(radiance * density, density), float4(0) }; }
+inline LightOut glass(float3 color, float density) {
+    float3 c = color / max(0.05, max(color.r, max(color.g, color.b)));
+    return { float4(0, 0, 0, density * 0.12), float4((1 - c) * density, 0) };
+}
+
+// Radiance arriving from the four diagonal directions, held in the 2x2 tiles of cascade 0.
+struct Irradiance { float3 d[4]; };
+inline Irradiance irradianceAt(texture2d<float> cascade, float2 px, constant Frame &f) {
+    float2 uv = clamp(px / f.lightExtent, 0.002, 0.998);
+    float2 tile = float2(cascade.get_width(), cascade.get_height()) * 0.5;
+    float2 inset = 0.5 / tile;
+    uv = clamp(uv, inset, 1 - inset) * 0.5;
+    Irradiance out;
+    for (int i = 0; i < 4; i++) out.d[i] = cascade.sample(linearClamp, uv + float2(i & 1, i >> 1) * 0.5, level(0)).rgb;
+    return out;
+}
+inline float3 diffuse(Irradiance i, float2 slope) {
+    constexpr float2 dirs[4] = {float2(0.7071, 0.7071), float2(-0.7071, 0.7071), float2(-0.7071, -0.7071), float2(0.7071, -0.7071)};
+    float3 sum = 0;
+    for (int k = 0; k < 4; k++) sum += i.d[k] * max(0.0, 1.0 + dot(slope, dirs[k]));
+    sum *= 0.25;
+    return sum / (1 + 0.9 * luma(sum));  // eyes adapt: a big chord must not flood the room
+}
+inline float2 lightDirection(Irradiance i) {
+    constexpr float2 dirs[4] = {float2(0.7071, 0.7071), float2(-0.7071, 0.7071), float2(-0.7071, -0.7071), float2(0.7071, -0.7071)};
+    float2 sum = 0; float total = 1e-4;
+    for (int k = 0; k < 4; k++) { float l = luma(i.d[k]); sum += dirs[k] * l; total += l; }
+    return sum / total;
+}
+
+// The surface behind a lit scene. `wall` holds height gradient (rg) and albedo variation (b).
+inline float3 wallColor(constant Frame &f, float2 px, Irradiance light, texture2d<float> wall) {
+    float2 uv = px / f.size;
+    float3 albedo = mix(f.ground2.rgb, f.ground.rgb, smoothstep(0.0, 1.0, uv.y));
+    float relief = f.s[Relief];
+    float4 near = wall.sample(linearRepeat, px / (f.scale * 900.0));
+    float4 far = wall.sample(linearRepeat, px / (f.scale * 2600.0) + 0.37);
+    float2 slope = (near.rg * 2 - 1) * 1.4 + (far.rg * 2 - 1) * 1.3;
+    float3 e = diffuse(light, slope * relief * (f.isLight > 0 ? 1.4 : 2.6));
+    float grainy = 1 + ((near.b - 0.5) * 0.10 + (far.b - 0.5) * 0.30) * relief;
+    float raking = 1 + dot(slope, float2(-0.35, -0.6)) * relief * (f.isLight > 0 ? 0.22 : 0.7);
+    float day = 0.5 + f.s[Ambient];
+    if (f.isLight > 0) return albedo * grainy * raking * day + albedo * e * 0.85;
+    float3 bounce = mix(albedo, float3(luma(albedo)), 0.3) * 1.6 + 0.04;
+    return albedo * grainy * raking * day + bounce * e * 2.4;
+}
+
+// Light given off by a sounding note. Ink on paper does not shine, so on light grounds only colour carries.
+inline float3 noteLight(constant Frame &f, float3 color, int flags, float strength) {
+    float lead = (flags & Lead) ? 1.0 : 0.16;
+    if (f.isLight > 0) {
+        float top = max(color.r, max(color.g, color.b)), low = min(color.r, min(color.g, color.b));
+        lead *= saturate((top - low) / max(top, 0.02) * 1.2 - 0.25);
+    }
+    return color * strength * lead * f.s[Glow];
+}
+
+// MARK: The dot
+
+struct DotOut { float4 position [[position]]; float2 local; float2 center; float radius; };
+inline float dotRadius(constant Frame &f) { return f.size.y * 0.0125 * f.s[Dot]; }
+// Squash on landing, settling like a dropped ball. Returns (across, along) scale.
+inline float2 dotShape(constant Frame &f) {
+    float squash = f.dotHop > 0 && f.dotPhase > 0 ? -0.10 * abs(1 - 2 * f.dotPhase) * f.dotHop : 0.30 * exp(-f.dotRest * 13) * cos(f.dotRest * 34);
+    return float2(1 + squash * 0.8, 1 - squash);
+}
+inline float dotLift(constant Frame &f) { return 4 * f.dotPhase * (1 - f.dotPhase) * f.dotHop; }
+inline DotOut placeDot(uint vid, float2 center, float2 shape, constant Frame &f, float2 extent) {
+    float r = dotRadius(f);
+    float2 q = quadCorner(vid) * (r + 3 * f.scale) * 1.4;
+    DotOut o;
+    o.position = f.dotShow > 0.001 && f.s[Dot] > 0.01 ? toClip(center + q * shape, extent) : float4(2, 2, 0, 1);
+    o.local = q; o.center = center; o.radius = r;
+    return o;
+}
+fragment LightOut dotLight(DotOut in [[stage_in]], constant Frame &f [[buffer(1)]]) {
+    if (length(in.local) > in.radius) discard_fragment();
+    float strike = 1 + 1.6 * exp(-f.dotRest * 5) * f.dotVelocity;
+    return emitter(f.accent.rgb * f.dotShow * f.s[Glow] * strike * (f.isLight > 0 ? 2.6 : 4.2), 0.7);
+}
+fragment float4 dotFragment(DotOut in [[stage_in]], constant Frame &f [[buffer(1)]]) {
+    float a = fill(length(in.local) - in.radius) * f.dotShow;
+    float3 c = f.accent.rgb * (f.isLight > 0 ? 1.0 : 1.12 + 0.5 * exp(-f.dotRest * 6));
+    return float4(c * a, a);
+}

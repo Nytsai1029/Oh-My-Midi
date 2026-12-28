@@ -1,0 +1,298 @@
+import Foundation
+import OMMCore
+
+public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
+    case roll, line, ink, strings, record, lattice, nave, garden, lab
+    public var id: String { rawValue }
+    public static let stage: [SceneKind] = allCases.filter { $0 != .roll }
+
+    public var name: String {
+        switch self {
+        case .roll: "Piano Roll"
+        case .line: "Line"
+        case .ink: "Ink"
+        case .strings: "Strings"
+        case .record: "Record"
+        case .lattice: "Lattice"
+        case .nave: "Nave"
+        case .garden: "Garden"
+        case .lab: "Shader Lab"
+        }
+    }
+
+    /// Scenes whose picture is lit by the notes themselves.
+    public var isLit: Bool { [.roll, .line, .strings, .record, .lattice].contains(self) }
+}
+
+public enum ColorMapping: String, Codable, CaseIterable, Sendable, Identifiable {
+    case lead, track, pitch, register, velocity, harmony
+    public var id: String { rawValue }
+    public var name: String {
+        switch self {
+        case .lead: "Melody"
+        case .track: "Track"
+        case .pitch: "Pitch"
+        case .register: "Register"
+        case .velocity: "Velocity"
+        case .harmony: "Harmony"
+        }
+    }
+}
+
+public struct Palette: Codable, Hashable, Sendable, Identifiable {
+    public var name: String
+    /// Lower and upper colour of the background.
+    public var ground: String
+    public var ground2: String
+    public var ink: String
+    public var accent: String
+    /// Used only by the multi-colour mappings.
+    public var colors: [String]
+    public var id: String { name }
+
+    public init(_ name: String, ground: String, ground2: String, ink: String, accent: String, colors: [String]) {
+        self.name = name
+        self.ground = ground
+        self.ground2 = ground2
+        self.ink = ink
+        self.accent = accent
+        self.colors = colors
+    }
+
+    /// Dark ink on a light ground. Decides whether sounding notes deepen or light up.
+    public var isLight: Bool { LCH(LinearColor(hex: ground)).l > LCH(LinearColor(hex: ink)).l }
+
+    public static func contrast(_ a: String, _ b: String) -> Float {
+        func y(_ hex: String) -> Float {
+            let s = LinearColor(hex: hex).srgb
+            return 0.2126 * LinearColor.decode(s.x) + 0.7152 * LinearColor.decode(s.y) + 0.0722 * LinearColor.decode(s.z)
+        }
+        let (low, high) = (min(y(a), y(b)), max(y(a), y(b)))
+        return (high + 0.05) / (low + 0.05)
+    }
+}
+
+public struct Patch: Codable, Hashable, Sendable, Identifiable {
+    public var signal: Signal
+    public var target: String
+    /// Share of the parameter's range added when the signal is at full scale. May be negative.
+    public var amount: Float
+    public var id: String { target + "." + signal.rawValue }
+    public init(signal: Signal, target: String, amount: Float) {
+        self.signal = signal
+        self.target = target
+        self.amount = amount
+    }
+}
+
+public struct WordItem: Codable, Hashable, Sendable, Identifiable {
+    public enum Kind: String, Codable, CaseIterable, Sendable { case title, composer, chord, lyric, bar, custom }
+    public enum Face: String, Codable, CaseIterable, Sendable { case sans, wide, serif, rounded, condensed }
+
+    public var kind: Kind
+    public var isOn = false
+    public var text = ""
+    public var face: Face = .sans
+    public var weight: Float = 0.5
+    /// Cap size as a share of the picture's height.
+    public var size: Float = 0.05
+    public var x: Float = 0.5
+    public var y: Float = 0.5
+    /// Titles can leave once the music is under way.
+    public var introOnly = false
+    public var id: String { kind.rawValue }
+
+    public init(_ kind: Kind, isOn: Bool = false, face: Face = .sans, weight: Float = 0.5, size: Float = 0.05, x: Float, y: Float, introOnly: Bool = false) {
+        self.kind = kind
+        self.isOn = isOn
+        self.face = face
+        self.weight = weight
+        self.size = size
+        self.x = x
+        self.y = y
+        self.introOnly = introOnly
+    }
+
+    public static let defaults: [WordItem] = [
+        WordItem(.title, face: .sans, weight: 0.70, size: 0.072, x: 0.05, y: 0.115, introOnly: true),
+        WordItem(.composer, face: .sans, weight: 0.42, size: 0.018, x: 0.05, y: 0.185, introOnly: true),
+        WordItem(.chord, face: .sans, weight: 0.42, size: 0.072, x: 0.95, y: 0.115),
+        WordItem(.lyric, face: .serif, weight: 0.42, size: 0.045, x: 0.05, y: 0.86),
+        WordItem(.bar, face: .sans, weight: 0.42, size: 0.018, x: 0.95, y: 0.95),
+        WordItem(.custom, face: .sans, weight: 0.5, size: 0.018, x: 0.05, y: 0.95),
+    ]
+}
+
+public struct ParameterSpec: Hashable, Sendable, Identifiable {
+    public var key: String
+    public var name: String
+    public var range: ClosedRange<Float>
+    public var standard: Float
+    public var options: [String]
+    public var id: String { key }
+    public var isChoice: Bool { !options.isEmpty }
+
+    init(_ key: String, _ name: String, _ range: ClosedRange<Float>, _ standard: Float) {
+        self.key = key; self.name = name; self.range = range; self.standard = standard; options = []
+    }
+    init(_ key: String, _ name: String, options: [String], _ standard: Float = 0) {
+        self.key = key; self.name = name; self.options = options; self.standard = standard
+        range = 0...Float(max(1, options.count - 1))
+    }
+}
+
+public enum Schema {
+    /// Order matches `SharedParam` in Common.metal.
+    public static let shared: [ParameterSpec] = [
+        .init("glow", "Light", 0...2, 0.8),
+        .init("reach", "Reach", 0...1, 0.75),
+        .init("ambient", "Daylight", 0...1, 0.5),
+        .init("relief", "Texture", 0...1, 0.12),
+        .init("wall", "Surface", options: ["Smooth", "Plaster", "Linen", "Brushed", "Paper"], 1),
+        .init("bloom", "Bloom", 0...1, 0.08),
+        .init("grain", "Grain", 0...1, 0.10),
+        .init("vignette", "Vignette", 0...1, 0),
+        .init("fringe", "Fringe", 0...1, 0),
+        .init("exposure", "Exposure", -2...2, 0),
+        .init("saturation", "Saturation", -1...1, 0),
+        .init("contrast", "Contrast", -0.5...0.5, 0),
+        .init("dot", "Dot", 0...2, 1),
+    ]
+    public static let light = Array(shared[0...4])
+    public static let lens = Array(shared[5...11])
+    public static let dot = shared[12]
+
+    /// Order gives the index into `Frame.p` in each scene's shader.
+    public static func scene(_ kind: SceneKind) -> [ParameterSpec] {
+        switch kind {
+        case .roll: [
+            .init("direction", "Motion", options: ["Fall", "Rise", "Across"]),
+            .init("seconds", "Look-ahead", 1.2...10, 4),
+            .init("keyboard", "Keyboard", 0...1.6, 1),
+            .init("round", "Corners", 0...1, 0.25),
+            .init("width", "Note width", 0.2...1.15, 0.86),
+            .init("material", "Material", options: ["Solid", "Glass", "Wire"]),
+            .init("sparks", "Sparks", 0...1, 0),
+            .init("grid", "Guides", 0...1, 0.4),
+            .init("range", "Keys", options: ["Fit song", "All 88"]),
+        ]
+        case .line: [
+            .init("seconds", "Time span", 3...20, 9),
+            .init("playhead", "Playhead", 0.05...0.95, 0.38),
+            .init("weight", "Line weight", 0.2...3, 1),
+            .init("spread", "Height", 0.2...1, 0.56),
+            .init("sway", "Sway", 0...1, 0.5),
+            .init("voices", "Other voices", 0...1, 0.7),
+            .init("trail", "Afterimage", 0...1, 0.6),
+        ]
+        case .ink: [
+            .init("placement", "Placement", options: ["Keys", "Wander", "Ring"], 1),
+            .init("drop", "Drop size", 0.1...2, 0.8),
+            .init("flow", "Current", 0...1, 0.45),
+            .init("swirl", "Swirl", 0...1, 0.5),
+            .init("dry", "Drying", 0...1, 0.35),
+            .init("strength", "Strength", 0.2...2, 1),
+            .init("granulate", "Granulation", 0...1, 0.4),
+            .init("rim", "Edges", 0...1, 0.5),
+        ]
+        case .strings: [
+            .init("swing", "Swing", 0.1...2, 1),
+            .init("ring", "Ring", 0.2...4, 1.6),
+            .init("gauge", "Gauge", 0.3...3, 1),
+            .init("curve", "Curve", 0...1, 0.6),
+            .init("lean", "Lean", 0...1, 0.35),
+            .init("overtones", "Overtones", 0...1, 0.4),
+        ]
+        case .record: [
+            .init("turn", "Seconds per turn", 4...40, 16),
+            .init("groove", "Groove", 0...1, 0.5),
+            .init("size", "Size", 0.5...2, 1.25),
+            .init("offset", "Offset", 0...1, 0.62),
+            .init("thick", "Note width", 0.3...2, 1),
+            .init("memory", "Memory", 0...1, 0.75),
+        ]
+        case .lattice: [
+            .init("zoom", "Zoom", 0.5...2, 1),
+            .init("follow", "Follow", 0...1, 0.6),
+            .init("weight", "Weight", 0.3...2, 1),
+            .init("path", "Path", 0...1, 0.7),
+            .init("names", "Names", 0...1, 1),
+        ]
+        case .nave: [
+            .init("speed", "Speed", 2...20, 7),
+            .init("eye", "Eye height", 0.2...3, 1.0),
+            .init("haze", "Haze", 0...1, 0.45),
+            .init("ribs", "Ribs", 0...1, 0.7),
+            .init("floor", "Polished floor", 0...1, 0.45),
+            .init("sway", "Camera sway", 0...1, 0.3),
+        ]
+        case .garden: [
+            .init("bars", "Bars per bed", 4...32, 12),
+            .init("bloom", "Bloom size", 0.4...2, 1),
+            .init("stems", "Stems", 0...1, 1),
+            .init("wind", "Wind", 0...1, 0.4),
+            .init("lift", "Paper lift", 0...1, 0.5),
+            .init("cut", "Scissor cut", 0...1, 0.5),
+        ]
+        case .lab: (1...6).map { ParameterSpec("knob\($0)", "Knob \($0)", 0...1, 0.5) }
+        }
+    }
+
+    public static func all(for kind: SceneKind) -> [ParameterSpec] { scene(kind) + shared }
+    static func sceneKey(_ kind: SceneKind, _ key: String) -> String { "\(kind.rawValue).\(key)" }
+}
+
+public struct Look: Codable, Hashable, Identifiable, Sendable {
+    public var id = UUID()
+    public var name: String
+    public var scene: SceneKind
+    public var palette: Palette
+    public var mapping: ColorMapping
+    /// Keys are `scene.parameter` for scene parameters and plain names for shared ones. Missing keys take the default.
+    public var values: [String: Float] = [:]
+    public var patches: [Patch] = []
+    public var words: [WordItem] = WordItem.defaults
+    public var shader: String = ""
+
+    public init(_ name: String, _ scene: SceneKind, _ palette: Palette, _ mapping: ColorMapping = .lead,
+                _ values: [String: Float] = [:], patches: [Patch] = []) {
+        self.name = name
+        self.scene = scene
+        self.palette = palette
+        self.mapping = mapping
+        self.patches = patches
+        let own = Set(Schema.scene(scene).map(\.key))
+        for (key, value) in values { self.values[own.contains(key) ? Schema.sceneKey(scene, key) : key] = value }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decode(String.self, forKey: .name)
+        scene = try c.decode(SceneKind.self, forKey: .scene)
+        palette = try c.decode(Palette.self, forKey: .palette)
+        mapping = try c.decodeIfPresent(ColorMapping.self, forKey: .mapping) ?? .lead
+        values = try c.decodeIfPresent([String: Float].self, forKey: .values) ?? [:]
+        patches = try c.decodeIfPresent([Patch].self, forKey: .patches) ?? []
+        words = try c.decodeIfPresent([WordItem].self, forKey: .words) ?? WordItem.defaults
+        shader = try c.decodeIfPresent(String.self, forKey: .shader) ?? ""
+    }
+
+    public func storageKey(_ spec: ParameterSpec) -> String {
+        Schema.shared.contains { $0.key == spec.key } ? spec.key : Schema.sceneKey(scene, spec.key)
+    }
+    public func value(_ spec: ParameterSpec) -> Float { values[storageKey(spec)] ?? spec.standard }
+    public mutating func set(_ spec: ParameterSpec, _ value: Float) {
+        values[storageKey(spec)] = min(spec.range.upperBound, max(spec.range.lowerBound, value))
+    }
+    public func patches(for spec: ParameterSpec) -> [Patch] { patches.filter { $0.target == storageKey(spec) } }
+
+    /// The value after every patched signal has been added.
+    public func resolved(_ spec: ParameterSpec, _ signals: SignalFrame) -> Float {
+        var value = value(spec)
+        guard !patches.isEmpty, !spec.isChoice else { return value }
+        let key = storageKey(spec), span = spec.range.upperBound - spec.range.lowerBound
+        for patch in patches where patch.target == key { value += patch.amount * signals[patch.signal] * span }
+        return min(spec.range.upperBound, max(spec.range.lowerBound, value))
+    }
+}

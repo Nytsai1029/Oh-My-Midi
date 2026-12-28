@@ -1,0 +1,230 @@
+import Foundation
+import Metal
+import OMMCore
+import simd
+
+/// What the caller knows about one frame.
+public struct FrameInput {
+    public var field: NoteField
+    public var look: Look
+    public var time: Double
+    public var dt: Double
+    /// Monotonic clock that keeps running while the music is paused.
+    public var wall: Double
+    public var isPlaying = true
+    public var scale: Float = 2
+    /// Brightest displayable value relative to SDR white.
+    public var headroom: Float = 1
+    public var transparent = false
+    public var title = ""
+    public var composer = ""
+    public var lyric: (text: String, start: Double, end: Double)?
+
+    public init(field: NoteField, look: Look, time: Double, dt: Double, wall: Double) {
+        self.field = field
+        self.look = look
+        self.time = time
+        self.dt = dt
+        self.wall = wall
+    }
+}
+
+/// Per-frame state handed to a scene.
+final class SceneContext {
+    let gpu: RenderContext
+    let commands: MTLCommandBuffer
+    let input: FrameInput
+    let signals: SignalFrame
+    let keys: [GPUKey]
+    var frame: GPUFrame
+    /// Scene parameters after patches, by schema order.
+    let params: [Float]
+
+    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float]) {
+        self.gpu = gpu
+        self.commands = commands
+        self.input = input
+        self.signals = signals
+        self.frame = frame
+        self.params = params
+        keys = input.field.keys(at: input.time)
+    }
+
+    var field: NoteField { input.field }
+    var time: Double { input.time }
+    var size: SIMD2<Float> { frame.size }
+}
+
+protocol SceneRenderer: AnyObject {
+    init(_ gpu: RenderContext)
+    func draw(_ c: SceneContext, into target: MTLTexture)
+}
+
+extension MTLRenderCommandEncoder {
+    func setFrame(_ frame: inout GPUFrame, index: Int = 1) {
+        setVertexBytes(&frame, length: MemoryLayout<GPUFrame>.stride, index: index)
+        setFragmentBytes(&frame, length: MemoryLayout<GPUFrame>.stride, index: index)
+    }
+    func setKeys(_ keys: [GPUKey], index: Int = 3) {
+        keys.withUnsafeBytes {
+            setVertexBytes($0.baseAddress!, length: $0.count, index: index)
+            setFragmentBytes($0.baseAddress!, length: $0.count, index: index)
+        }
+    }
+    func fullscreen() { drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3) }
+    func quads(_ count: Int, base: Int = 0) {
+        guard count > 0 else { return }
+        drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count, baseInstance: base)
+    }
+}
+
+/// Light transport for flat scenes: renders emission and tint, then gathers radiance with cascades.
+final class Lumen {
+    private let gpu: RenderContext
+    private static let cascades = 6
+    /// Light texels over the height of the picture. Fixed, so a look is lit the same at any resolution.
+    private static let rows = 480
+
+    private var emission: MTLTexture!, tint: MTLTexture!
+    private var front: MTLTexture!, back: MTLTexture!
+    private var size = SIMD2<Float>()
+    private(set) var extent = SIMD2<Float>()
+    var result: MTLTexture { front }
+
+    init(_ gpu: RenderContext) { self.gpu = gpu }
+
+    func resize(_ size: SIMD2<Float>) {
+        guard size != self.size else { return }
+        self.size = size
+        let block = 1 << (Self.cascades - 1)
+        let factor = size.y / Float(Self.rows)
+        let columns = (Int((size.x / factor).rounded(.up)) + block - 1) / block * block
+        extent = SIMD2(Float(columns), Float(Self.rows)) * factor
+        emission = gpu.texture(columns, Self.rows, mips: true)
+        tint = gpu.texture(columns, Self.rows, mips: true)
+        front = gpu.texture(columns * 2, Self.rows * 2)
+        back = gpu.texture(columns * 2, Self.rows * 2)
+    }
+
+    static let formats: [MTLPixelFormat] = [.rgba16Float, .rgba16Float]
+
+    func solve(_ commands: MTLCommandBuffer, reach: Float, draw: (MTLRenderCommandEncoder) -> Void) {
+        commands.pass([emission, tint], draw)
+        let blit = commands.makeBlitCommandEncoder()!
+        blit.generateMipmaps(for: emission)
+        blit.generateMipmaps(for: tint)
+        blit.endEncoding()
+
+        struct Info { var index: Int32, count: Int32, base: Float, reach: Float }
+        let encoder = commands.makeComputeCommandEncoder()!
+        for index in stride(from: Self.cascades - 1, through: 0, by: -1) {
+            var info = Info(index: Int32(index), count: Int32(Self.cascades), base: 1, reach: 0.03 * (1 - reach) * (1 - reach))
+            encoder.setBytes(&info, length: 16, index: 0)
+            encoder.dispatch(gpu.compute("Lumen", "lumenCascade"), textures: [back, front, emission, tint])
+            swap(&front, &back)
+        }
+        encoder.endEncoding()
+    }
+}
+
+/// Base for scenes whose notes light a wall behind them.
+class LitScene: SceneRenderer {
+    let gpu: RenderContext
+    let lumen: Lumen
+
+    required init(_ gpu: RenderContext) {
+        self.gpu = gpu
+        lumen = Lumen(gpu)
+    }
+
+    func prepare(_ c: SceneContext) {}
+    func drawLight(_ encoder: MTLRenderCommandEncoder, _ c: SceneContext) {}
+    func drawColor(_ encoder: MTLRenderCommandEncoder, _ c: SceneContext) {}
+
+    final func draw(_ c: SceneContext, into target: MTLTexture) {
+        lumen.resize(c.size)
+        c.frame.lightExtent = lumen.extent
+        prepare(c)
+        lumen.solve(c.commands, reach: c.frame.s.0.y) { encoder in
+            encoder.setFrame(&c.frame)
+            var extent = lumen.extent
+            encoder.setVertexBytes(&extent, length: 8, index: 2)
+            encoder.setKeys(c.keys)
+            drawLight(encoder, c)
+        }
+        c.commands.pass([target]) { encoder in
+            encoder.setFrame(&c.frame)
+            var extent = c.size
+            encoder.setVertexBytes(&extent, length: 8, index: 2)
+            encoder.setKeys(c.keys)
+            encoder.setFragmentTexture(lumen.result, index: 0)
+            encoder.setFragmentTexture(gpu.wall(Int(c.frame.s.1.x + 0.5)), index: 1)
+            drawColor(encoder, c)
+        }
+    }
+}
+
+extension LitScene {
+    func drawDotLight(_ encoder: MTLRenderCommandEncoder, _ file: String, _ vertex: String) {
+        encoder.setRenderPipelineState(gpu.render(file, vertex, "dotLight", formats: Lumen.formats))
+        encoder.quads(1)
+    }
+    func drawDot(_ encoder: MTLRenderCommandEncoder, _ file: String, _ vertex: String) {
+        encoder.setRenderPipelineState(gpu.render(file, vertex, "dotFragment", blend: .over))
+        encoder.quads(1)
+    }
+}
+
+final class RollScene: LitScene {
+    private var notes = 0..<0
+    private var sparks = 0..<0
+    private var beats: [GPUBeat] = []
+
+    override func prepare(_ c: SceneContext) {
+        let seconds = Double(c.params[1])
+        let rising = c.params[0] == 1
+        let from = rising ? c.time - seconds : c.time, to = rising ? c.time : c.time + seconds * 1.02
+        notes = c.field.window(from: from, to: to)
+        sparks = c.field.window(from: c.time - 1.4, to: c.time)
+        beats = c.field.beats(from: from, to: to)
+    }
+
+    override func drawLight(_ encoder: MTLRenderCommandEncoder, _ c: SceneContext) {
+        encoder.setRenderPipelineState(gpu.render("Roll", "rollNoteVertex", "rollNoteLight", formats: Lumen.formats))
+        encoder.setVertexBuffer(c.field.buffer, offset: 0, index: 0)
+        var every = Int32(-1)
+        encoder.setVertexBytes(&every, length: 4, index: 5)
+        encoder.quads(notes.count, base: notes.lowerBound)
+        drawDotLight(encoder, "Roll", "rollDotVertex")
+    }
+
+    override func drawColor(_ encoder: MTLRenderCommandEncoder, _ c: SceneContext) {
+        encoder.setRenderPipelineState(gpu.render("Roll", "fullscreenVertex", "rollBackdrop"))
+        encoder.fullscreen()
+        if !beats.isEmpty, c.params[7] > 0 {
+            encoder.setRenderPipelineState(gpu.render("Roll", "rollBeatVertex", "rollBeatFragment", blend: .over))
+            encoder.setVertexBytes(beats, length: beats.count * 8, index: 0)
+            encoder.quads(beats.count)
+        }
+        encoder.setVertexBuffer(c.field.buffer, offset: 0, index: 0)
+        if c.params[5] != 2 {
+            encoder.setRenderPipelineState(gpu.render("Roll", "rollShadowVertex", "rollShadowFragment", blend: .over))
+            encoder.quads(notes.count, base: notes.lowerBound)
+        }
+        encoder.setRenderPipelineState(gpu.render("Roll", "rollNoteVertex", "rollNoteFragment", blend: .over))
+        for rank in 0..<3 {
+            var rank = Int32(rank)
+            encoder.setVertexBytes(&rank, length: 4, index: 5)
+            encoder.quads(notes.count, base: notes.lowerBound)
+        }
+        var perNote = Int32((c.params[6] * 30).rounded())
+        if perNote > 0, !sparks.isEmpty {
+            encoder.setRenderPipelineState(gpu.render("Roll", "rollSparkVertex", "rollSparkFragment", blend: .over))
+            encoder.setVertexBytes(&perNote, length: 4, index: 3)
+            encoder.quads(sparks.count * Int(perNote), base: sparks.lowerBound * Int(perNote))
+        }
+        encoder.setRenderPipelineState(gpu.render("Roll", "rollDotShadowVertex", "rollDotShadowFragment", blend: .over))
+        encoder.quads(1)
+        drawDot(encoder, "Roll", "rollDotVertex")
+    }
+}

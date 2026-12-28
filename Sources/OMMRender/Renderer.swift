@@ -1,0 +1,206 @@
+import CoreGraphics
+import Foundation
+import Metal
+import OMMCore
+import simd
+
+/// Draws one picture per call. Holds simulation state, so use one instance per output.
+public final class Renderer {
+    public enum Output { case display, file }
+
+    let gpu: RenderContext
+    private var scenes: [SceneKind: SceneRenderer] = [:]
+    private let words: WordPress
+    private var size = SIMD2<Int>()
+    private var hdr: MTLTexture!, other: MTLTexture!, wordLayer: MTLTexture!
+    private var bloomDown: [MTLTexture] = [], bloomUp: [MTLTexture] = []
+    private var lowUnit: Float?, highUnit: Float?
+    private var outgoing: (look: Look, started: Double)?
+    private var currentLook: Look?
+    /// Seconds a scene change takes. Zero cuts.
+    public var transition = 1.1
+
+    public init(_ gpu: RenderContext = .shared) {
+        self.gpu = gpu
+        words = WordPress(gpu)
+    }
+
+    public func reset() {
+        scenes = [:]
+        outgoing = nil
+        currentLook = nil
+        lowUnit = nil
+    }
+
+    public func wordFrame(_ kind: WordItem.Kind) -> CGRect? { words.frames[kind] }
+
+    /// Compile error from the shader lab, if the current source is broken.
+    public var labError: String? { (scenes[.lab] as? LabScene)?.error }
+
+    private func scene(_ kind: SceneKind) -> SceneRenderer {
+        if let scene = scenes[kind] { return scene }
+        let type: SceneRenderer.Type = switch kind {
+        case .roll: RollScene.self
+        case .line: LineScene.self
+        case .ink: InkScene.self
+        case .strings: StringsScene.self
+        case .record: RecordScene.self
+        case .lattice: LatticeScene.self
+        case .nave: NaveScene.self
+        case .garden: GardenScene.self
+        case .lab: LabScene.self
+        }
+        let scene = type.init(gpu)
+        scenes[kind] = scene
+        return scene
+    }
+
+    private func resize(_ width: Int, _ height: Int) {
+        guard size != SIMD2(width, height) else { return }
+        size = SIMD2(width, height)
+        hdr = gpu.texture(width, height)
+        other = nil
+        wordLayer = nil
+        bloomDown = []
+        bloomUp = []
+        // Start from a fixed row count so bloom spreads equally at every resolution.
+        var h = min(height, 540), w = max(1, width * min(height, 540) / height)
+        for _ in 0..<7 {
+            bloomDown.append(gpu.texture(w, h))
+            bloomUp.append(gpu.texture(w, h))
+            w = max(2, w / 2)
+            h = max(2, h / 2)
+        }
+    }
+
+    public func draw(_ input: FrameInput, to target: MTLTexture, commands: MTLCommandBuffer, output: Output) {
+        resize(target.width, target.height)
+        let context = makeContext(input, input.look, commands)
+
+        if let current = currentLook, current.scene != input.look.scene, transition > 0 {
+            outgoing = (current, input.wall)
+        }
+        currentLook = input.look
+
+        var mix: Float = 0
+        if let leaving = outgoing {
+            let t = Float((input.wall - leaving.started) / transition)
+            if t >= 1 || leaving.look.scene == input.look.scene {
+                scenes[leaving.look.scene] = nil
+                outgoing = nil
+            } else {
+                mix = max(0.001, t * t * (3 - 2 * t))
+                if other == nil { other = gpu.texture(size.x, size.y) }
+                scene(leaving.look.scene).draw(makeContext(input, leaving.look, commands), into: other)
+            }
+        }
+        scene(input.look.scene).draw(context, into: hdr)
+
+        encodeBloom(commands, threshold: input.look.palette.isLight ? 1.05 : 0.55)
+        let hasWords = words.draw(context) {
+            if wordLayer == nil { wordLayer = gpu.texture(size.x, size.y) }
+            return wordLayer
+        }
+
+        struct Info { var mode: Float; var hdr: Float = 0; var mix: Float; var pad: Float = 0 }
+        var info = Info(mode: output == .display ? 0 : 1, mix: mix)
+        commands.pass([target]) { encoder in
+            encoder.setRenderPipelineState(gpu.render("Post", "fullscreenVertex", "finalFragment", formats: [target.pixelFormat]))
+            encoder.setFragmentBytes(&context.frame, length: MemoryLayout<GPUFrame>.stride, index: 0)
+            encoder.setFragmentBytes(&info, length: 16, index: 1)
+            encoder.setFragmentTexture(hdr, index: 0)
+            encoder.setFragmentTexture(bloomUp[0], index: 1)
+            encoder.setFragmentTexture(hasWords ? wordLayer : gpu.black, index: 2)
+            encoder.setFragmentTexture(mix > 0 ? other : gpu.black, index: 3)
+            encoder.fullscreen()
+        }
+    }
+
+    private func encodeBloom(_ commands: MTLCommandBuffer, threshold: Float) {
+        let encoder = commands.makeComputeCommandEncoder()!
+        for index in bloomDown.indices {
+            var info = SIMD4<Float>(index == 0 ? 1 : 0, threshold, 0, 0)
+            encoder.setBytes(&info, length: 16, index: 0)
+            encoder.dispatch(gpu.compute("Post", "bloomDown"), textures: [bloomDown[index], index == 0 ? hdr : bloomDown[index - 1]])
+        }
+        let last = bloomDown.count - 1
+        for index in stride(from: last - 1, through: 0, by: -1) {
+            var info = SIMD4<Float>(0.92, 0.55, 0, 0)
+            encoder.setBytes(&info, length: 16, index: 0)
+            encoder.dispatch(gpu.compute("Post", "bloomUp"), textures: [bloomUp[index], index == last - 1 ? bloomDown[last] : bloomUp[index + 1], bloomDown[index]])
+        }
+        encoder.endEncoding()
+    }
+
+    private func makeContext(_ input: FrameInput, _ look: Look, _ commands: MTLCommandBuffer) -> SceneContext {
+        let signals = input.field.signals(at: input.time)
+        let params = Schema.scene(look.scene).map { look.resolved($0, signals) }
+        let shared = Schema.shared.map { look.resolved($0, signals) }
+        let palette = look.palette
+
+        var frame = GPUFrame()
+        frame.size = SIMD2(Float(size.x), Float(size.y))
+        frame.lightExtent = frame.size
+        frame.time = Float(input.time)
+        frame.wall = Float(input.wall)
+        frame.dt = Float(input.dt)
+        frame.scale = input.scale
+        let ground = LinearColor(hex: palette.ground)
+        frame.ground = SIMD4(ground.rgb, 1)
+        frame.ground2 = SIMD4(LinearColor(hex: palette.ground2).rgb, 1)
+        frame.ink = SIMD4(LinearColor(hex: palette.ink).rgb, 1)
+        frame.isLight = palette.isLight ? 1 : 0
+        frame.dot = input.field.dot(at: input.time)
+        let colors = palette.colors.prefix(8).map { SIMD4(LinearColor(hex: $0).rgb, 1) }
+        frame.accent = SIMD4(LinearColor(hex: palette.accent).rgb, 1)
+        frame.paletteCount = Int32(colors.count)
+        withUnsafeMutableBytes(of: &frame.palette) { raw in
+            for (index, color) in colors.enumerated() { raw.storeBytes(of: color, toByteOffset: index * 16, as: SIMD4<Float>.self) }
+        }
+        withUnsafeMutableBytes(of: &frame.signals) { write(signals.values, to: $0.baseAddress!, capacity: 12) }
+        withUnsafeMutableBytes(of: &frame.p) { write(params, to: $0.baseAddress!, capacity: 16) }
+        withUnsafeMutableBytes(of: &frame.s) { write(shared, to: $0.baseAddress!, capacity: 16) }
+
+        let position = input.field.position(at: max(0, input.time))
+        frame.beatPhase = Float(position.beatPhase)
+        frame.barPhase = Float(position.barPhase)
+        frame.bar = Int32(position.bar)
+        frame.beat = Int32(position.beat)
+        frame.bpm = Float(input.field.bpm(at: max(0, input.time)))
+        frame.duration = Float(input.field.duration)
+        frame.trackCount = Int32(input.field.trackCount)
+        frame.headroom = input.headroom
+        frame.playing = input.isPlaying ? 1 : 0
+        frame.transparent = input.transparent ? 1 : 0
+        frame.keyTonic = Float(input.field.key.tonic)
+        if let chord = input.field.chord(at: input.time) {
+            frame.chordRoot = Int32(chord.root)
+            frame.chordQuality = Int32(chord.quality.rawValue)
+            frame.chordAge = Float(input.time - chord.start)
+        }
+
+        let range = input.field.pitchRange
+        frame.lowPitch = Float(range.lowerBound)
+        frame.highPitch = Float(range.upperBound)
+        let wantsAll = look.scene == .roll && params[8] >= 0.5
+        let (low, high) = Self.keySpan(range, all: wantsAll)
+        let follow = lowUnit == nil ? 1 : min(1, Float(input.dt) * 7)
+        lowUnit = (lowUnit ?? low) + (low - (lowUnit ?? low)) * follow
+        highUnit = (highUnit ?? high) + (high - (highUnit ?? high)) * follow
+        frame.lowUnit = lowUnit!
+        frame.highUnit = highUnit!
+        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params)
+    }
+
+    /// Visible keyboard span in white-key units, never narrower than four octaves.
+    static func keySpan(_ range: ClosedRange<Int>, all: Bool) -> (Float, Float) {
+        let full: (Float, Float) = (12, 64)
+        if all { return full }
+        var low = floor(keyUnit(range.lowerBound)) - 1, high = floor(keyUnit(range.upperBound)) + 2
+        let missing = 28 - (high - low)
+        if missing > 0 { low -= floor(missing / 2); high += ceil(missing / 2) }
+        if low < full.0 { high = min(full.1, high + full.0 - low); low = min(full.0, floor(keyUnit(range.lowerBound))) }
+        if high > full.1 { low = max(full.0, low - (high - full.1)); high = max(full.1, floor(keyUnit(range.upperBound)) + 1) }
+        return (max(0, low), min(75, high))
+    }
+}

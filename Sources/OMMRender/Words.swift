@@ -1,0 +1,144 @@
+import AppKit
+import CoreText
+import Metal
+import OMMCore
+import simd
+
+/// Draws titles, chord names and lyrics into the picture itself so exports match the screen.
+final class WordPress {
+    private struct Slug { var texture: MTLTexture; var width: Float; var height: Float; var pad: Float; var used: Int }
+    private struct Info { var rect: SIMD4<Float>; var color: SIMD4<Float>; var opacity: Float; var blur: Float; var pad = SIMD2<Float>() }
+
+    private let gpu: RenderContext
+    private var cache: [String: Slug] = [:]
+    private var tick = 0
+    /// Where each item landed last frame, in 0...1 of the picture.
+    private(set) var frames: [WordItem.Kind: CGRect] = [:]
+
+    init(_ gpu: RenderContext) { self.gpu = gpu }
+
+    /// Returns false when there was nothing to draw.
+    func draw(_ c: SceneContext, into target: () -> MTLTexture) -> Bool {
+        tick += 1
+        frames = [:]
+        var infos: [(Slug, Info)] = []
+        let size = c.size
+        let ink = c.frame.ink
+        for item in c.input.look.words where item.isOn {
+            for line in content(item, c) where !line.text.isEmpty && line.opacity > 0.003 {
+                guard let slug = slug(line.text, item, height: size.y) else { continue }
+                let align = min(1, max(0, (item.x - 0.3) / 0.4))
+                let origin = SIMD2(item.x * size.x - slug.pad - (slug.width - slug.pad * 2) * align, item.y * size.y - slug.height * 0.5 + line.drift * size.y)
+                infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: ink, opacity: line.opacity, blur: line.blur)))
+                if line.isCurrent {
+                    frames[item.kind] = CGRect(x: Double(origin.x / size.x), y: Double(origin.y / size.y), width: Double(slug.width / size.x), height: Double(slug.height / size.y))
+                }
+            }
+        }
+        if cache.count > 48 { cache = cache.filter { tick - $0.value.used < 240 } }
+        guard !infos.isEmpty else { return false }
+        c.commands.pass([target()]) { encoder in
+            encoder.setRenderPipelineState(gpu.render("Post", "wordVertex", "wordFragment", blend: .over))
+            encoder.setFrame(&c.frame)
+            for (slug, info) in infos {
+                var info = info
+                encoder.setVertexBytes(&info, length: MemoryLayout<Info>.stride, index: 0)
+                encoder.setFragmentTexture(slug.texture, index: 0)
+                encoder.quads(1)
+            }
+        }
+        return true
+    }
+
+    private struct Line { var text: String; var opacity: Float; var blur: Float = 0; var drift: Float = 0; var isCurrent = true }
+
+    private func content(_ item: WordItem, _ c: SceneContext) -> [Line] {
+        let time = c.time
+        func ease(_ a: Double, _ b: Double) -> Float {
+            let t = min(1, max(0, (time - a) / (b - a)))
+            return Float(t * t * (3 - 2 * t))
+        }
+        switch item.kind {
+        case .title, .composer, .custom:
+            let text = item.kind == .title ? c.input.title : item.kind == .composer ? c.input.composer : ""
+            let shown = item.text.isEmpty ? text : item.text
+            let delay = item.kind == .title ? 0.2 : 0.55
+            let isLive = c.field.duration == 0
+            let enter = isLive ? 1 : ease(delay, delay + 1.3)
+            let leave = item.introOnly && !isLive ? ease(8, 9.4) : 0
+            return [Line(text: shown, opacity: enter * (1 - leave), blur: (1 - enter) + leave, drift: (1 - enter) * 0.012 - leave * 0.012)]
+        case .chord:
+            let recent = c.field.chords(before: time, count: 2)
+            let flats = c.field.key.usesFlats
+            var lines: [Line] = []
+            if recent.count == 2 {
+                let out = ease(recent[1].start, recent[1].start + 0.22)
+                lines.append(Line(text: recent[0].name(flats: flats), opacity: 1 - out, blur: out, drift: -out * 0.01, isCurrent: false))
+            }
+            if let chord = recent.last {
+                let enter = ease(chord.start, chord.start + 0.3)
+                let leave = ease(chord.end, chord.end + 0.8)
+                lines.append(Line(text: chord.name(flats: flats), opacity: enter * (1 - leave), blur: 1 - enter, drift: (1 - enter) * 0.01))
+            }
+            return lines
+        case .lyric:
+            guard let lyric = c.input.lyric else { return [] }
+            let enter = ease(lyric.start, lyric.start + 0.3), leave = ease(lyric.end - 0.3, lyric.end)
+            return [Line(text: lyric.text, opacity: enter * (1 - leave), blur: (1 - enter) + leave)]
+        case .bar:
+            guard c.field.duration > 0 else { return [] }
+            return [Line(text: "\(max(0, Int(c.frame.bar)) + 1)", opacity: 0.8)]
+        }
+    }
+
+    private func slug(_ text: String, _ item: WordItem, height: Float) -> Slug? {
+        let points = CGFloat(item.size * height * 1.3)
+        let key = "\(text)|\(item.face)|\(item.weight)|\(points)"
+        if var hit = cache[key] {
+            hit.used = tick
+            cache[key] = hit
+            return hit
+        }
+        let font = Self.font(item.face, size: points, weight: CGFloat(item.weight))
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+            .font: font, .foregroundColor: NSColor.white, .kern: item.face == .wide ? -points * 0.01 : 0,
+        ]))
+        var ascent: CGFloat = 0, descent: CGFloat = 0
+        let textWidth = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+        // Generous padding leaves room for the blur to spread.
+        let pad = ceil(points * 0.35)
+        let w = Int(ceil(textWidth + pad * 2)), h = Int(ceil(ascent + descent + pad * 2))
+        guard w > 0, h > 0, w < 16_000, h < 8_000,
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.setFillColor(gray: 1, alpha: 1)
+        context.textPosition = CGPoint(x: pad, y: pad + descent)
+        CTLineDraw(line, context)
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: w, height: h, mipmapped: true)
+        descriptor.usage = .shaderRead
+        guard let texture = gpu.device.makeTexture(descriptor: descriptor), let data = context.data else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: data, bytesPerRow: w)
+        if let commands = gpu.queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() {
+            blit.generateMipmaps(for: texture)
+            blit.endEncoding()
+            commands.commit()
+        }
+        let slug = Slug(texture: texture, width: Float(w), height: Float(h), pad: Float(pad), used: tick)
+        cache[key] = slug
+        return slug
+    }
+
+    static func font(_ face: WordItem.Face, size: CGFloat, weight: CGFloat) -> NSFont {
+        let w = NSFont.Weight(-0.6 + weight * 1.2)
+        switch face {
+        case .sans: return .systemFont(ofSize: size, weight: w)
+        case .wide: return .systemFont(ofSize: size, weight: w, width: .expanded)
+        case .condensed: return .systemFont(ofSize: size, weight: w, width: .condensed)
+        case .serif, .rounded:
+            let base = NSFont.systemFont(ofSize: size, weight: w)
+            guard let descriptor = base.fontDescriptor.withDesign(face == .serif ? .serif : .rounded) else { return base }
+            return NSFont(descriptor: descriptor, size: size) ?? base
+        }
+    }
+}

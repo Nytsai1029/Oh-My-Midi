@@ -76,6 +76,12 @@ public struct TempoMap: Hashable, Sendable {
         public var beat: Int
         public var beatPhase: Double
         public var barPhase: Double
+        public init(bar: Int, beat: Int, beatPhase: Double, barPhase: Double) {
+            self.bar = bar
+            self.beat = beat
+            self.beatPhase = beatPhase
+            self.barPhase = barPhase
+        }
     }
 
     public private(set) var tempos: [Tempo]
@@ -183,6 +189,8 @@ public struct Song: Identifiable, Sendable {
     /// `reach[i]` is the latest end among notes `0...i`, which bounds how far back a visible window must look.
     public private(set) var reach: [Double] = []
     public private(set) var byPitch: [[Int]] = []
+    /// Note indices of the melody, in order and never overlapping in onset.
+    public private(set) var lead: [Int] = []
 
     public init(title: String, composer: String = "", notes: [Note], tracks: [Track], tempo: TempoMap,
                 events: [ControlEvent] = [], lyrics: [TextEvent] = [], markers: [TextEvent] = []) {
@@ -216,7 +224,11 @@ public struct Song: Identifiable, Sendable {
         for note in sorted { byPitch[Int(note.pitch)].append(note.id) }
         pedal = Song.pedalSpans(self.events, end: duration)
         analysis = SongAnalysis(notes: sorted, tempo: tempo, duration: duration, drumTracks: Set(tracks.filter(\.isDrums).map(\.id)), pedal: pedal)
+        lead = MelodyFinder.find(in: self, track: nil)
     }
+
+    /// Follows one track as the melody, or finds the melody when `track` is nil.
+    public mutating func setLead(track: Int?) { lead = MelodyFinder.find(in: self, track: track) }
 
     public var pitchRange: ClosedRange<Int> {
         let melodic = notes.lazy.filter { $0.channel != 9 }

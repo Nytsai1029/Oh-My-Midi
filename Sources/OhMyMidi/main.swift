@@ -1,2 +1,3 @@
 import Foundation
-print("")
+
+if CommandLineTool.run(CommandLine.arguments) { exit(0) }

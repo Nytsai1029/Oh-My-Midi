@@ -45,7 +45,7 @@ public enum ChordQuality: Int, Sendable, CaseIterable {
         case .sus4, .sus2: 0.07
         case .halfDiminished, .diminished, .diminished7: 0.06
         case .augmented: 0.1
-        case .power: 0.05
+        case .power: 0.14
         }
     }
 
@@ -80,6 +80,7 @@ public struct Chord: Hashable, Sendable {
 public struct Key: Hashable, Sendable {
     public var tonic: Int
     public var isMinor: Bool
+    public init(tonic: Int, isMinor: Bool) { self.tonic = tonic; self.isMinor = isMinor }
     public var usesFlats: Bool {
         (isMinor ? [2, 7, 0, 5, 10, 3] : [5, 10, 3, 8, 1]).contains(tonic)
     }

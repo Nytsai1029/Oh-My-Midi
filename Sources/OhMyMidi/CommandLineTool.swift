@@ -1,0 +1,58 @@
+import Foundation
+import OMMCore
+import OMMRender
+
+/// `OhMyMidi snapshot …` renders stills without opening a window. Used for thumbnails, docs and visual checks.
+enum CommandLineTool {
+    static func run(_ arguments: [String]) -> Bool {
+        guard arguments.count > 1, arguments[1] == "snapshot" else { return false }
+        var options: [String: String] = [:]
+        var index = 2
+        while index + 1 < arguments.count {
+            options[arguments[index].trimmingCharacters(in: CharacterSet(charactersIn: "-"))] = arguments[index + 1].replacingOccurrences(of: "+", with: " ")
+            index += 2
+        }
+        let song = song(options["song"] ?? "voyage")
+        let size = (options["size"] ?? "1600x1000").split(separator: "x").compactMap { Int($0) }
+        let output = URL(fileURLWithPath: options["out"] ?? "snapshot.png")
+        let scale = Float(options["scale"] ?? "") ?? Float(size[1]) / 900
+
+        var look = LookLibrary.builtIn[0]
+        if let name = options["look"], let match = LookLibrary.builtIn.first(where: { $0.name.lowercased() == name.lowercased() }) { look = match }
+        if let scene = options["scene"].flatMap(SceneKind.init(rawValue:)), look.scene != scene {
+            look = LookLibrary.builtIn.first { $0.scene == scene } ?? look
+        }
+        for pair in (options["set"] ?? "").split(separator: ",") {
+            let parts = pair.split(separator: "=").map(String.init)
+            if parts.count == 2, let spec = Schema.all(for: look.scene).first(where: { $0.key == parts[0] }), let value = Float(parts[1]) { look.set(spec, value) }
+        }
+        if options["words"] != nil { for i in look.words.indices where [.title, .composer, .chord].contains(look.words[i].kind) { look.words[i].isOn = true } }
+
+        let field = SongField(device: RenderContext.shared.device, song: song)
+        field.recolor(look, hidden: [])
+        let still = StillRenderer(width: size[0], height: size[1])
+        let started = Date()
+        for value in (options["time"] ?? "20").split(separator: ",") {
+            let time = Double(value) ?? 20
+            var input = FrameInput(field: field, look: look, time: time, dt: 1.0 / 60, wall: time + 3)
+            input.scale = scale
+            input.title = song.title
+            input.composer = song.composer
+            let many = (options["time"] ?? "").contains(",")
+            let url = many ? output.deletingPathExtension().appendingPathExtension("\(value).png") : output
+            do { try StillRenderer.writePNG(still.image(input), to: url) } catch { print("Could not write \(url.path): \(error)") }
+        }
+        print("\(look.name) · \(song.title) · \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
+        return true
+    }
+
+    private static func song(_ name: String) -> Song {
+        switch name {
+        case "prelude": return Composer.preludeInC()
+        case "canon": return Composer.canonInD()
+        default:
+            if let mood = Mood(rawValue: name) { return Composer.compose(seed: 7, mood: mood) }
+            do { return try MIDIFile.load(URL(fileURLWithPath: name)) } catch { print("\(name): \(error.localizedDescription)"); exit(1) }
+        }
+    }
+}
