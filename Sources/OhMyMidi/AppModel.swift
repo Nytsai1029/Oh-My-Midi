@@ -180,8 +180,7 @@ enum AdjustTab: String, CaseIterable {
         case "mid", "midi", "kar", "rmi", "smf":
             do {
                 load(try MIDIFile.load(url))
-                recents = ([url] + recents.filter { $0 != url }).prefix(8).map { $0 }
-                if Self.remembers { UserDefaults.standard.set(recents.map(\.path), forKey: "recents") }
+                remember(url)
             } catch { say(trName(error.localizedDescription)) }
         case "mp3", "wav", "m4a", "aif", "aiff", "flac", "caf":
             do {
@@ -292,9 +291,16 @@ enum AdjustTab: String, CaseIterable {
         midi.start()
     }
 
-    private func leaveLive() {
+    func leaveLive() {
         guard isLive else { return }
         player.liveSilence()
+        // Someone may reach for another piece without having kept what they played. A few seconds were only a try of the keys.
+        if let take = liveTake(), take.notes.contains(where: { $0.end > 10 }) {
+            do {
+                remember(try store(take))
+                say(tr("The take is under Recent."))
+            } catch { say(tr("The take could not be saved.")) }
+        }
         liveField = nil
         isLive = false
     }
@@ -302,12 +308,15 @@ enum AdjustTab: String, CaseIterable {
     private var liveTime: Double { CACurrentMediaTime() - liveStart }
 
     /// May run on a CoreMIDI thread.
-    private func received(_ status: UInt8, _ a: UInt8, _ b: UInt8) {
+    func received(_ status: UInt8, _ a: UInt8, _ b: UInt8) {
         guard let live = liveField else { return }
         let channel = status & 15
         switch status & 0xF0 {
         case 0x90 where b > 0: live.noteOn(a, velocity: b, channel: channel, at: liveTime)
         case 0x80, 0x90: live.noteOff(a, channel: channel, at: liveTime)
+        // The last eight controllers are commands to an instrument, such as silencing it.
+        case 0xB0 where a >= 120: break
+        case 0xA0..<0xF0: live.control(status, a, b, at: liveTime)
         default: break
         }
         player.liveSend(status, a, b)
@@ -315,21 +324,38 @@ enum AdjustTab: String, CaseIterable {
 
     func liveKey(_ pitch: UInt8, down: Bool) { received(down ? 0x90 : 0x80, pitch, down ? 92 : 0) }
 
-    /// Turns what has been played live into a song that can be replayed and exported.
+    /// Stops, and turns what was played into a piece that can be played again and exported.
     func keepLiveTake() {
-        guard let live = liveField, !live.recorded.isEmpty else { return }
-        live.releaseAll(at: liveTime)
-        let first = live.recorded[0].start
-        let notes = live.recorded.map { note -> Note in
-            var note = note
-            note.start -= first
-            note.end -= first
-            note.track = 0
-            return note
+        guard let take = liveTake() else { return load(song, autoplay: false) }
+        liveField = nil
+        do { open(try store(take)) } catch {
+            load(take)
+            say(tr("The take could not be saved."))
         }
-        let track = Track(id: 0, name: tr("Take"), channel: 0, program: 0)
-        let tempo = TempoMap(ticksPerQuarter: 960, tempoEvents: [], meterEvents: [])
-        load(Song(title: tr("Take %@", Date.now.formatted(date: .omitted, time: .shortened)), notes: notes, tracks: [track], tempo: tempo))
+    }
+
+    private func liveTake() -> Song? {
+        guard let take = liveField?.take(until: liveTime) else { return nil }
+        // The same in every language and region, so that files sort by date.
+        let clock = Date.VerbatimFormatStyle(format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)",
+                                             timeZone: .current, calendar: Calendar(identifier: .gregorian))
+        return Song(title: tr("Take %@", Date.now.formatted(clock)), notes: take.notes, tracks: [Track(id: 0, name: GeneralMIDI.name(0), channel: 0, program: 0)],
+                    tempo: TempoMap(ticksPerQuarter: 960, tempoEvents: [], meterEvents: []), events: take.events)
+    }
+
+    /// Writes a take where other music apps keep theirs.
+    private func store(_ take: Song) throws -> URL {
+        let folder = ProcessInfo.processInfo.environment["OMM_INSPECT"].map { URL(fileURLWithPath: $0) } ?? .musicDirectory.appending(path: "Oh My Midi")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = (1...999).lazy.map { folder.appending(path: $0 == 1 ? "\(take.title).mid" : "\(take.title) (\($0)).mid") }.first { !FileManager.default.fileExists(atPath: $0.path) }
+        guard let url else { throw CocoaError(.fileWriteFileExists) }
+        try MIDIFile.data(from: take).write(to: url, options: .withoutOverwriting)
+        return url
+    }
+
+    private func remember(_ url: URL) {
+        recents = ([url] + recents.filter { $0 != url }).prefix(8).map { $0 }
+        if Self.remembers { UserDefaults.standard.set(recents.map(\.path), forKey: "recents") }
     }
 
     // MARK: Looks

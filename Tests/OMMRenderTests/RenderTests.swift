@@ -287,6 +287,22 @@ import OMMGrand
         #expect(field.keys(at: 1.6)[64].held == 0)
     }
 
+    @Test func aTakeHoldsEverythingThatWasPlayed() throws {
+        let field = LiveField(device: RenderContext.shared.device)
+        #expect(field.take(until: 3) == nil)
+        field.control(0xB0, 64, 127, at: 4.5)
+        field.noteOn(60, velocity: 90, channel: 0, at: 5)
+        field.noteOff(60, channel: 0, at: 5.5)
+        #expect(field.pedal(at: 5.6) == 1 && field.damped(after: 5.5) == .infinity)
+        field.control(0xB0, 64, 0, at: 6)
+        field.noteOn(64, velocity: 70, channel: 0, at: 6.5)
+        #expect(field.pedal(at: 6.2) == 0 && field.damped(after: 5.5) == 6)
+
+        let take = try #require(field.take(until: 8))
+        #expect(take.notes.map(\.start) == [0, 1.5] && take.notes.map(\.end) == [0.5, 3])
+        #expect(take.events.map(\.time) == [0, 1] && take.events.map(\.data2) == [127, 0])
+    }
+
     @Test func drumsAloneAreStillDrawn() {
         let track = Track(id: 0, name: "Drums", channel: 9, program: 0)
         let notes = (0..<8).map { Note(id: 0, pitch: 36, velocity: 100, channel: 9, track: 0, start: Double($0) * 0.5, end: Double($0) * 0.5 + 0.1) }

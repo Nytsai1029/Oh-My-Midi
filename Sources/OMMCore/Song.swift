@@ -52,6 +52,10 @@ public struct ControlEvent: Hashable, Sendable {
     public var track: Int
     public var channel: UInt8 { status & 0x0F }
     public var kind: UInt8 { status & 0xF0 }
+
+    public init(time: Double, status: UInt8, data1: UInt8, data2: UInt8, track: Int) {
+        self.time = time; self.status = status; self.data1 = data1; self.data2 = data2; self.track = track
+    }
 }
 
 public struct TextEvent: Hashable, Sendable {

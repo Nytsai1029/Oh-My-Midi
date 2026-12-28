@@ -257,7 +257,16 @@ public final class LiveField: NoteField {
     private var dotFrom: (pitch: Float, time: Double, velocity: Float) = (60, -100, 0)
     private var dotTo: (pitch: Float, time: Double, velocity: Float) = (60, -100, 0)
     private var now = 0.0
-    public private(set) var recorded: [Note] = []
+    private var recorded: [Note] = []
+    private var controls: [ControlEvent] = []
+    private var pedals: [TimeSpan] = []
+
+    private func pedalSpan(at time: Double) -> TimeSpan? {
+        lock.lock(); defer { lock.unlock() }
+        return pedals.last { $0.start <= time }.flatMap { time < $0.end ? $0 : nil }
+    }
+    override func pedal(at time: Double) -> Float { pedalSpan(at: time) == nil ? 0 : 1 }
+    override func damped(after end: Double) -> Double { pedalSpan(at: end)?.end ?? end }
 
     override func dotTimes(at time: Double) -> (from: Double, to: Double) {
         lock.lock(); defer { lock.unlock() }
@@ -425,9 +434,29 @@ public final class LiveField: NoteField {
         }
     }
 
-    public func releaseAll(at time: Double) {
+    /// Pedals, wheels and the like.
+    public func control(_ status: UInt8, _ data1: UInt8, _ data2: UInt8, at time: Double) {
         lock.lock(); defer { lock.unlock() }
-        for key in open.keys { close(UInt8(key % 128), UInt8(key / 128), at: time) }
+        controls.append(ControlEvent(time: time, status: status, data1: data1, data2: data2, track: 0))
+        guard status & 0xF0 == 0xB0, data1 == 64 else { return }
+        let isDown = pedals.last.map { $0.end == .infinity } ?? false
+        if data2 >= 64, !isDown { pedals.append(TimeSpan(start: time, end: .infinity)) }
+        if data2 < 64, isDown { pedals[pedals.count - 1].end = time }
+    }
+
+    /// What was played so far, beginning with its first note. Keys that are still down are let go here.
+    public func take(until time: Double) -> (notes: [Note], events: [ControlEvent])? {
+        lock.lock(); defer { lock.unlock() }
+        guard let first = recorded.first?.start else { return nil }
+        let notes = recorded.map { note -> Note in
+            var note = note
+            if note.end == note.start { note.end = max(time, note.start + 0.03) }
+            note.start -= first
+            note.end -= first
+            return note
+        }
+        // A pedal that was down before the first note counts from there.
+        return (notes, controls.map { ControlEvent(time: max(0, $0.time - first), status: $0.status, data1: $0.data1, data2: $0.data2, track: $0.track) })
     }
 }
 

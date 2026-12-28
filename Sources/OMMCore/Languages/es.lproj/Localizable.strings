@@ -25,8 +25,9 @@
 "Play with A to ; on this keyboard" = "Toca con las teclas de A a ; de este teclado";
 "Other apps can send notes to “Oh My Midi”." = "Otras apps pueden enviar notas a «Oh My Midi».";
 "Keep this take" = "Conservar esta toma";
-"Take" = "Toma";
 "Take %@" = "Toma %@";
+"The take is under Recent." = "La toma está en Recientes.";
+"The take could not be saved." = "No se pudo guardar la toma.";
 "Live notes arrive on one track." = "Las notas en directo llegan a una sola pista.";
 
 /* Library */

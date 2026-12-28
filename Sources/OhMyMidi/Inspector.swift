@@ -49,6 +49,9 @@ enum Inspector {
         case "loop": model.toggleLoop()
         case "live": model.goLive()
         case "key": model.liveKey(UInt8(value) ?? 60, down: true)
+        case "midi": // status+data+data in hexadecimal, as an instrument would send it
+            let bytes = value.split(separator: "+").compactMap { UInt8($0, radix: 16) }
+            if bytes.count == 3 { model.received(bytes[0], bytes[1], bytes[2]) }
         case "drop": model.isDropTarget = value == "on"
         case "present": model.isPresenting = value == "on"
         case "open": model.open(value.split(separator: "+").map { URL(fileURLWithPath: String($0)) })

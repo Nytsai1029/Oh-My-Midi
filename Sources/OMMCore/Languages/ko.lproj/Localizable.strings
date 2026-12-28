@@ -25,8 +25,9 @@
 "Play with A to ; on this keyboard" = "키보드의 A부터 ;까지로 연주하세요";
 "Other apps can send notes to “Oh My Midi”." = "다른 앱에서 ‘Oh My Midi’로 음을 보낼 수 있습니다.";
 "Keep this take" = "이 연주 보관";
-"Take" = "연주";
 "Take %@" = "연주 %@";
+"The take is under Recent." = "연주는 ‘최근 항목’에 있습니다.";
+"The take could not be saved." = "연주를 저장하지 못했습니다.";
 "Live notes arrive on one track." = "라이브 음은 한 트랙에 모입니다.";
 
 /* Library */

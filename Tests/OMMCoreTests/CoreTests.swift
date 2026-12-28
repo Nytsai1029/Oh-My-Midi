@@ -51,6 +51,25 @@ private func smf(_ track: [UInt8], division: UInt16 = 480) -> Data {
         #expect(copy.title == original.title)
         #expect(abs(copy.duration - original.duration) < 0.05)
     }
+
+    /// Something played freely has long pauses, notes struck again at once, and a pedal.
+    @Test func roundTripKeepsAPerformance() throws {
+        var notes: [Note] = [], start = 0.0
+        for k in 0..<60 {
+            let length = [0.05, 0.4, 2.0, 90.0][k % 4]
+            notes.append(Note(id: k, pitch: UInt8(60 + k / 20), velocity: UInt8(1 + k * 2), channel: UInt8(k / 30), track: 0, start: start, end: start + length))
+            start += length
+        }
+        let events = [(0.2, 0xB0, 64, 90), (0.9, 0xB0, 64, 20), (1, 0xC0, 5, 0), (300, 0xE1, 3, 80)].map { ControlEvent(time: $0.0, status: $0.1, data1: $0.2, data2: $0.3, track: 0) }
+        let original = Song(title: "Take 7", notes: notes, tracks: [Track(id: 0, name: "Grand Piano", channel: 0, program: 0)],
+                            tempo: TempoMap(ticksPerQuarter: 960, tempoEvents: [], meterEvents: []), events: events)
+        let copy = try MIDIFile.parse(MIDIFile.data(from: original))
+        #expect(copy.title == "Take 7" && copy.notes.count == notes.count && copy.events.count == events.count)
+        for (a, b) in zip(copy.notes, notes) {
+            #expect(a.pitch == b.pitch && a.velocity == b.velocity && a.channel == b.channel && abs(a.start - b.start) < 0.001 && abs(a.end - b.end) < 0.001)
+        }
+        for (a, b) in zip(copy.events, events) { #expect(a.status == b.status && a.data1 == b.data1 && a.data2 == b.data2 && abs(a.time - b.time) < 0.001) }
+    }
 }
 
 @Suite struct SongTests {
