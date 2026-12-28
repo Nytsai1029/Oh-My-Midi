@@ -134,7 +134,9 @@ public final class Renderer {
 
     private func makeContext(_ input: FrameInput, _ look: Look, _ commands: MTLCommandBuffer) -> SceneContext {
         let signals = input.field.signals(at: input.time)
-        let params = Schema.scene(look.scene).map { look.resolved($0, signals) }
+        var params = Schema.scene(look.scene).map { look.resolved($0, signals) }
+        // Notes being played have no future to fall from, so they rise from the keys.
+        if look.scene == .roll, input.field is LiveField { params[0] = 1 }
         let shared = Schema.shared.map { look.resolved($0, signals) }
         let palette = look.palette
 

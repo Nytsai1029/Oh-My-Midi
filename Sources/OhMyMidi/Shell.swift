@@ -47,6 +47,8 @@ struct Shell: View {
         .preferredColorScheme(theme.isLight ? .light : .dark)
         .tint(theme.ink)
         .ignoresSafeArea()
+        // Scrubbing and sliders should work on the first press, even when another app is in front.
+        .allowsWindowActivationEvents(true)
         .frame(minWidth: 940, minHeight: 620)
         .animation(.settle, value: model.showsLibrary)
         .animation(.settle, value: model.showsShaderEditor)
@@ -114,7 +116,6 @@ private struct TopBar: View {
         }
         .contentShape(.rect)
         .gesture(WindowDragGesture())
-        .allowsWindowActivationEvents(true)
     }
 }
 

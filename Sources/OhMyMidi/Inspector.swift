@@ -61,9 +61,35 @@ enum Inspector {
                 let point = NSPoint(x: parts[0], y: frame.bounds.height - parts[1])
                 print("hit \(value):", frame.hitTest(point).map { String(describing: type(of: $0)) } ?? "nothing")
             }
+        case "click", "drag": // x+y, or x1+y1+x2+y2, in points from the top left; sent as real mouse events
+            let p = value.split(separator: "+").compactMap { Double($0) }
+            guard p.count >= 2, let window = NSApp.windows.first(where: \.isVisible) else { return }
+            let from = CGPoint(x: p[0], y: p[1]), to = p.count == 4 ? CGPoint(x: p[2], y: p[3]) : from
+            await mouse(.leftMouseDown, from, window)
+            if to != from { for k in 1...12 { await mouse(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * Double(k) / 12, y: from.y + (to.y - from.y) * Double(k) / 12), window) } }
+            if name == "drag" { capture(to: folder.appending(path: "drag.png")) }
+            await mouse(.leftMouseUp, to, window)
+            try? await Task.sleep(for: .milliseconds(250))
+        case "state":
+            print("\(value): mode \(model.mode.rawValue), playing \(model.isPlaying), time \(String(format: "%.1f", model.clock.time)), panel \(model.panel.map { "\($0)" } ?? "none"),",
+                  "patches \(model.look.patches.map(\.id)), loop \(model.loop.map { String(format: "%.1f-%.1f", $0.lowerBound, $0.upperBound) } ?? "none"), look \(model.look.name)")
+        case "cpu":
+            var before = rusage(), after = rusage()
+            getrusage(RUSAGE_SELF, &before)
+            try? await Task.sleep(for: .seconds(2))
+            getrusage(RUSAGE_SELF, &after)
+            func seconds(_ r: rusage) -> Double { Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
+            print("CPU \(value): \(Int((seconds(after) - seconds(before)) / 2 * 100))% of one core")
         case "surprise": model.surprise()
         default: print("Unknown step \(name)")
         }
+    }
+
+    @MainActor private static func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ window: NSWindow) async {
+        let location = NSPoint(x: point.x, y: window.frame.height - point.y)
+        if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(event) }
+        try? await Task.sleep(for: .milliseconds(16))
     }
 
     /// An app may photograph its own windows without screen recording permission.

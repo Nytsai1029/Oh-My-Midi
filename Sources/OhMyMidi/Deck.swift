@@ -36,7 +36,7 @@ struct Deck: View {
     }
 
     @ViewBuilder private var liveBody: some View {
-        PlayDot(isPlaying: true) { model.keepLiveTake() }
+        PlayDot(isPlaying: true, name: "Stop and keep") { model.keepLiveTake() }
         VStack(alignment: .leading, spacing: 4) {
             Text(model.liveSources.isEmpty ? "Play with A to ; on this keyboard" : model.liveSources.joined(separator: ", "))
                 .font(.lead).foregroundStyle(theme.ink)
@@ -51,6 +51,7 @@ struct Deck: View {
 
 struct PlayDot: View {
     let isPlaying: Bool
+    var name: String?
     let action: () -> Void
     @Environment(\.theme) private var theme
     @State private var landing = 1.0
@@ -75,7 +76,7 @@ struct PlayDot: View {
             landing = 0.80
             withAnimation(.spring(response: 0.42, dampingFraction: 0.42)) { landing = 1 }
         }
-        .accessibilityLabel(isPlaying ? "Pause" : "Play")
+        .accessibilityLabel(name ?? (isPlaying ? "Pause" : "Play"))
     }
 }
 

@@ -367,7 +367,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         input.scale = scale
         input.titleIsSettled = true
         input.headroom = look.palette.isLight ? 1 : min(headroom, 2.5)
-        input.title = displayTitle
+        input.title = isLive ? "" : song.title
         input.composer = isLive ? "" : song.composer
         if !song.lyrics.isEmpty, !isLive { input.lyric = lyrics.last { $0.start <= time && time < $0.end } }
         clock.time = time
