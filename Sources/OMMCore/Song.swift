@@ -35,6 +35,13 @@ public struct Track: Identifiable, Hashable, Sendable {
     public var lowest: UInt8 = 127
     public var highest: UInt8 = 0
     public var isDrums: Bool { channel == 9 }
+
+    public init(id: Int, name: String, channel: UInt8, program: UInt8) {
+        self.id = id
+        self.name = name
+        self.channel = channel
+        self.program = program
+    }
 }
 
 public struct ControlEvent: Hashable, Sendable {

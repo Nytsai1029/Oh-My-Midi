@@ -1,0 +1,132 @@
+import AppKit
+import OMMRender
+import QuartzCore
+import SwiftUI
+
+/// The picture. Draws straight to a Metal layer from the display's own refresh callback.
+struct CanvasView: NSViewRepresentable {
+    let model: AppModel
+    func makeNSView(context: Context) -> MetalCanvas { MetalCanvas(model: model) }
+    func updateNSView(_ view: MetalCanvas, context: Context) {}
+}
+
+final class MetalCanvas: NSView {
+    private let model: AppModel
+    private let metalLayer = CAMetalLayer()
+    private let renderer = Renderer()
+    private var link: CADisplayLink?
+    private var last = 0.0
+    private let inFlight = DispatchSemaphore(value: 3)
+    private var cost = 0.004
+    private var isSlow = false
+    private var draggedWord: WordItem.Kind?
+
+    init(model: AppModel) {
+        self.model = model
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer = metalLayer
+        layerContentsRedrawPolicy = .never
+        metalLayer.device = RenderContext.shared.device
+        metalLayer.pixelFormat = .rgba16Float
+        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+        metalLayer.wantsExtendedDynamicRangeContent = true
+        metalLayer.framebufferOnly = true
+        metalLayer.maximumDrawableCount = 3
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityLabel("Visualization")
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        link?.invalidate()
+        link = nil
+        guard window != nil else { return }
+        let link = displayLink(target: self, selector: #selector(step))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        resizeDrawable()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        resizeDrawable()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        resizeDrawable()
+    }
+
+    private var scale: CGFloat { window?.backingScaleFactor ?? 2 }
+
+    private func resizeDrawable() {
+        let size = CGSize(width: max(16, (bounds.width * scale).rounded()), height: max(16, (bounds.height * scale).rounded()))
+        metalLayer.contentsScale = scale
+        if metalLayer.drawableSize != size { metalLayer.drawableSize = size }
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        guard window?.occlusionState.contains(.visible) == true || Inspector.isActive, inFlight.wait(timeout: .now()) == .success else { return }
+        guard let drawable = metalLayer.nextDrawable(), let commands = RenderContext.shared.queue.makeCommandBuffer() else {
+            inFlight.signal()
+            return
+        }
+        let host = link.targetTimestamp
+        let dt = last == 0 ? 1.0 / 60 : min(0.1, max(0, host - last))
+        last = host
+        let headroom = Float(window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1)
+        let input = model.frame(at: host, dt: dt, scale: Float(scale), headroom: headroom)
+        renderer.draw(input, to: drawable.texture, commands: commands, output: .display)
+        commands.addCompletedHandler { [weak self] buffer in
+            let spent = buffer.gpuEndTime - buffer.gpuStartTime
+            self?.inFlight.signal()
+            DispatchQueue.main.async { self?.pace(spent) }
+        }
+        commands.present(drawable)
+        commands.commit()
+        if input.look.scene == .lab, model.labError != renderer.labError { model.labError = renderer.labError }
+    }
+
+    /// Drops a ProMotion display to 60 frames when a scene cannot hold 120, since a steady 60 looks better than a ragged 90.
+    private func pace(_ spent: Double) {
+        cost += (spent - cost) * 0.05
+        Inspector.gpuCost = cost
+        let slow = isSlow ? cost > 0.0052 : cost > 0.0072
+        guard slow != isSlow else { return }
+        isSlow = slow
+        link?.preferredFrameRateRange = slow ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+    }
+
+    // MARK: Moving words by hand
+
+    private func word(at event: NSEvent) -> WordItem.Kind? {
+        let p = convert(event.locationInWindow, from: nil)
+        let point = CGPoint(x: p.x / bounds.width, y: p.y / bounds.height)
+        return model.look.words.filter(\.isOn).map(\.kind).first { renderer.wordFrame($0)?.contains(point) == true }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        draggedWord = word(at: event)
+        if draggedWord != nil { model.panel = .adjust; model.tab = .words }
+        if draggedWord == nil, event.clickCount == 2 { window?.toggleFullScreen(nil) }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let kind = draggedWord else { return }
+        model.edit { look in
+            guard let index = look.words.firstIndex(where: { $0.kind == kind }) else { return }
+            look.words[index].x = min(0.98, max(0.02, look.words[index].x + Float(event.deltaX / bounds.width)))
+            look.words[index].y = min(0.97, max(0.03, look.words[index].y + Float(event.deltaY / bounds.height)))
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) { draggedWord = nil }
+}

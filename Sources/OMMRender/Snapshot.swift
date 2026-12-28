@@ -47,6 +47,24 @@ public final class StillRenderer {
                        bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }
 
+    /// Mean GPU seconds per frame over a short run at 60 frames per second.
+    public func cost(_ input: FrameInput, frames: Int = 40) -> Double {
+        var total = 0.0
+        for index in 0..<frames + 8 {
+            var step = input
+            step.time += Double(index) / 60
+            step.wall += Double(index) / 60
+            step.dt = 1.0 / 60
+            let commands = gpu.queue.makeCommandBuffer()!
+            renderer.draw(step, to: target, commands: commands, output: .file)
+            commands.commit()
+            commands.waitUntilCompleted()
+            // The first frames pay for pipelines and textures.
+            if index >= 8 { total += commands.gpuEndTime - commands.gpuStartTime }
+        }
+        return total / Double(frames)
+    }
+
     private func draw(_ input: FrameInput, wait: Bool) {
         autoreleasepool {
             let commands = gpu.queue.makeCommandBuffer()!

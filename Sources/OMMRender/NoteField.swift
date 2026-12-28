@@ -30,6 +30,11 @@ public class NoteField {
     func position(at time: Double) -> TempoMap.Position { .init(bar: 0, beat: 0, beatPhase: 0, barPhase: 0) }
     func bpm(at time: Double) -> Double { 120 }
     func dot(at time: Double) -> DotState { DotState() }
+    /// Pitch under the dot, moving between melody notes as it hops.
+    public func melodyPitch(at time: Double) -> Double {
+        let dot = dot(at: time)
+        return Double(dot.from + (dot.to - dot.from) * dot.phase)
+    }
     /// Onsets of the notes the dot is travelling between.
     func dotTimes(at time: Double) -> (from: Double, to: Double) { (time, time) }
     /// Bounds of the group of `bars` bars that contains `time`.

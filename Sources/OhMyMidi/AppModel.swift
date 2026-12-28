@@ -1,0 +1,450 @@
+import AppKit
+import Observation
+import OMMCore
+import OMMRender
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum Mode: String, CaseIterable { case roll = "Roll", stage = "Stage" }
+enum Panel { case adjust, export }
+enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", words = "Words", tracks = "Tracks" }
+
+/// Values that change every frame, kept apart so that only the views showing them refresh.
+@Observable final class Clock {
+    var time = 0.0
+    var signals = SignalFrame()
+}
+
+@Observable final class AppModel {
+    // MARK: State
+
+    private(set) var song: Song
+    private(set) var isPlaying = false
+    private(set) var isLive = false
+    private(set) var liveSources: [String] = []
+    var look: Look { didSet { lookDidChange(from: oldValue) } }
+    private(set) var savedLooks: [Look] = []
+    private(set) var hiddenTracks: Set<Int> = []
+    private(set) var leadTrack: Int?
+    var loop: ClosedRange<Double>? { didSet { player.loop = loop } }
+    var speed = 1.0 { didSet { player.rate = speed } }
+
+    var panel: Panel?
+    var tab = AdjustTab.look
+    var showsLibrary = false
+    var showsShaderEditor = false
+    var isPresenting = false
+    var isDropTarget = false
+    var notice: String?
+    var labError: String?
+    private(set) var recents: [URL] = []
+    private(set) var banks = SoundBank.installed()
+    private(set) var bank = SoundBank.system
+    private(set) var recordingName: String?
+
+    let clock = Clock()
+    let exporter = Exporter()
+    let thumbnails = Thumbnails()
+
+    @ObservationIgnored let player = Player()
+    @ObservationIgnored let midi = MIDIInput()
+    @ObservationIgnored private(set) var field: NoteField
+    @ObservationIgnored private var liveField: LiveField?
+    @ObservationIgnored private var liveStart = 0.0
+    @ObservationIgnored private var undoStack: [Look] = []
+    @ObservationIgnored private var redoStack: [Look] = []
+    @ObservationIgnored private var lastEdit = Date.distantPast
+    @ObservationIgnored private var isTravelling = false
+    @ObservationIgnored private var lastLook: [Mode: Look] = [:]
+
+    private var device: MTLDevice { RenderContext.shared.device }
+
+    init() {
+        let song = Composer.compose(seed: 7, mood: .voyage)
+        self.song = song
+        look = LookLibrary.builtIn[0]
+        field = SongField(device: RenderContext.shared.device, song: song)
+        field.recolor(look, hidden: [])
+        player.load(song)
+        player.onFinish = { [weak self] in self?.finished() }
+        midi.onMessage = { [weak self] status, a, b in self?.received(status, a, b) }
+        midi.onSourcesChange = { [weak self] in self?.liveSources = $0 }
+        savedLooks = LookStore.load()
+        recents = (UserDefaults.standard.stringArray(forKey: "recents") ?? []).map(URL.init(fileURLWithPath:))
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        if let path = UserDefaults.standard.string(forKey: "bank"), let saved = banks.first(where: { $0.url.path == path }) { choose(saved) }
+    }
+
+    var mode: Mode { look.scene == .roll ? .roll : .stage }
+    var displayTitle: String { isLive ? "Live" : song.title }
+    var looks: [Look] { (LookLibrary.builtIn + savedLooks).filter { ($0.scene == .roll) == (mode == .roll) } }
+    var recording: URL? { player.recordingURL }
+
+    // MARK: Transport
+
+    func togglePlay() { isPlaying ? pause() : play() }
+
+    func play() {
+        guard !isLive else { return }
+        player.play()
+        isPlaying = true
+    }
+
+    func pause() {
+        player.pause()
+        isPlaying = false
+    }
+
+    private func finished() { isPlaying = false }
+
+    func seek(_ time: Double) { player.seek(time) }
+    func nudge(_ seconds: Double) { seek(player.position + seconds) }
+    func restart() { seek(-0.6) }
+
+    func toggleLoop() {
+        guard loop == nil else { loop = nil; return }
+        let tempo = song.tempo
+        let here = tempo.position(at: max(0, player.position))
+        let bar = 60 / tempo.bpm(at: max(0, player.position)) * Double(tempo.meters.last?.numerator ?? 4)
+        let start = max(0, player.position - here.barPhase * bar)
+        loop = start...min(song.duration, start + bar * 4)
+    }
+
+    // MARK: Songs
+
+    func open(_ url: URL) {
+        let isScoped = url.startAccessingSecurityScopedResource()
+        defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+        switch url.pathExtension.lowercased() {
+        case "mid", "midi", "kar", "rmi", "smf":
+            do {
+                load(try MIDIFile.load(url))
+                recents = ([url] + recents.filter { $0 != url }).prefix(8).map { $0 }
+                UserDefaults.standard.set(recents.map(\.path), forKey: "recents")
+            } catch { say(error.localizedDescription) }
+        case "mp3", "wav", "m4a", "aif", "aiff", "flac", "caf":
+            do {
+                try player.attach(recording: url)
+                recordingName = url.deletingPathExtension().lastPathComponent
+            } catch { say("That recording could not be read.") }
+        case "sf2", "dls":
+            let added = SoundBank(name: url.deletingPathExtension().lastPathComponent, url: url)
+            if !banks.contains(added) { banks.append(added) }
+            choose(added)
+        case "ommlook":
+            do {
+                var imported = try LookStore.read(url)
+                imported.id = UUID()
+                savedLooks.append(imported)
+                LookStore.save(savedLooks)
+                apply(imported)
+            } catch { say("That look could not be read.") }
+        case "png", "jpg", "jpeg", "heic", "tiff", "webp":
+            guard let palette = Palette.from(image: url) else { say("No usable colours in that picture."); return }
+            edit { $0.palette = palette }
+        default:
+            say("Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks.")
+        }
+    }
+
+    func load(_ song: Song, autoplay: Bool = true) {
+        leaveLive()
+        pause()
+        self.song = song
+        hiddenTracks = []
+        leadTrack = nil
+        loop = nil
+        recordingName = nil
+        field = SongField(device: device, song: song)
+        field.recolor(look, hidden: [])
+        player.load(song)
+        thumbnails.invalidate()
+        if autoplay { play() }
+    }
+
+    func compose(_ mood: Mood) { load(Composer.compose(seed: UInt64.random(in: 1...9_999_999), mood: mood)) }
+
+    func detachRecording() {
+        try? player.attach(recording: nil)
+        recordingName = nil
+    }
+
+    func choose(_ bank: SoundBank) {
+        self.bank = bank
+        player.use(bank)
+        UserDefaults.standard.set(bank.url.path, forKey: "bank")
+    }
+
+    func openPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = ["mid", "midi", "kar", "rmi", "mp3", "wav", "m4a", "aiff", "flac", "sf2", "dls", "ommlook", "png", "jpg", "heic"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        // A MIDI file replaces the song, so it must go before a recording picked with it.
+        let order = panel.urls.sorted { a, _ in ["mid", "midi", "kar", "rmi"].contains(a.pathExtension.lowercased()) }
+        order.forEach(open)
+        showsLibrary = false
+    }
+
+    func say(_ text: String) {
+        notice = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if self?.notice == text { self?.notice = nil } }
+    }
+
+    // MARK: Live
+
+    func goLive() {
+        guard !isLive else { return }
+        pause()
+        let live = LiveField(device: device)
+        live.recolor(look, hidden: [])
+        liveField = live
+        liveStart = CACurrentMediaTime()
+        field = live
+        isLive = true
+        player.livePrepare()
+        midi.start()
+    }
+
+    private func leaveLive() {
+        guard isLive else { return }
+        player.liveSilence()
+        liveField = nil
+        isLive = false
+    }
+
+    private var liveTime: Double { CACurrentMediaTime() - liveStart }
+
+    /// May run on a CoreMIDI thread.
+    private func received(_ status: UInt8, _ a: UInt8, _ b: UInt8) {
+        guard let live = liveField else { return }
+        let channel = status & 15
+        switch status & 0xF0 {
+        case 0x90 where b > 0: live.noteOn(a, velocity: b, channel: channel, at: liveTime)
+        case 0x80, 0x90: live.noteOff(a, channel: channel, at: liveTime)
+        default: break
+        }
+        player.liveSend(status, a, b)
+    }
+
+    func liveKey(_ pitch: UInt8, down: Bool) { received(down ? 0x90 : 0x80, pitch, down ? 92 : 0) }
+
+    /// Turns what has been played live into a song that can be replayed and exported.
+    func keepLiveTake() {
+        guard let live = liveField, !live.recorded.isEmpty else { return }
+        live.releaseAll(at: liveTime)
+        let first = live.recorded[0].start
+        let notes = live.recorded.map { note -> Note in
+            var note = note
+            note.start -= first
+            note.end -= first
+            note.track = 0
+            return note
+        }
+        let track = Track(id: 0, name: "Take", channel: 0, program: 0)
+        let tempo = TempoMap(ticksPerQuarter: 960, tempoEvents: [], meterEvents: [])
+        load(Song(title: "Take \(Date.now.formatted(date: .omitted, time: .shortened))", notes: notes, tracks: [track], tempo: tempo))
+    }
+
+    // MARK: Looks
+
+    /// One undo step per gesture: edits close together in time collapse into one.
+    func edit(_ change: (inout Look) -> Void) {
+        var next = look
+        change(&next)
+        guard next != look else { return }
+        if Date.now.timeIntervalSince(lastEdit) > 0.6 { undoStack.append(look); redoStack = [] }
+        lastEdit = .now
+        look = next
+    }
+
+    func apply(_ look: Look) {
+        guard look != self.look else { return }
+        undoStack.append(self.look)
+        redoStack = []
+        lastEdit = .distantPast
+        // Words belong to the piece being presented, so they survive a change of look.
+        var next = look
+        next.words = self.look.words
+        self.look = next
+    }
+
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+    func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(look)
+        look = previous
+        lastEdit = .distantPast
+    }
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(look)
+        look = next
+        lastEdit = .distantPast
+    }
+
+    func set(_ mode: Mode) {
+        guard mode != self.mode else { return }
+        lastLook[self.mode] = look
+        let remembered = lastLook[mode] ?? LookLibrary.builtIn.first { ($0.scene == .roll) == (mode == .roll) }!
+        apply(remembered)
+    }
+
+    func step(_ offset: Int) {
+        let all = looks
+        let index = all.firstIndex { $0.id == look.id } ?? all.firstIndex { $0.name == look.name } ?? 0
+        apply(all[(index + offset + all.count) % all.count])
+    }
+
+    func surprise() { apply(Look.surprise(mode: mode)) }
+
+    func saveLook() {
+        var copy = look
+        copy.id = UUID()
+        let names = Set((LookLibrary.builtIn + savedLooks).map(\.name))
+        let base = look.name.replacing(#/ \d+$/#, with: "")
+        copy.name = (2...999).lazy.map { "\(base) \($0)" }.first { !names.contains($0) } ?? base
+        savedLooks.append(copy)
+        LookStore.save(savedLooks)
+        look = copy
+    }
+
+    func deleteLook(_ target: Look) {
+        savedLooks.removeAll { $0.id == target.id }
+        LookStore.save(savedLooks)
+    }
+
+    func shareLook() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = look.name + ".ommlook"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try LookStore.write(look, to: url) } catch { say("The look could not be saved there.") }
+    }
+
+    private func lookDidChange(from old: Look) {
+        if old.palette != look.palette || old.mapping != look.mapping { field.recolor(look, hidden: hiddenTracks) }
+        if look.scene != .lab { showsShaderEditor = false; labError = nil }
+    }
+
+    // MARK: Tracks
+
+    func toggleTrack(_ id: Int) {
+        hiddenTracks.formSymmetricDifference([id])
+        tracksChanged()
+    }
+
+    func solo(_ id: Int) {
+        let others = Set(song.tracks.map(\.id)).subtracting([id])
+        hiddenTracks = hiddenTracks == others ? [] : others
+        tracksChanged()
+    }
+
+    func follow(_ id: Int?) {
+        leadTrack = id
+        (field as? SongField)?.setLead(track: id)
+        tracksChanged()
+    }
+
+    var leadNotes: [Int] { (field as? SongField)?.song.lead ?? song.lead }
+
+    /// Pitch under the dot, gliding between melody notes.
+    func melodyHeight(at time: Double) -> Double { field.melodyPitch(at: time) }
+
+    private func tracksChanged() {
+        field.recolor(look, hidden: hiddenTracks)
+        player.mutedTracks = hiddenTracks
+    }
+
+    // MARK: Frames
+
+    private var lyrics: [(text: String, start: Double, end: Double)] { song.lyricLines }
+
+    func frame(at host: Double, dt: Double, scale: Float, headroom: Float) -> FrameInput {
+        let time = isLive ? liveTime : player.audiblePosition(at: host)
+        var input = FrameInput(field: field, look: look, time: time, dt: dt, wall: host)
+        input.isPlaying = isPlaying || isLive
+        input.scale = scale
+        input.headroom = look.palette.isLight ? 1 : min(headroom, 2.5)
+        input.title = displayTitle
+        input.composer = isLive ? "" : song.composer
+        if !song.lyrics.isEmpty, !isLive { input.lyric = lyrics.last { $0.start <= time && time < $0.end } }
+        clock.time = time
+        clock.signals = field.signals(at: time)
+        return input
+    }
+}
+
+extension Song {
+    /// Karaoke files mark new lines with a slash; others just leave a pause.
+    var lyricLines: [(text: String, start: Double, end: Double)] {
+        var lines: [(text: String, start: Double, end: Double)] = []
+        var last = -10.0
+        for event in lyrics where !event.text.hasPrefix("@") {
+            let breaks = event.text.contains { "/\\\r\n".contains($0) } || event.time - last > 3
+            let text = event.text.filter { !"/\\\r\n".contains($0) }
+            if breaks || lines.isEmpty {
+                if !lines.isEmpty { lines[lines.count - 1].end = min(event.time, last + 3) }
+                lines.append((text, event.time, event.time + 4))
+            } else {
+                lines[lines.count - 1].text += text
+                lines[lines.count - 1].end = event.time + 3
+            }
+            last = event.time
+        }
+        return lines.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+}
+
+enum LookStore {
+    private static var file: URL {
+        let folder = URL.applicationSupportDirectory.appending(path: "OhMyMidi")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appending(path: "Looks.json")
+    }
+    private static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
+    }
+    static func load() -> [Look] { (try? JSONDecoder().decode([Look].self, from: Data(contentsOf: file))) ?? [] }
+    static func save(_ looks: [Look]) { try? encoder.encode(looks).write(to: file, options: .atomic) }
+    static func read(_ url: URL) throws -> Look { try JSONDecoder().decode(Look.self, from: Data(contentsOf: url)) }
+    static func write(_ look: Look, to url: URL) throws { try encoder.encode(look).write(to: url, options: .atomic) }
+}
+
+/// Small stills of every look, drawn by the real renderer with the current song.
+@Observable final class Thumbnails {
+    private(set) var images: [String: CGImage] = [:]
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var requested: Set<String> = []
+    @ObservationIgnored private let queue = DispatchQueue(label: "thumbnails", qos: .utility)
+    @ObservationIgnored private lazy var still = StillRenderer(width: 384, height: 240)
+
+    static func key(_ look: Look) -> String { "\(look.scene)|\(look.palette.hashValue)|\(look.mapping)|\(look.values.hashValue)|\(look.shader.hashValue)" }
+
+    func invalidate() {
+        generation += 1
+        requested = []
+    }
+
+    func request(_ look: Look, song: Song) {
+        let key = Self.key(look)
+        guard requested.insert(key).inserted else { return }
+        let generation = generation
+        queue.async { [self] in
+            guard generation == self.generation else { return }
+            let field = SongField(device: RenderContext.shared.device, song: song)
+            field.recolor(look, hidden: [])
+            // The liveliest moment makes the most honest preview.
+            let moments = stride(from: 4.0, to: max(5, song.duration - 4), by: 1.0)
+            let time = moments.max { song.analysis.value(.loudness, at: $0) < song.analysis.value(.loudness, at: $1) } ?? 5
+            var input = FrameInput(field: field, look: look, time: time, dt: 1.0 / 60, wall: time)
+            input.look.words = []
+            input.scale = 0.42
+            still.renderer.reset()
+            let image = still.image(input)
+            DispatchQueue.main.async { if generation == self.generation { self.images[key] = image } }
+        }
+    }
+}

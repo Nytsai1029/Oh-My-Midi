@@ -1,0 +1,204 @@
+import AVFoundation
+import CoreVideo
+import Metal
+import Observation
+import OMMCore
+import OMMRender
+
+struct ExportSettings: Equatable {
+    enum Shape: String, CaseIterable { case wide = "16:9", tall = "9:16", square = "1:1" }
+    enum Codec: String, CaseIterable { case hevc = "HEVC", h264 = "H.264", prores = "ProRes 4444" }
+    var shape = Shape.wide
+    var lines = 2160
+    var fps = 60
+    var codec = Codec.hevc
+    /// Leaves the background out. Only ProRes 4444 can carry it.
+    var isTransparent = false
+    var usesLoop = false
+
+    var size: (width: Int, height: Int) {
+        switch shape {
+        case .wide: (lines * 16 / 9 / 2 * 2, lines)
+        case .tall: (lines, lines * 16 / 9 / 2 * 2)
+        case .square: (lines, lines)
+        }
+    }
+    var fileType: AVFileType { codec == .prores ? .mov : .mp4 }
+}
+
+/// Renders a piece to a movie at a fixed step, so the file is smooth whatever the Mac can do live.
+@Observable final class Exporter {
+    struct Job {
+        var song: Song, look: Look, hidden: Set<Int>, leadTrack: Int?, bank: SoundBank, recording: URL?
+        var range: ClosedRange<Double>, settings: ExportSettings, url: URL
+    }
+
+    private(set) var progress: Double?
+    private(set) var finished: URL?
+    private(set) var failure: String?
+    @ObservationIgnored private let flag = NSLock()
+    @ObservationIgnored private var stops = false
+
+    private var isStopped: Bool { flag.lock(); defer { flag.unlock() }; return stops }
+    func cancel() { flag.lock(); stops = true; flag.unlock() }
+
+    func start(_ job: Job) {
+        guard progress == nil else { return }
+        stops = false
+        progress = 0
+        finished = nil
+        failure = nil
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            var message: String?
+            do { try run(job) } catch { message = error.localizedDescription }
+            let stopped = isStopped
+            if stopped || message != nil { try? FileManager.default.removeItem(at: job.url) }
+            DispatchQueue.main.async {
+                self.progress = nil
+                if !stopped { self.failure = message; self.finished = message == nil ? job.url : nil }
+            }
+        }
+    }
+
+    func run(_ job: Job) throws {
+        try? FileManager.default.removeItem(at: job.url)
+        let (width, height) = job.settings.size
+        let fps = job.settings.fps
+        let writer = try AVAssetWriter(outputURL: job.url, fileType: job.settings.fileType)
+
+        var settings: [String: Any] = [
+            AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
+        ]
+        switch job.settings.codec {
+        case .prores: settings[AVVideoCodecKey] = AVVideoCodecType.proRes4444
+        case .hevc, .h264:
+            settings[AVVideoCodecKey] = job.settings.codec == .hevc ? AVVideoCodecType.hevc : .h264
+            let bits = Double(width * height * fps) * (job.settings.codec == .hevc ? 0.10 : 0.16)
+            settings[AVVideoCompressionPropertiesKey] = [AVVideoAverageBitRateKey: Int(bits), AVVideoExpectedSourceFrameRateKey: fps]
+        }
+        let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        video.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+        ])
+        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000,
+        ])
+        audio.expectsMediaDataInRealTime = false
+        writer.add(video)
+        writer.add(audio)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+
+        // Sound and picture are made at the same time; the writer interleaves them.
+        var audioError: Error?
+        let group = DispatchGroup()
+        DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
+            do { try writeAudio(job, to: audio, writer: writer) } catch { audioError = error; cancelQuietly() }
+            audio.markAsFinished()
+        }
+        defer { group.wait() }
+        do {
+            try writeVideo(job, width: width, height: height, fps: fps, to: video, adaptor: adaptor, writer: writer)
+        } catch {
+            cancelQuietly()
+            group.wait()
+            writer.cancelWriting()
+            throw audioError ?? error
+        }
+        video.markAsFinished()
+        group.wait()
+        if let audioError { writer.cancelWriting(); throw audioError }
+        if isStopped { writer.cancelWriting(); return }
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+    }
+
+    private func cancelQuietly() { cancel() }
+
+    private func wait(for input: AVAssetWriterInput, _ writer: AVAssetWriter) -> Bool {
+        while !input.isReadyForMoreMediaData {
+            if isStopped || writer.status != .writing { return false }
+            usleep(1500)
+        }
+        return !isStopped
+    }
+
+    private func writeVideo(_ job: Job, width: Int, height: Int, fps: Int, to input: AVAssetWriterInput,
+                            adaptor: AVAssetWriterInputPixelBufferAdaptor, writer: AVAssetWriter) throws {
+        let gpu = RenderContext.shared
+        let field = SongField(device: gpu.device, song: job.song)
+        field.setLead(track: job.leadTrack)
+        field.recolor(job.look, hidden: job.hidden)
+        let renderer = Renderer(gpu)
+        renderer.transition = 0
+        var cache: CVMetalTextureCache?
+        CVMetalTextureCacheCreate(nil, nil, gpu.device, nil, &cache)
+        guard let cache, let pool = adaptor.pixelBufferPool else { throw CocoaError(.fileWriteUnknown) }
+
+        let length = job.range.upperBound - job.range.lowerBound
+        let total = Int((length * Double(fps)).rounded(.up))
+        let lyrics = job.song.lyricLines
+        for index in 0..<total {
+            guard wait(for: input, writer) else { if isStopped { return }; throw writer.error ?? CocoaError(.fileWriteUnknown) }
+            try autoreleasepool {
+                var buffer: CVPixelBuffer?
+                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+                var image: CVMetalTexture?
+                guard let buffer else { throw CocoaError(.fileWriteUnknown) }
+                CVMetalTextureCacheCreateTextureFromImage(nil, cache, buffer, nil, .bgra8Unorm, width, height, 0, &image)
+                guard let image, let texture = CVMetalTextureGetTexture(image), let commands = gpu.queue.makeCommandBuffer() else { throw CocoaError(.fileWriteUnknown) }
+
+                let time = job.range.lowerBound + Double(index) / Double(fps)
+                var frame = FrameInput(field: field, look: job.look, time: time, dt: 1 / Double(fps), wall: Double(index) / Double(fps))
+                frame.scale = Float(min(width, height)) / 900
+                frame.transparent = job.settings.isTransparent && job.settings.codec == .prores
+                frame.title = job.song.title
+                frame.composer = job.song.composer
+                frame.lyric = lyrics.last { $0.start <= time && time < $0.end }
+                renderer.draw(frame, to: texture, commands: commands, output: .file)
+                commands.commit()
+                commands.waitUntilCompleted()
+                if !adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: CMTimeScale(fps))) {
+                    throw writer.error ?? CocoaError(.fileWriteUnknown)
+                }
+            }
+            if index % 6 == 0 {
+                let share = Double(index) / Double(total)
+                DispatchQueue.main.async { if self.progress != nil { self.progress = share } }
+            }
+        }
+    }
+
+    private func writeAudio(_ job: Job, to input: AVAssetWriterInput, writer: AVAssetWriter) throws {
+        var frame: CMTimeValue = 0
+        try OfflineAudio.render(job.song, bank: job.bank, muted: job.hidden, recording: job.recording, from: job.range.lowerBound, to: job.range.upperBound) { buffer in
+            guard wait(for: input, writer) else { return false }
+            guard let sample = buffer.sampleBuffer(at: CMTime(value: frame, timescale: 48_000)) else { throw CocoaError(.fileWriteUnknown) }
+            frame += CMTimeValue(buffer.frameLength)
+            return input.append(sample)
+        }
+    }
+}
+
+private extension AVAudioPCMBuffer {
+    func sampleBuffer(at time: CMTime) -> CMSampleBuffer? {
+        var sample: CMSampleBuffer?
+        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 48_000), presentationTimeStamp: time, decodeTimeStamp: .invalid)
+        guard CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil, formatDescription: format.formatDescription,
+                                   sampleCount: CMItemCount(frameLength), sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+                                   sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample) == noErr, let sample,
+              CMSampleBufferSetDataBufferFromAudioBufferList(sample, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0,
+                                                             bufferList: audioBufferList) == noErr else { return nil }
+        return sample
+    }
+}

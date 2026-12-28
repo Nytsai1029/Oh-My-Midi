@@ -10,6 +10,10 @@ enum CommandLineTool {
             print(errors.isEmpty ? "All shaders compile" : errors.joined(separator: "\n"))
             exit(errors.isEmpty ? 0 : 1)
         }
+        if arguments.count > 1, arguments[1] == "bench" {
+            bench()
+            return true
+        }
         guard arguments.count > 1, arguments[1] == "snapshot" else { return false }
         var options: [String: String] = [:]
         var index = 2
@@ -49,6 +53,19 @@ enum CommandLineTool {
         }
         print("\(look.name) · \(song.title) · \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
         return true
+    }
+
+    /// GPU time per look at the native resolution of a 14-inch MacBook Pro.
+    private static func bench() {
+        let song = song("voyage")
+        for look in LookLibrary.builtIn {
+            let field = SongField(device: RenderContext.shared.device, song: song)
+            field.recolor(look, hidden: [])
+            var input = FrameInput(field: field, look: look, time: 66, dt: 1.0 / 60, wall: 66)
+            input.scale = 2
+            let cost = StillRenderer(width: 3024, height: 1800).cost(input)
+            print("\(look.name.padding(toLength: 18, withPad: " ", startingAt: 0)) \(String(format: "%5.2f", cost * 1000)) ms")
+        }
     }
 
     private static func song(_ name: String) -> Song {

@@ -1,0 +1,89 @@
+import OMMCore
+import SwiftUI
+
+struct LibraryPanel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Row(title: "Open a file") { model.openPanel() }
+                Row(title: "Play live", isOn: model.isLive) { model.goLive(); model.showsLibrary = false }
+
+                GroupLabel("Pieces")
+                Row(title: "Prelude in C major", detail: "J. S. Bach") { pick(Composer.preludeInC()) }
+                Row(title: "Canon in D", detail: "J. Pachelbel") { pick(Composer.canonInD()) }
+
+                GroupLabel("Compose a new one")
+                ForEach(Mood.allCases) { mood in
+                    Row(title: mood.name) { model.compose(mood); model.showsLibrary = false }
+                }
+
+                if !model.recents.isEmpty {
+                    GroupLabel("Recent")
+                    ForEach(model.recents, id: \.self) { url in
+                        Row(title: url.deletingPathExtension().lastPathComponent) { model.open(url); model.showsLibrary = false }
+                    }
+                }
+
+                GroupLabel("Sound")
+                if let name = model.recordingName {
+                    Row(title: name, isOn: true) {}
+                    Row(title: "Use the synth instead") { model.detachRecording() }
+                } else {
+                    ForEach(model.banks) { bank in
+                        Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 60)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.never)
+        .frame(width: Metric.panel)
+        .background(theme.ground)
+        .background { Color.clear.contentShape(.rect).frame(width: 10_000).onTapGesture { model.showsLibrary = false }.frame(width: 0, alignment: .leading) }
+        .overlay(alignment: .topLeading) {
+            Button { model.showsLibrary = false } label: {
+                HStack(spacing: 6) {
+                    Text(model.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold)).opacity(0.6)
+                }
+            }
+            .buttonStyle(.word)
+            .padding(.leading, 78)
+            .frame(height: Metric.topBar)
+        }
+    }
+
+    private func pick(_ song: Song) { model.load(song); model.showsLibrary = false }
+
+    private struct Row: View {
+        let title: String
+        var detail: String?
+        var isOn = false
+        let action: () -> Void
+        @Environment(\.theme) private var theme
+        @State private var hovers = false
+
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 8) {
+                    Text(title).fontWeight(isOn ? .semibold : .regular).foregroundStyle(theme.ink).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let detail { Text(detail).foregroundStyle(theme.quiet).lineLimit(1) }
+                }
+                .font(.body13)
+                .padding(.horizontal, 8)
+                .frame(height: 32)
+                .background(theme.ink.opacity(hovers ? 0.07 : 0), in: .rect(cornerRadius: Metric.corner))
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovers = $0 }
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+        }
+    }
+}

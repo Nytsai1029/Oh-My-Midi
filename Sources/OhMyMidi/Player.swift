@@ -1,0 +1,323 @@
+import AVFoundation
+import OMMCore
+
+/// Plays a song and tells the time. The host clock is the reference; audio events are scheduled to match it.
+final class Player {
+    private let engine = AVAudioEngine()
+    private let synth = Synth()
+    private let reverb = AVAudioUnitReverb()
+    private let tape = AVAudioPlayerNode()
+    private let varispeed = AVAudioUnitTimePitch()
+    private let queue = DispatchQueue(label: "player", qos: .userInteractive)
+    private var timer: DispatchSourceTimer?
+    private let lock = NSRecursiveLock()
+
+    private var events: [PlayEvent] = []
+    private var cursor = 0
+    private var duration = 0.0
+    private var programs: [(channel: UInt8, program: UInt8)] = []
+    private var anchorSong = 0.0, anchorHost = 0.0
+    private var recording: AVAudioFile?
+    private static let lookahead = 0.08
+
+    private(set) var isPlaying = false
+    private(set) var bank = SoundBank.system
+    var mutedTracks: Set<Int> = [] { didSet { if mutedTracks != oldValue { quiet() } } }
+    var loop: ClosedRange<Double>?
+    var onFinish: (() -> Void)?
+
+    init() {
+        engine.attach(synth.node)
+        engine.attach(reverb)
+        engine.attach(tape)
+        engine.attach(varispeed)
+        reverb.loadFactoryPreset(.mediumHall)
+        reverb.wetDryMix = 16
+        engine.connect(synth.node, to: reverb, format: nil)
+        engine.connect(reverb, to: engine.mainMixerNode, format: nil)
+        engine.connect(tape, to: varispeed, format: nil)
+        engine.connect(varispeed, to: engine.mainMixerNode, format: nil)
+        synth.load(bank)
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            self?.recover()
+        }
+    }
+
+    // MARK: Clock
+
+    private var host: Double { CACurrentMediaTime() }
+
+    /// Song time being computed now. What the listener hears lags this by `latency`.
+    var position: Double {
+        lock.lock(); defer { lock.unlock() }
+        return isPlaying ? anchorSong + (host - anchorHost) * rate : anchorSong
+    }
+
+    /// Song time reaching the ears at `hostTime`.
+    func audiblePosition(at hostTime: Double) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        return isPlaying ? anchorSong + (hostTime - anchorHost - latency) * rate : anchorSong
+    }
+
+    private var latency: Double { engine.isRunning ? engine.outputNode.presentationLatency : 0 }
+
+    var rate = 1.0 {
+        didSet {
+            lock.lock(); defer { lock.unlock() }
+            let now = isPlaying ? anchorSong + (host - anchorHost) * oldValue : anchorSong
+            anchorSong = now
+            anchorHost = host
+            varispeed.rate = Float(rate)
+            if isPlaying { restart() }
+        }
+    }
+
+    var volume: Float {
+        get { engine.mainMixerNode.outputVolume }
+        set { engine.mainMixerNode.outputVolume = newValue }
+    }
+
+    // MARK: Transport
+
+    func load(_ song: Song) {
+        pause()
+        lock.lock(); defer { lock.unlock() }
+        events = PlayEvent.list(for: song)
+        programs = PlayEvent.programs(of: song)
+        duration = song.duration
+        recording = nil
+        mutedTracks = []
+        loop = nil
+        anchorSong = -1.2
+        cursor = 0
+        if engine.isRunning { synth.preload(programs) }
+    }
+
+    /// Plays a recording in place of the synth.
+    func attach(recording url: URL?) throws {
+        let file = try url.map { try AVAudioFile(forReading: $0) }
+        let resume = isPlaying
+        pause()
+        lock.lock()
+        recording = file
+        if let file {
+            engine.disconnectNodeOutput(tape)
+            engine.connect(tape, to: varispeed, format: file.processingFormat)
+        }
+        lock.unlock()
+        if resume { play() }
+    }
+
+    var recordingURL: URL? { recording?.url }
+
+    func use(_ bank: SoundBank) {
+        lock.lock(); defer { lock.unlock() }
+        self.bank = bank
+        synth.silence()
+        synth.load(bank)
+        if engine.isRunning {
+            synth.preload(programs)
+            if isPlaying { restart() }
+        }
+    }
+
+    private func startEngine() {
+        guard !engine.isRunning else { return }
+        do {
+            try engine.start()
+            synth.preload(programs)
+        } catch { NSLog("Audio engine did not start: \(error.localizedDescription)") }
+    }
+
+    func play() {
+        lock.lock(); defer { lock.unlock() }
+        guard !isPlaying else { return }
+        startEngine()
+        if anchorSong >= duration - 0.05 { anchorSong = -0.6 }
+        isPlaying = true
+        anchorHost = host + 0.05
+        restart()
+        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(12), leeway: .milliseconds(1))
+        timer.setEventHandler { [weak self] in self?.tick() }
+        timer.resume()
+        self.timer = timer
+    }
+
+    func pause() {
+        lock.lock(); defer { lock.unlock() }
+        guard isPlaying else { return }
+        anchorSong += (host - anchorHost) * rate
+        isPlaying = false
+        timer?.cancel()
+        timer = nil
+        tape.stop()
+        synth.silence()
+    }
+
+    func seek(_ time: Double) {
+        lock.lock(); defer { lock.unlock() }
+        anchorSong = min(max(time, -1.2), duration)
+        anchorHost = host
+        if isPlaying { restart() }
+    }
+
+    private func quiet() { lock.lock(); synth.silence(); if isPlaying { chase(to: position) }; lock.unlock() }
+
+    /// Re-arms everything that depends on the current position.
+    private func restart() {
+        synth.silence()
+        let now = anchorSong
+        chase(to: now)
+        cursor = partition { $0.time < now }
+        tape.stop()
+        if let recording {
+            let sampleRate = recording.processingFormat.sampleRate
+            let frame = AVAudioFramePosition(max(0, now) * sampleRate)
+            if frame < recording.length {
+                tape.scheduleSegment(recording, startingFrame: frame, frameCount: AVAudioFrameCount(recording.length - frame), at: nil)
+                let wait = max(0, anchorHost - host) + max(0, -now) / rate
+                tape.play(at: AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: wait)))
+            }
+        }
+    }
+
+    /// Restores programs, controllers and long notes as if the song had played up to `time`.
+    private func chase(to time: Double) {
+        var controllers: [Int: PlayEvent] = [:]
+        var held: [Int: PlayEvent] = [:]
+        for event in events {
+            if event.time >= time { break }
+            switch event.status & 0xF0 {
+            case 0x90: held[Int(event.status & 15) * 128 + Int(event.data1)] = event
+            case 0x80: held[Int(event.status & 15) * 128 + Int(event.data1)] = nil
+            case 0xB0: controllers[Int(event.status) * 128 + Int(event.data1)] = event
+            case 0xC0, 0xE0: controllers[Int(event.status) * 128] = event
+            default: break
+            }
+        }
+        for item in programs { synth.send(0xC0 | item.channel, item.channel == 9 ? 0 : synth.program(item.program), 0) }
+        for event in controllers.values { emit(event) }
+        for event in held.values where time - event.time < 8 { emit(event) }
+    }
+
+    private func emit(_ event: PlayEvent, offset: UInt32 = 0) {
+        if event.isNoteOn, recording != nil || mutedTracks.contains(event.track) { return }
+        let isProgram = event.status & 0xF0 == 0xC0
+        let data1 = isProgram ? (event.status & 15 == 9 ? 0 : synth.program(event.data1)) : event.data1
+        synth.send(event.status, data1, event.data2, offset: offset)
+    }
+
+    private func tick() {
+        lock.lock(); defer { lock.unlock() }
+        guard isPlaying else { return }
+        let now = anchorSong + (host - anchorHost) * rate
+        if let loop, now >= loop.upperBound {
+            anchorSong = loop.lowerBound
+            anchorHost = host
+            restart()
+            return
+        }
+        if now > duration + 1.5 {
+            DispatchQueue.main.async { self.pause(); self.onFinish?() }
+            return
+        }
+        let limit = min(now + Self.lookahead * rate, loop?.upperBound ?? .infinity)
+        let sampleRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        while cursor < events.count, events[cursor].time < limit {
+            let event = events[cursor]
+            let delay = max(0, (event.time - now) / rate)
+            emit(event, offset: UInt32(delay * sampleRate))
+            cursor += 1
+        }
+    }
+
+    private func partition(_ predicate: (PlayEvent) -> Bool) -> Int {
+        var low = 0, high = events.count
+        while low < high {
+            let mid = (low + high) / 2
+            if predicate(events[mid]) { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
+    private func recover() {
+        lock.lock(); defer { lock.unlock() }
+        guard isPlaying else { return }
+        startEngine()
+        restart()
+    }
+
+    // MARK: Live notes
+
+    func livePrepare() {
+        startEngine()
+        synth.preload([(0, 0)])
+    }
+    func liveSend(_ status: UInt8, _ data1: UInt8, _ data2: UInt8) { synth.send(status, data1, data2) }
+    func liveSilence() { synth.silence() }
+}
+
+/// Renders a song to PCM faster than real time, for export.
+enum OfflineAudio {
+    static func render(_ song: Song, bank: SoundBank, muted: Set<Int>, recording: URL? = nil, from start: Double, to end: Double,
+                       sink: (AVAudioPCMBuffer) throws -> Bool) throws {
+        let engine = AVAudioEngine()
+        let synth = Synth()
+        let reverb = AVAudioUnitReverb()
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        engine.attach(synth.node)
+        engine.attach(reverb)
+        reverb.loadFactoryPreset(.mediumHall)
+        reverb.wetDryMix = 16
+        let block: AVAudioFrameCount = 512
+        try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: block)
+        engine.connect(synth.node, to: reverb, format: format)
+        engine.connect(reverb, to: engine.mainMixerNode, format: format)
+        synth.load(bank)
+        let tape = AVAudioPlayerNode()
+        let file = try recording.map { try AVAudioFile(forReading: $0) }
+        if let file {
+            engine.attach(tape)
+            engine.connect(tape, to: engine.mainMixerNode, format: file.processingFormat)
+        }
+        try engine.start()
+        synth.preload(PlayEvent.programs(of: song))
+        defer { engine.stop() }
+        if let file {
+            let rate = file.processingFormat.sampleRate
+            let from = AVAudioFramePosition(max(0, start) * rate)
+            if from < file.length {
+                let when = AVAudioTime(sampleTime: AVAudioFramePosition(max(0, -start) * rate), atRate: rate)
+                tape.scheduleSegment(file, startingFrame: from, frameCount: AVAudioFrameCount(file.length - from), at: when)
+                tape.play()
+            }
+        }
+
+        // With a recording attached the synth stays silent.
+        let events = file == nil ? PlayEvent.list(for: song) : []
+        var cursor = 0
+        while cursor < events.count, events[cursor].time < start {
+            if events[cursor].status & 0xF0 >= 0xB0 { synth.send(events[cursor].status, events[cursor].data1, events[cursor].data2) }
+            cursor += 1
+        }
+        let total = AVAudioFramePosition((end - start) * 48_000)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: block)!
+        var frame: AVAudioFramePosition = 0
+        while frame < total {
+            let count = AVAudioFrameCount(min(AVAudioFramePosition(block), total - frame))
+            let limit = start + Double(frame + AVAudioFramePosition(count)) / 48_000
+            while cursor < events.count, events[cursor].time < limit {
+                let event = events[cursor]
+                cursor += 1
+                if event.isNoteOn, muted.contains(event.track) { continue }
+                let isProgram = event.status & 0xF0 == 0xC0
+                let data1 = isProgram ? (event.status & 15 == 9 ? 0 : synth.program(event.data1)) : event.data1
+                synth.send(event.status, data1, event.data2, offset: UInt32(max(0, (event.time - start) * 48_000 - Double(frame))))
+            }
+            guard try engine.renderOffline(count, to: buffer) == .success else { throw CocoaError(.fileWriteUnknown) }
+            if try !sink(buffer) { return }
+            frame += AVAudioFramePosition(count)
+        }
+    }
+}

@@ -376,7 +376,9 @@ public enum LabSource {
         float3 c = f.ground.rgb;
         p -= float2(0.22, 0.05);
         float r = length(p), a = atan2(p.y, p.x);
-        for (int i = 24; i < 100; i++) {
+        // One ring per key. Only the few rings near this pixel can touch it.
+        int near = 24 + int((r - 0.06) / 0.74 * 76.0);
+        for (int i = max(24, near - 4); i < min(100, near + 5); i++) {
             Key k = keys[i];
             float ring = mix(0.06, 0.80, float(i - 24) / 76.0);
             float wave = k.level * 0.022 * sin(a * (4.0 + f.p[0] * 12.0) + k.age * 9.0);

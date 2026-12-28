@@ -81,7 +81,7 @@ extension MTLRenderCommandEncoder {
 /// Light transport for flat scenes: renders emission and tint, then gathers radiance with cascades.
 final class Lumen {
     private let gpu: RenderContext
-    private static let cascades = 6
+    private static let cascades = 5
     /// Light texels over the height of the picture. Fixed, so a look is lit the same at any resolution.
     private static let rows = 480
 
@@ -96,14 +96,14 @@ final class Lumen {
     func resize(_ size: SIMD2<Float>) {
         guard size != self.size else { return }
         self.size = size
-        let block = 1 << (Self.cascades - 1)
+        let block = 1 << Self.cascades
         let factor = size.y / Float(Self.rows)
         let columns = (Int((size.x / factor).rounded(.up)) + block - 1) / block * block
         extent = SIMD2(Float(columns), Float(Self.rows)) * factor
         emission = gpu.texture(columns, Self.rows, mips: true)
         tint = gpu.texture(columns, Self.rows, mips: true)
-        front = gpu.texture(columns * 2, Self.rows * 2)
-        back = gpu.texture(columns * 2, Self.rows * 2)
+        front = gpu.texture(columns, Self.rows)
+        back = gpu.texture(columns, Self.rows)
     }
 
     static let formats: [MTLPixelFormat] = [.rgba16Float, .rgba16Float]
@@ -118,7 +118,7 @@ final class Lumen {
         struct Info { var index: Int32, count: Int32, base: Float, reach: Float }
         let encoder = commands.makeComputeCommandEncoder()!
         for index in stride(from: Self.cascades - 1, through: 0, by: -1) {
-            var info = Info(index: Int32(index), count: Int32(Self.cascades), base: 1, reach: 0.03 * (1 - reach) * (1 - reach))
+            var info = Info(index: Int32(index), count: Int32(Self.cascades), base: 2, reach: 0.03 * (1 - reach) * (1 - reach))
             encoder.setBytes(&info, length: 16, index: 0)
             encoder.dispatch(gpu.compute("Lumen", "lumenCascade"), textures: [back, front, emission, tint])
             swap(&front, &back)
