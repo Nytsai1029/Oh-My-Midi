@@ -206,9 +206,11 @@ private struct ShapeTab: View {
     @Environment(\.theme) private var theme
     @State private var frames: [String: CGRect] = [:]
     @State private var cable: Cable?
+    @State private var listHeight: CGFloat = 0
 
     private var target: String? {
-        guard let cable else { return nil }
+        // Rows that are scrolled out of sight lie behind the tabs and the signals.
+        guard let cable, 0..<listHeight ~= cable.to.y else { return nil }
         return frames.first { $0.value.contains(cable.to) }?.key
     }
 
@@ -229,6 +231,7 @@ private struct ShapeTab: View {
                 }
                 part(tr("Film"), key: "film", Schema.lens)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             .onPreferenceChange(RowFrames.self) { value in MainActor.assumeIsolated { frames = value } }
             SignalDock(cable: $cable) { signal in
                 if let target { withAnimation(.settle) { connect(signal, to: target) } }
@@ -628,6 +631,7 @@ struct ShaderEditor: View {
     @Environment(\.theme) private var theme
     @State private var text = ""
     @State private var pending: Task<Void, Never>?
+    private var source: String { model.look.shader.isEmpty ? LabSource.standard : model.look.shader }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -651,7 +655,13 @@ struct ShaderEditor: View {
         .frame(width: 560)
         .frame(maxHeight: .infinity)
         .background(theme.ground)
-        .onAppear { text = model.look.shader.isEmpty ? LabSource.standard : model.look.shader }
+        .onAppear { text = source }
+        // Another look, or a step back, brings its own code.
+        .onChange(of: source) {
+            guard source != text else { return }
+            pending?.cancel()
+            text = source
+        }
         .onChange(of: text) {
             pending?.cancel()
             pending = Task { @MainActor in
