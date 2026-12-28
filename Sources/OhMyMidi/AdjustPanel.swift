@@ -118,6 +118,7 @@ private struct LookCell: View {
     @Environment(\.theme) private var theme
     @State private var hovers = false
     @State private var isNaming = false
+    @State private var isDeleting = false
     @State private var name = ""
     private var isCurrent: Bool { model.look.id == look.id }
 
@@ -149,8 +150,12 @@ private struct LookCell: View {
         .contextMenu {
             if model.savedLooks.contains(where: { $0.id == look.id }) {
                 Button(tr("Rename…")) { name = trName(look.name, in: "look"); isNaming = true }
-                Button(tr("Delete"), role: .destructive) { model.deleteLook(look) }
+                Button(tr("Delete…"), role: .destructive) { isDeleting = true }
             }
+        }
+        .alert(tr("Delete “%@”?", trName(look.name, in: "look")), isPresented: $isDeleting) {
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Delete"), role: .destructive) { model.deleteLook(look) }
         }
         .alert(tr("Rename"), isPresented: $isNaming) {
             TextField(tr("Name"), text: $name)
