@@ -72,7 +72,7 @@ struct ExportPanel: View {
         guard let url = destination(settings.codec == .prores ? .quickTimeMovie : .mpeg4Movie) else { return }
         model.pause()
         let whole = -0.8...(model.song.duration + 1.8)
-        model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank,
+        model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, fontForAll: model.fontForAll,
                                    recording: model.recording, range: settings.usesLoop ? model.loop ?? whole : whole, settings: settings, url: url))
     }
 

@@ -29,7 +29,7 @@ struct ExportSettings: Equatable {
 /// Renders a piece to a movie at a fixed step, so the file is smooth whatever the Mac can do live.
 @Observable final class Exporter {
     struct Job {
-        var song: Song, look: Look, hidden: Set<Int>, leadTrack: Int?, bank: SoundBank, recording: URL?
+        var song: Song, look: Look, hidden: Set<Int>, leadTrack: Int?, bank: SoundBank, fontForAll = false, recording: URL?
         var range: ClosedRange<Double>, settings: ExportSettings, url: URL
     }
 
@@ -180,7 +180,7 @@ struct ExportSettings: Equatable {
 
     private func writeAudio(_ job: Job, to input: AVAssetWriterInput, writer: AVAssetWriter) throws {
         var frame: CMTimeValue = 0
-        try OfflineAudio.render(job.song, bank: job.bank, muted: job.hidden, recording: job.recording, from: job.range.lowerBound, to: job.range.upperBound) { buffer in
+        try OfflineAudio.render(job.song, bank: job.bank, fontForAll: job.fontForAll, muted: job.hidden, recording: job.recording, from: job.range.lowerBound, to: job.range.upperBound) { buffer in
             guard wait(for: input, writer) else { return false }
             guard let sample = buffer.sampleBuffer(at: CMTime(value: frame, timescale: 48_000)) else { throw CocoaError(.fileWriteUnknown) }
             frame += CMTimeValue(buffer.frameLength)

@@ -41,6 +41,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     private(set) var banks = SoundBank.installed()
     private(set) var bank = SoundBank.system
     private(set) var recordingName: String?
+    var fontForAll = false { didSet { player.fontForAll = fontForAll } }
 
     let clock = Clock()
     let exporter = Exporter()
@@ -337,7 +338,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     }
 
     private func lookDidChange(from old: Look) {
-        if old.palette != look.palette || old.mapping != look.mapping { field.recolor(look, hidden: hiddenTracks) }
+        if old.palette != look.palette || old.mapping != look.mapping || old.trackColors != look.trackColors { field.recolor(look, hidden: hiddenTracks) }
         if look.scene != .lab { showsShaderEditor = false; labError = nil }
     }
 
@@ -359,6 +360,16 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         (field as? SongField)?.setLead(track: id)
         tracksChanged()
     }
+
+    /// Colour a track is drawn in when colours follow tracks.
+    func trackColor(_ id: Int) -> String { look.trackColor(slot: trackSlots[id] ?? 0) }
+    func setTrackColor(_ id: Int, _ hex: String) {
+        edit { look in
+            look.mapping = .track
+            look.trackColors[trackSlots[id] ?? 0] = hex
+        }
+    }
+    private var trackSlots: [Int: Int] { (field as? SongField)?.slots ?? [:] }
 
     var leadNotes: [Int] { (field as? SongField)?.song.lead ?? song.lead }
 

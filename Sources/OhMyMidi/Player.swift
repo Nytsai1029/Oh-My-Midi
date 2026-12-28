@@ -27,17 +27,16 @@ final class Player {
     var onFinish: (() -> Void)?
 
     init() {
-        engine.attach(synth.node)
+        synth.load(bank, in: engine)
         engine.attach(reverb)
         engine.attach(tape)
         engine.attach(varispeed)
         reverb.loadFactoryPreset(.mediumHall)
         reverb.wetDryMix = 16
-        engine.connect(synth.node, to: reverb, format: nil)
+        engine.connect(synth.output, to: reverb, format: nil)
         engine.connect(reverb, to: engine.mainMixerNode, format: nil)
         engine.connect(tape, to: varispeed, format: nil)
         engine.connect(varispeed, to: engine.mainMixerNode, format: nil)
-        synth.load(bank)
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             self?.recover()
         }
@@ -113,12 +112,31 @@ final class Player {
     func use(_ bank: SoundBank) {
         lock.lock(); defer { lock.unlock() }
         self.bank = bank
-        synth.silence()
-        synth.load(bank)
-        if engine.isRunning {
-            synth.preload(programs)
-            if isPlaying { restart() }
+        reload()
+    }
+
+    /// Gives every part to the chosen font, even parts it has no instrument for.
+    var fontForAll: Bool {
+        get { synth.fontForAll }
+        set {
+            lock.lock(); defer { lock.unlock() }
+            synth.fontForAll = newValue
+            reload()
         }
+    }
+
+    func usesFont(_ track: Track) -> Bool { synth.fontProgram(for: track.program, channel: track.channel) != nil }
+
+    private func reload() {
+        let resumesAt = position, wasRunning = engine.isRunning
+        synth.silence()
+        engine.stop()
+        synth.load(bank, in: engine)
+        guard wasRunning else { return }
+        startEngine()
+        anchorSong = resumesAt
+        anchorHost = host
+        if isPlaying { restart() }
     }
 
     private func startEngine() {
@@ -196,16 +214,14 @@ final class Player {
             default: break
             }
         }
-        for item in programs { synth.send(0xC0 | item.channel, item.channel == 9 ? 0 : synth.program(item.program), 0) }
+        for item in programs { synth.send(0xC0 | item.channel, item.program, 0) }
         for event in controllers.values { emit(event) }
         for event in held.values where time - event.time < 8 { emit(event) }
     }
 
     private func emit(_ event: PlayEvent, offset: UInt32 = 0) {
         if event.isNoteOn, recording != nil || mutedTracks.contains(event.track) { return }
-        let isProgram = event.status & 0xF0 == 0xC0
-        let data1 = isProgram ? (event.status & 15 == 9 ? 0 : synth.program(event.data1)) : event.data1
-        synth.send(event.status, data1, event.data2, offset: offset)
+        synth.send(event.status, event.data1, event.data2, offset: offset)
     }
 
     private func tick() {
@@ -243,12 +259,17 @@ final class Player {
 
     private func recover() {
         lock.lock(); defer { lock.unlock() }
-        guard isPlaying else { return }
+        // Plugging in headphones stops the engine, and the synth comes back without its instruments.
+        reload()
+        guard isPlaying, !engine.isRunning else { return }
         startEngine()
         restart()
     }
 
     // MARK: Live notes
+
+    /// Before reverb and volume, so it can be measured while muted.
+    var dry: AVAudioNode { synth.output }
 
     func livePrepare() {
         startEngine()
@@ -260,21 +281,21 @@ final class Player {
 
 /// Renders a song to PCM faster than real time, for export.
 enum OfflineAudio {
-    static func render(_ song: Song, bank: SoundBank, muted: Set<Int>, recording: URL? = nil, from start: Double, to end: Double,
+    static func render(_ song: Song, bank: SoundBank, fontForAll: Bool = false, muted: Set<Int>, recording: URL? = nil, from start: Double, to end: Double,
                        sink: (AVAudioPCMBuffer) throws -> Bool) throws {
         let engine = AVAudioEngine()
         let synth = Synth()
         let reverb = AVAudioUnitReverb()
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
-        engine.attach(synth.node)
         engine.attach(reverb)
         reverb.loadFactoryPreset(.mediumHall)
         reverb.wetDryMix = 16
         let block: AVAudioFrameCount = 512
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: block)
-        engine.connect(synth.node, to: reverb, format: format)
+        synth.fontForAll = fontForAll
+        synth.load(bank, in: engine, format: format)
+        engine.connect(synth.output, to: reverb, format: format)
         engine.connect(reverb, to: engine.mainMixerNode, format: format)
-        synth.load(bank)
         let tape = AVAudioPlayerNode()
         let file = try recording.map { try AVAudioFile(forReading: $0) }
         if let file {
@@ -311,9 +332,7 @@ enum OfflineAudio {
                 let event = events[cursor]
                 cursor += 1
                 if event.isNoteOn, muted.contains(event.track) { continue }
-                let isProgram = event.status & 0xF0 == 0xC0
-                let data1 = isProgram ? (event.status & 15 == 9 ? 0 : synth.program(event.data1)) : event.data1
-                synth.send(event.status, data1, event.data2, offset: UInt32(max(0, (event.time - start) * 48_000 - Double(frame))))
+                synth.send(event.status, event.data1, event.data2, offset: UInt32(max(0, (event.time - start) * 48_000 - Double(frame))))
             }
             guard try engine.renderOffline(count, to: buffer) == .success else { throw CocoaError(.fileWriteUnknown) }
             if try !sink(buffer) { return }

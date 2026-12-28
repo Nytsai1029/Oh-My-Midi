@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import OMMCore
 import OMMRender
 
@@ -74,6 +75,28 @@ enum Inspector {
                                        range: start...(start + (Double(value) ?? 3)), settings: settings, url: url))
         case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
         case "undo": model.undo()
+        case "bank": if let bank = model.banks.first(where: { $0.name.hasPrefix(value) }) { model.choose(bank) }
+        case "sound": // loudness and brightness of one note, enough to tell instruments apart
+            var peak: Float = 0, crossings = 0, count = 0, last: Float = 0
+            let lock = NSLock()
+            model.player.dry.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
+                lock.lock(); defer { lock.unlock() }
+                let samples = buffer.floatChannelData![0]
+                for i in 0..<Int(buffer.frameLength) {
+                    peak = max(peak, abs(samples[i]))
+                    if (samples[i] > 0) != (last > 0) { crossings += 1 }
+                    last = samples[i]
+                    count += 1
+                }
+            }
+            model.player.liveSend(0x90, 60, 100)
+            try? await Task.sleep(for: .milliseconds(700))
+            model.player.liveSend(0x80, 60, 0)
+            model.player.dry.removeTap(onBus: 0)
+            lock.lock()
+            print("sound \(value): peak \(String(format: "%.3f", peak)), crossings \(crossings * 1000 / max(1, count)) per 1000 samples")
+            lock.unlock()
+            try? await Task.sleep(for: .milliseconds(300))
         case "click", "drag": // x+y, or x1+y1+x2+y2, in points from the top left; sent as real mouse events
             let p = value.split(separator: "+").compactMap { Double($0) }
             guard p.count >= 2, let window = NSApp.windows.first(where: \.isVisible) else { return }
@@ -84,7 +107,7 @@ enum Inspector {
             await mouse(.leftMouseUp, to, window)
             try? await Task.sleep(for: .milliseconds(250))
         case "state":
-            print("\(value): mode \(model.mode.rawValue), playing \(model.isPlaying), time \(String(format: "%.1f", model.clock.time)), panel \(model.panel.map { "\($0)" } ?? "none"),",
+            print("\(value): mode \(model.mode.rawValue), playing \(model.isPlaying), time \(String(format: "%.1f", model.clock.time)), panel \(model.panel.map { "\($0)" } ?? "none"), tab \(model.tab.rawValue), mapping \(model.look.mapping), bank \(model.bank.name), library \(model.showsLibrary),",
                   "patches \(model.look.patches.map(\.id)), song \(model.song.title), recording \(model.recordingName ?? "none"), loop \(model.loop.map { String(format: "%.1f-%.1f", $0.lowerBound, $0.upperBound) } ?? "none"), look \(model.look.name)")
         case "cpu":
             var before = rusage(), after = rusage()

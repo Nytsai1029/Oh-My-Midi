@@ -49,7 +49,6 @@ struct Shell: View {
         .ignoresSafeArea()
         // Scrubbing and sliders should work on the first press, even when another app is in front.
         .allowsWindowActivationEvents(true)
-        .frame(minWidth: 940, minHeight: 620)
         .animation(.smooth(duration: 0.55), value: model.look.palette)
         .animation(.settle, value: model.showsLibrary)
         .animation(.settle, value: model.showsShaderEditor)

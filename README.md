@@ -2,7 +2,7 @@
 
 A MIDI visualizer for macOS, written in Swift and Metal.
 
-One dot carries the melody. It hops from note to note and lands exactly on each one. The melody gets the only colour in the picture; everything else is ground and ink.
+It finds the melody by itself. Give every track its own colour, or let the melody take the only colour in the picture.
 
 ![Piano roll](docs/images/dot.gif)
 
@@ -14,10 +14,10 @@ One dot carries the melody. It hops from note to note and lands exactly on each 
 
 | | |
 |---|---|
-| ![Line](docs/images/line.jpg) **Line** — the melody as one drawn line | ![Strings](docs/images/harp.jpg) **Strings** — a harp, plucked by the dot |
+| ![Line](docs/images/line.jpg) **Line** — the melody as one drawn line | ![Strings](docs/images/harp.jpg) **Strings** — a harp, plucked by the music |
 | ![Record](docs/images/record.jpg) **Record** — the score pressed into a disc | ![Ink](docs/images/ink.jpg) **Ink** — drops in water, simulated as a fluid |
 | ![Garden](docs/images/garden.jpg) **Garden** — a paper flower per note | ![Nave](docs/images/nave.jpg) **Nave** — glass fins in a concrete hall |
-| ![Lattice](docs/images/lattice.jpg) **Lattice** — chords as triangles on a map of harmony | ![Changing looks](docs/images/iris.jpg) A new look opens out of the dot |
+| ![Lattice](docs/images/lattice.jpg) **Lattice** — chords as triangles on a map of harmony | ![Changing looks](docs/images/iris.jpg) A new look opens out of the melody |
 
 The eighth is **Shader Lab**: write a Metal function and the picture updates as you type.
 
@@ -25,8 +25,10 @@ The eighth is **Shader Lab**: write a Metal function and the picture updates as 
 
 ![Adjust panel](docs/images/adjust.jpg)
 
+- Colour by track, melody, pitch, register, velocity or harmony, and pick any track's colour yourself.
 - Every scene has its own values, plus light, surface and film controls.
-- Drag a signal such as Bass, Tension or Beat onto any value, and the music moves it. The coloured dot on the slider shows where the music is holding it.
+- **Melody ball** adds a ball that hops along the tune and lands exactly on each note.
+- Drag a signal such as Bass, Tension or Beat onto any value, and the music moves it. The coloured mark on the slider shows where the music is holding it.
 - Set ground, ink and accent, or drop a photo on the window to take its colours.
 - **Surprise me** makes a new look inside the same rules. Save it, or share it as a small `.ommlook` file.
 - Turn on titles, chord names or lyrics, then drag them in the picture.
@@ -34,8 +36,8 @@ The eighth is **Shader Lab**: write a Metal function and the picture updates as 
 ## Sound and files
 
 - Opens `.mid`, `.midi`, `.kar` and `.rmi`. Drop files anywhere on the window.
-- Plays through Apple's General MIDI bank or any SoundFont, including those in `~/Library/Audio/Sounds/Banks`. Drop an audio recording to use that instead.
-- Finds the melody, chords and key by itself. In **Tracks** you can make the dot follow another part.
+- Plays through Apple's General MIDI bank or any SoundFont. Parts the font has no instrument for stay with Apple's bank. Fonts are found in `~/Library/Audio/Sounds/Banks`. Drop an audio recording to use that instead.
+- Finds the melody, chords and key by itself. In **Tracks** you can choose the melody yourself.
 - **Play live** listens to connected MIDI keyboards and to the Mac's own keys, names the chords you hold, and appears in other apps as a MIDI destination called "Oh My Midi". Keep a take to replay or export it.
 - Composes short original pieces on request.
 - Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, with an optional transparent background.

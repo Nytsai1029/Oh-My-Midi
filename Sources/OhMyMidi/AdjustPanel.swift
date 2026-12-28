@@ -426,10 +426,10 @@ private struct TracksTab: View {
                 Text("Live notes arrive on one track.").font(.body13).foregroundStyle(theme.quiet).padding(8)
             } else {
                 HStack {
-                    Text("The dot follows").font(.body13).foregroundStyle(theme.ink)
+                    Text("Melody").font(.body13).foregroundStyle(theme.ink)
                     Spacer()
-                    Menu(model.song.tracks.first { $0.id == model.leadTrack }?.name ?? "The melody") {
-                        Button("The melody") { model.follow(nil) }
+                    Menu(model.song.tracks.first { $0.id == model.leadTrack }?.name ?? "Found automatically") {
+                        Button("Found automatically") { model.follow(nil) }
                         Divider()
                         ForEach(model.song.tracks.filter { !$0.isDrums }) { track in Button(track.name) { model.follow(track.id) } }
                     }
@@ -437,6 +437,10 @@ private struct TracksTab: View {
                 }
                 .padding(.leading, 8)
                 .frame(height: 32)
+                ChoiceRow(name: "Colour follows", options: ["Melody", "Track"], selection: Binding(
+                    get: { [.lead, .track].firstIndex(of: model.look.mapping) ?? -1 },
+                    set: { index in model.edit { $0.mapping = index == 0 ? .lead : .track } }
+                ))
                 .padding(.bottom, 16)
                 ForEach(model.song.tracks) { TrackRow(track: $0) }
             }
@@ -450,13 +454,24 @@ private struct TrackRow: View {
     @Environment(\.theme) private var theme
     @State private var hovers = false
     private var isHidden: Bool { model.hiddenTracks.contains(track.id) }
+    private var sound: String? {
+        if model.player.usesFont(track) { return model.bank.name }
+        let name = GeneralMIDI.name(track.program)
+        return track.isDrums || name == track.name ? nil : name
+    }
 
     var body: some View {
         HStack(spacing: 0) {
+            ColorPicker("Colour of \(track.name)", selection: Binding(
+                get: { Color(hex: model.trackColor(track.id)) }, set: { model.setTrackColor(track.id, $0.hex) }
+            ), supportsOpacity: false)
+                .labelsHidden()
+                .padding(.trailing, 8)
+                .opacity(isHidden || model.look.mapping != .track ? 0.45 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.name).font(.body13).foregroundStyle(theme.ink).lineLimit(1)
-                if GeneralMIDI.name(track.program) != track.name, !track.isDrums {
-                    Text(GeneralMIDI.name(track.program)).font(.small).foregroundStyle(theme.quiet).lineLimit(1)
+                if let sound {
+                    Text(sound).font(.small).foregroundStyle(theme.quiet).lineLimit(1)
                 }
             }
             .opacity(isHidden ? 0.45 : 1)
@@ -499,7 +514,7 @@ struct ShaderEditor: View {
             }
             .padding(8)
         }
-        .padding(.top, Metric.topBar)
+        .padding(.top, Metric.topBar + 8)
         .padding(.horizontal, 16)
         .frame(width: 560)
         .frame(maxHeight: .infinity)

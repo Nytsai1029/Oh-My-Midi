@@ -8,13 +8,29 @@ struct OhMyMidiApp: App {
 
     var body: some Scene {
         Window("Oh My Midi", id: "main") {
-            Shell(model: delegate.model)
+            ShellHost(model: delegate.model)
+                .ignoresSafeArea()
+                .frame(minWidth: 940, minHeight: 620)
+                .preferredColorScheme(delegate.model.look.palette.isLight ? .light : .dark)
                 .onOpenURL { delegate.model.open($0) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1360, height: 860)
         .commands { MenuCommands(model: delegate.model) }
     }
+}
+
+/// Hosts the interface without a title-bar safe area. With one, every scroll view grows up under the title bar
+/// and swallows clicks meant for the controls there.
+private struct ShellHost: NSViewRepresentable {
+    let model: AppModel
+    func makeNSView(context: Context) -> NSHostingView<Shell> {
+        let view = NSHostingView(rootView: Shell(model: model))
+        view.safeAreaRegions = []
+        view.sizingOptions = []
+        return view
+    }
+    func updateNSView(_ view: NSHostingView<Shell>, context: Context) {}
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

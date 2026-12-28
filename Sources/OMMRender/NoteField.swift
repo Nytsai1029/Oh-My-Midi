@@ -86,6 +86,15 @@ public final class SongField: NoteField {
 
     public func setLead(track: Int?) { song.setLead(track: track) }
 
+    /// The melody's track first, so that it takes the palette's strongest colour, then file order.
+    private var trackOrder: [Int] {
+        var lengths: [Int: Double] = [:]
+        for index in song.lead { lengths[song.notes[index].track, default: 0] += min(2, song.notes[index].duration) }
+        let first = lengths.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
+        return song.tracks.map(\.id).filter { $0 == first } + song.tracks.map(\.id).filter { $0 != first }
+    }
+    public var slots: [Int: Int] { Dictionary(trackOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
+
     private func applyLead(hidden: Set<Int>) {
         path = song.lead.filter { !hidden.contains(song.notes[$0].track) }
         for index in 0..<count { notes[index].flags &= ~2 }
@@ -200,7 +209,7 @@ public final class SongField: NoteField {
 
     public override func recolor(_ look: Look, hidden: Set<Int>) {
         applyLead(hidden: hidden)
-        let painter = Painter(look, pitchRange: song.pitchRange, trackIDs: song.tracks.map(\.id))
+        let painter = Painter(look, pitchRange: song.pitchRange, trackIDs: trackOrder)
         for index in 0..<count {
             let note = song.notes[index]
             let chord = look.mapping == .harmony ? song.analysis.chord(at: note.start + 0.01) : nil
@@ -402,13 +411,15 @@ struct Painter {
     let mapping: ColorMapping
     let pitchRange: ClosedRange<Int>
     let slots: [Int: Int]
+    private let look: Look
 
     init(_ look: Look, pitchRange: ClosedRange<Int>, trackIDs: [Int]) {
+        self.look = look
         colors = look.palette.colors.map { LinearColor(hex: $0).rgb }
         accent = LinearColor(hex: look.palette.accent).rgb
         ink = LinearColor(hex: look.palette.ink).rgb
         // Colouring one lone track by track would paint everything the same.
-        mapping = look.mapping == .track && trackIDs.count == 1 ? .register : look.mapping
+        mapping = look.mapping == .track && trackIDs.count == 1 && look.trackColors.isEmpty ? .register : look.mapping
         self.pitchRange = pitchRange
         slots = Dictionary(trackIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
     }
@@ -423,7 +434,7 @@ struct Painter {
 
     private func chroma(_ note: Note, slot: Int, chord: Chord?, key: OMMCore.Key) -> SIMD3<Float> {
         switch mapping {
-        case .lead, .track: return trackColor(slot)
+        case .lead, .track: return LinearColor(hex: look.trackColor(slot: slot)).rgb
         case .pitch: return around(Float(note.pitchClass * 7 % 12) / 12)
         case .register: return along(Float(Int(note.pitch) - pitchRange.lowerBound) / Float(max(1, pitchRange.count - 1)))
         case .velocity: return along((Float(note.velocity) / 127 - 0.2) / 0.75)
@@ -431,17 +442,6 @@ struct Painter {
             let root = chord?.root ?? key.tonic
             return around(Float((root - key.tonic + 12) * 7 % 12) / 12)
         }
-    }
-
-    /// Past the end of the palette, colours repeat with a shifted lightness so neighbours stay distinct.
-    func trackColor(_ slot: Int) -> SIMD3<Float> {
-        let base = colors[slot % colors.count]
-        let lap = slot / colors.count
-        guard lap > 0 else { return base }
-        var lch = LCH(LinearColor(base))
-        lch.l = min(0.92, max(0.3, lch.l + (lap % 2 == 1 ? 0.13 : -0.13)))
-        lch.h += 0.03 * Float(lap)
-        return lch.color.rgb
     }
 
     private func along(_ t: Float) -> SIMD3<Float> {

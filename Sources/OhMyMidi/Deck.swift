@@ -123,7 +123,7 @@ private struct TimeLabel: View {
     }
 }
 
-/// The piece drawn small: accompaniment as hairlines, melody in the accent, the dot travelling along it.
+/// The piece drawn small: accompaniment as hairlines, melody in the accent, and a playhead.
 struct ScoreStrip: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -176,6 +176,8 @@ struct ScoreStrip: View {
             .onChange(of: size) { redraw(size) }
             .onChange(of: model.song.id) { redraw(size) }
             .onChange(of: model.look.palette) { redraw(size) }
+            .onChange(of: model.look.mapping) { redraw(size) }
+            .onChange(of: model.look.trackColors) { redraw(size) }
             .onChange(of: model.hiddenTracks) { redraw(size) }
             .onChange(of: model.leadTrack) { redraw(size) }
         }
@@ -192,7 +194,9 @@ struct ScoreStrip: View {
 
     private func redraw(_ size: CGSize) {
         guard size.width > 10 else { return }
-        art = StripArt.draw(model.song, lead: model.leadNotes, hidden: model.hiddenTracks, palette: model.look.palette, size: size)
+        art = StripArt.draw(model.song, lead: model.leadNotes, hidden: model.hiddenTracks, palette: model.look.palette,
+                            trackColors: model.look.mapping == .track ? Dictionary(uniqueKeysWithValues: model.song.tracks.map { ($0.id, model.trackColor($0.id)) }) : [:],
+                            size: size)
     }
 }
 
@@ -210,8 +214,12 @@ private struct StripDot: View {
         let time = model.clock.time
         let x = min(1, max(0, time / max(1, model.song.duration))) * size.width
         let pitch = model.melodyHeight(at: time)
-        Circle().fill(theme.accent).frame(width: 10, height: 10)
-            .offset(x: x - 5, y: StripArt.y(pitch, range: model.song.pitchRange, height: size.height) - 5)
+        if model.look.value(Schema.dot) > 0.01 {
+            Circle().fill(theme.accent).frame(width: 10, height: 10)
+                .offset(x: x - 5, y: StripArt.y(pitch, range: model.song.pitchRange, height: size.height) - 5)
+        } else {
+            Capsule().fill(theme.accent).frame(width: 2, height: size.height).offset(x: x - 1)
+        }
     }
 }
 
@@ -221,7 +229,7 @@ enum StripArt {
         return height * 0.92 - CGFloat(min(1, max(0, t))) * height * 0.84
     }
 
-    static func draw(_ song: Song, lead: [Int], hidden: Set<Int>, palette: Palette, size: CGSize) -> CGImage? {
+    static func draw(_ song: Song, lead: [Int], hidden: Set<Int>, palette: Palette, trackColors: [Int: String], size: CGSize) -> CGImage? {
         let scale: CGFloat = 2
         guard let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -233,10 +241,16 @@ enum StripArt {
             CGRect(x: note.start / duration * size.width, y: y(Double(note.pitch), range: range, height: size.height) - thickness / 2,
                    width: max(1, note.duration / duration * size.width - 0.5), height: thickness)
         }
-        context.setFillColor(NSColor(Color(hex: palette.ink)).withAlphaComponent(0.42).cgColor)
-        for note in song.notes where song.isPitched(note) && !leading.contains(note.id) && !hidden.contains(note.track) { context.fill(bar(note, 1)) }
-        context.setFillColor(NSColor(Color(hex: palette.accent)).cgColor)
-        for index in lead where !hidden.contains(song.notes[index].track) { context.fill(bar(song.notes[index], 2)) }
+        let inks = trackColors.mapValues { NSColor(Color(hex: $0)) }
+        let ink = NSColor(Color(hex: palette.ink)), accent = NSColor(Color(hex: palette.accent))
+        for note in song.notes where song.isPitched(note) && !leading.contains(note.id) && !hidden.contains(note.track) {
+            context.setFillColor((inks[note.track] ?? ink).withAlphaComponent(inks.isEmpty ? 0.42 : 0.6).cgColor)
+            context.fill(bar(note, 1))
+        }
+        for index in lead where !hidden.contains(song.notes[index].track) {
+            context.setFillColor((inks[song.notes[index].track] ?? accent).cgColor)
+            context.fill(bar(song.notes[index], 2))
+        }
         return context.makeImage()
     }
 }

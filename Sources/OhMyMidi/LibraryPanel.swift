@@ -6,6 +6,25 @@ struct LibraryPanel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { model.showsLibrary = false } label: {
+                HStack(spacing: 6) {
+                    Text(model.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold)).opacity(0.6)
+                }
+            }
+            .buttonStyle(.word)
+            .padding(.leading, 84)
+            .frame(height: Metric.topBar)
+            list
+        }
+        .frame(width: Metric.panel, alignment: .leading)
+        .frame(maxHeight: .infinity)
+        .background(theme.ground)
+        .background { Color.clear.contentShape(.rect).frame(width: 10_000).onTapGesture { model.showsLibrary = false }.frame(width: 0, alignment: .leading) }
+    }
+
+    private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Row(title: "Open a file") { model.openPanel() }
@@ -35,27 +54,16 @@ struct LibraryPanel: View {
                     ForEach(model.banks) { bank in
                         Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
                     }
+                    if model.bank != .system {
+                        @Bindable var model = model
+                        SwitchRow(name: "Use it for every part", isOn: $model.fontForAll)
+                    }
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 60)
             .padding(.bottom, 24)
         }
         .scrollIndicators(.never)
-        .frame(width: Metric.panel)
-        .background(theme.ground)
-        .background { Color.clear.contentShape(.rect).frame(width: 10_000).onTapGesture { model.showsLibrary = false }.frame(width: 0, alignment: .leading) }
-        .overlay(alignment: .topLeading) {
-            Button { model.showsLibrary = false } label: {
-                HStack(spacing: 6) {
-                    Text(model.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold)).opacity(0.6)
-                }
-            }
-            .buttonStyle(.word)
-            .padding(.leading, 84)
-            .frame(height: Metric.topBar)
-        }
     }
 
     private func pick(_ song: Song) { model.load(song); model.showsLibrary = false }

@@ -156,7 +156,7 @@ public enum Schema {
         .init("exposure", "Exposure", -2...2, 0),
         .init("saturation", "Saturation", -1...1, 0),
         .init("contrast", "Contrast", -0.5...0.5, 0),
-        .init("dot", "Dot", 0...2, 1),
+        .init("dot", "Melody ball", 0...2, 0),
     ]
     public static let light = Array(shared[0...4])
     public static let lens = Array(shared[5...11])
@@ -253,6 +253,8 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
     public var patches: [Patch] = []
     public var words: [WordItem] = WordItem.defaults
     public var shader: String = ""
+    /// Colours chosen by hand, by track order with the melody's track first.
+    public var trackColors: [Int: String] = [:]
 
     public init(_ name: String, _ scene: SceneKind, _ palette: Palette, _ mapping: ColorMapping = .lead,
                 _ values: [String: Float] = [:], patches: [Patch] = []) {
@@ -276,6 +278,19 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
         patches = try c.decodeIfPresent([Patch].self, forKey: .patches) ?? []
         words = try c.decodeIfPresent([WordItem].self, forKey: .words) ?? WordItem.defaults
         shader = try c.decodeIfPresent(String.self, forKey: .shader) ?? ""
+        trackColors = try c.decodeIfPresent([Int: String].self, forKey: .trackColors) ?? [:]
+    }
+
+    /// Past the end of the palette, colours repeat with a shifted lightness so neighbours stay distinct.
+    public func trackColor(slot: Int) -> String {
+        if let own = trackColors[slot] { return own }
+        guard !palette.colors.isEmpty else { return palette.ink }
+        let base = palette.colors[slot % palette.colors.count], lap = slot / palette.colors.count
+        guard lap > 0 else { return base }
+        var lch = LCH(LinearColor(hex: base))
+        lch.l = min(0.92, max(0.3, lch.l + (lap % 2 == 1 ? 0.13 : -0.13)))
+        lch.h += 0.03 * Float(lap)
+        return lch.color.hex
     }
 
     public func storageKey(_ spec: ParameterSpec) -> String {
