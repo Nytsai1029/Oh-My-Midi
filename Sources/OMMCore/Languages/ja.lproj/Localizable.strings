@@ -60,6 +60,9 @@
 "Hide %@" = "%@を隠す";
 "Save this frame as PNG" = "このフレームをPNGで保存";
 "Export movie" = "ムービーを書き出す";
+"The movie is not finished. Quitting now discards it." = "ムービーの書き出しが終わっていません。今終了すると破棄されます。";
+"Keep exporting" = "書き出しを続ける";
+"Quit anyway" = "終了する";
 "The picture could not be saved there." = "その場所には画像を保存できませんでした。";
 
 /* Look */

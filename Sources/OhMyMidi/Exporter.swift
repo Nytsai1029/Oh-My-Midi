@@ -49,13 +49,20 @@ struct ExportSettings: Equatable {
     private(set) var failure: String?
     @ObservationIgnored private let flag = NSLock()
     @ObservationIgnored private var stops = false
+    @ObservationIgnored private var destination: URL?
 
     private var isStopped: Bool { flag.lock(); defer { flag.unlock() }; return stops }
     func cancel() { flag.lock(); stops = true; flag.unlock() }
+    /// For when the app is about to end and nothing can wait for the work to wind down.
+    func abandon() {
+        cancel()
+        if progress != nil, let destination { try? FileManager.default.removeItem(at: destination) }
+    }
 
     func start(_ job: Job) {
         guard progress == nil else { return }
         stops = false
+        destination = job.url
         progress = 0
         finished = nil
         failure = nil

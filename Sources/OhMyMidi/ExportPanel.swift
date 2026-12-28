@@ -34,6 +34,8 @@ struct ExportPanel: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, Metric.topBar - 8)
+            // They no longer reach a movie that is under way.
+            .disabled(model.exporter.progress != nil)
             Spacer()
             footer.padding(.horizontal, 16).padding(.bottom, 16)
         }

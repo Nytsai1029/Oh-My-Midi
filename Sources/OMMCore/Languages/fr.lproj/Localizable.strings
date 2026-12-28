@@ -60,6 +60,9 @@
 "Hide %@" = "Masquer %@";
 "Save this frame as PNG" = "Enregistrer cette image en PNG";
 "Export movie" = "Exporter la vidéo";
+"The movie is not finished. Quitting now discards it." = "La vidéo n’est pas terminée. Si vous quittez maintenant, elle sera perdue.";
+"Keep exporting" = "Continuer l’exportation";
+"Quit anyway" = "Quitter quand même";
 "The picture could not be saved there." = "Impossible d’enregistrer l’image à cet endroit.";
 
 /* Look */

@@ -60,6 +60,9 @@
 "Hide %@" = "隐藏 %@";
 "Save this frame as PNG" = "将此帧存为 PNG";
 "Export movie" = "导出影片";
+"The movie is not finished. Quitting now discards it." = "影片尚未导出完成，现在退出将丢弃它。";
+"Keep exporting" = "继续导出";
+"Quit anyway" = "仍然退出";
 "The picture could not be saved there." = "无法将图片保存到该位置。";
 
 /* Look */

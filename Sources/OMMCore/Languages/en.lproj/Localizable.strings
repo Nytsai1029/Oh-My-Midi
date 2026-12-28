@@ -62,6 +62,9 @@
 "Hide %@" = "Hide %@";
 "Save this frame as PNG" = "Save this frame as PNG";
 "Export movie" = "Export movie";
+"The movie is not finished. Quitting now discards it." = "The movie is not finished. Quitting now discards it.";
+"Keep exporting" = "Keep exporting";
+"Quit anyway" = "Quit anyway";
 "The picture could not be saved there." = "The picture could not be saved there.";
 
 /* Look */

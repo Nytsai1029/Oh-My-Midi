@@ -101,6 +101,10 @@ enum Inspector {
                                        range: start...(start + (Double(value) ?? 3)), settings: settings, url: url))
         case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
         case "undo": model.undo()
+        case "close": NSApp.windows.first(where: \.isVisible)?.performClose(nil)
+        case "quit": // from a timer, so that the steps go on while the app asks
+            NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+        case "answer": NSApp.stopModal(withCode: value == "1" ? .alertFirstButtonReturn : .alertSecondButtonReturn)
         case "listen": // level of the synth every 4 seconds for so many seconds, with the number of notes that should be sounding
             let lock = NSLock()
             nonisolated(unsafe) var sum = 0.0, count = 0

@@ -59,6 +59,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.exporter.progress != nil else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = tr("The movie is not finished. Quitting now discards it.")
+        alert.addButton(withTitle: tr("Keep exporting"))
+        alert.addButton(withTitle: tr("Quit anyway"))
+        if alert.runModal() == .alertSecondButtonReturn {
+            model.exporter.abandon()
+            return .terminateNow
+        }
+        // Closing the window is what may have brought us here.
+        sender.windows.first { $0.styleMask.contains(.titled) && !($0 is NSPanel) }?.makeKeyAndOrderFront(nil)
+        return .terminateCancel
+    }
 }
 
 /// Single-key commands. They stay out of the way while text is being typed.

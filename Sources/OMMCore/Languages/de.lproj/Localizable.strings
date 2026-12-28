@@ -60,6 +60,9 @@
 "Hide %@" = "%@ ausblenden";
 "Save this frame as PNG" = "Dieses Bild als PNG sichern";
 "Export movie" = "Film exportieren";
+"The movie is not finished. Quitting now discards it." = "Der Film ist noch nicht fertig. Beim Beenden wird er verworfen.";
+"Keep exporting" = "Weiter exportieren";
+"Quit anyway" = "Trotzdem beenden";
 "The picture could not be saved there." = "Das Bild konnte dort nicht gesichert werden.";
 
 /* Look */

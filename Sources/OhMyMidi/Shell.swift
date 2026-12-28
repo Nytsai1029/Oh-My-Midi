@@ -113,7 +113,7 @@ private struct TopBar: View {
                 }
             }
             Spacer(minLength: 24)
-            Button(tr("Export")) { model.panel = model.panel == .export ? nil : .export }.buttonStyle(.word(isOn: model.panel == .export))
+            Button(export) { model.panel = model.panel == .export ? nil : .export }.buttonStyle(.word(isOn: model.panel == .export)).monospacedDigit()
             Button(tr("Adjust")) { model.panel = model.panel == .adjust ? nil : .adjust }.buttonStyle(.word(isOn: model.panel == .adjust))
         }
         .padding(.leading, model.isPresenting ? 14 : 84)
@@ -121,6 +121,12 @@ private struct TopBar: View {
         .frame(height: Metric.topBar)
         .contentShape(.rect)
         .gesture(WindowDragGesture())
+    }
+
+    /// The panel shows how far a movie is. Without it, this does.
+    private var export: String {
+        guard let progress = model.exporter.progress, model.panel != .export else { return tr("Export") }
+        return "\(tr("Export")) \(Int(progress * 100))%"
     }
 }
 
