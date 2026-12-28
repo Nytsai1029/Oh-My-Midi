@@ -38,11 +38,14 @@ struct Page {
 
 /// Draws titles, chord names and lyrics into the picture itself so exports match the screen.
 final class WordPress {
-    private struct Slug { var texture: MTLTexture; var width: Float; var height: Float; var pad: Float; var used: Int
+    private struct Slug { var texture: MTLTexture; var width: Float; var height: Float; var pad: Float; var used: Int, reach: Float
         /// Distance from the top of the texture to the middle of a capital, and to the top and bottom of the letters themselves.
         var middle: Float, top: Float, bottom: Float
     }
-    private struct Info { var rect: SIMD4<Float>; var color: SIMD4<Float>; var opacity: Float; var blur: Float; var pad = SIMD2<Float>() }
+    private struct Info { var rect: SIMD4<Float>; var color: SIMD4<Float>; var opacity: Float; var blur: Float
+        /// How many times a full blur halves the text, so that it spreads by a share of the letters' own size.
+        var reach: Float; var pad: Float = 0
+    }
 
     private let gpu: RenderContext
     private var cache: [String: Slug] = [:]
@@ -69,7 +72,7 @@ final class WordPress {
                 guard let slug = slug(line.text, item, height: unit, limit: size.x * 0.9 - page.left) else { continue }
                 let align = min(1, max(0, (item.x - 0.3) / 0.4))
                 let origin = SIMD2(page.column(item.x) - slug.pad - (slug.width - slug.pad * 2) * align, page.row(item.y) - slug.middle + line.drift * unit)
-                infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: color, opacity: line.opacity * item.opacity, blur: line.blur), item.kind))
+                infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: color, opacity: line.opacity * item.opacity, blur: line.blur, reach: slug.reach), item.kind))
                 if line.isCurrent {
                     frames[item.kind] = CGRect(x: Double(origin.x / size.x), y: Double(origin.y / size.y), width: Double(slug.width / size.x), height: Double(slug.height / size.y))
                 }
@@ -179,7 +182,7 @@ final class WordPress {
         // Generous padding leaves room for the blur to spread, and for script faces that swing far out of their line.
         let shape = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
         let reach = shape.isNull || shape.isInfinite ? 0 : max(-shape.minX, shape.maxX - textWidth, shape.maxY - ascent, -shape.minY - descent, 0)
-        let pad = ceil(max(points * 0.35, reach + points * 0.1))
+        let pad = ceil(max(points * 0.5, reach + points * 0.1))
         let w = Int(ceil(textWidth + pad * 2)), h = Int(ceil(ascent + descent + pad * 2))
         guard w > 0, h > 0, w < 16_000, h < 8_000,
               let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
@@ -197,7 +200,7 @@ final class WordPress {
             blit.endEncoding()
             commands.commit()
         }
-        let slug = Slug(texture: texture, width: Float(w), height: Float(h), pad: Float(pad), used: tick,
+        let slug = Slug(texture: texture, width: Float(w), height: Float(h), pad: Float(pad), used: tick, reach: max(0, log2(Float(points) * 0.22)),
                         middle: Float(pad + ascent - CTFontGetCapHeight(font(item, size: points)) / 2), top: Float(pad + ascent - shape.maxY), bottom: Float(pad + ascent - shape.minY))
         cache[key] = slug
         return slug

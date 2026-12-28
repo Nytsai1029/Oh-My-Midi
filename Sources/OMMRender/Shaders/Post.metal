@@ -101,12 +101,25 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
     return float4(saturate(color) * (f.transparent > 0 ? alpha : 1.0), alpha);
 }
 
-struct WordInfo { float4 rect; float4 color; float opacity; float blur; float2 pad; };
-struct WordOut { float4 position [[position]]; float2 uv; float4 color; float blur; };
+struct WordInfo { float4 rect; float4 color; float opacity; float blur; float reach; float pad; };
+struct WordOut { float4 position [[position]]; float2 uv; float4 color; float level; };
 vertex WordOut wordVertex(uint id [[vertex_id]], constant WordInfo &w [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
     float2 q = float2(id & 1, id >> 1);
-    return { toClip(w.rect.xy + q * w.rect.zw, f.size), q, w.color * w.opacity, w.blur };
+    return { toClip(w.rect.xy + q * w.rect.zw, f.size), q, w.color * w.opacity, w.blur * w.reach };
+}
+// A cubic B-spline over one of the smaller versions of the text, which hides the squares it is made of.
+static float softened(texture2d<float> text, float2 uv, uint lod) {
+    float2 size = float2(text.get_width(lod), text.get_height(lod)), x = uv * size - 0.5, f = fract(x), i = x - f;
+    float2 a = (1 - f) * (1 - f) * (1 - f) / 6, b = (4 + f * f * (3 * f - 6)) / 6, d = f * f * f / 6, c = 1 - a - b - d;
+    float2 low = (i - 0.5 + b / (a + b)) / size, high = (i + 1.5 + d / (c + d)) / size;
+    float2 near = a + b, far = c + d;
+    auto at = [&](float u, float v) { return text.sample(linearZero, float2(u, v), level(lod)).r; };
+    return near.y * (near.x * at(low.x, low.y) + far.x * at(high.x, low.y)) + far.y * (near.x * at(low.x, high.y) + far.x * at(high.x, high.y));
 }
 fragment float4 wordFragment(WordOut in [[stage_in]], texture2d<float> text [[texture(0)]]) {
-    return in.color * text.sample(linearZero, in.uv, level(in.blur * 5)).r;
+    float sharp = text.sample(linearZero, in.uv, level(in.level)).r;
+    if (in.level <= 0) return in.color * sharp;
+    uint most = text.get_num_mip_levels() - 1, lod = min(uint(in.level), most);
+    float soft = mix(softened(text, in.uv, lod), softened(text, in.uv, min(lod + 1, most)), fract(in.level));
+    return in.color * mix(sharp, soft, saturate(in.level));
 }
