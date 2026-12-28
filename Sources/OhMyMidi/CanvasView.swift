@@ -20,6 +20,7 @@ final class MetalCanvas: NSView {
     private var cost = 0.004
     private var isSlow = false
     private var draggedWord: WordItem.Kind?
+    private var wordPoint = CGPoint.zero
     /// Where the mouse was last while it moves the piano's camera, and how far it has gone.
     private var grip: (point: CGPoint, travel: CGFloat)?
 
@@ -125,17 +126,20 @@ final class MetalCanvas: NSView {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         draggedWord = word(at: event)
-        if draggedWord != nil { model.panel = .adjust; model.tab = .words }
+        wordPoint = event.locationInWindow
+        if draggedWord != nil { model.panel = .adjust; model.tab = .words; model.openWord = draggedWord }
         if draggedWord == nil, event.clickCount == 2 { window?.toggleFullScreen(nil) }
         grip = draggedWord == nil && model.look.scene.isReal ? (event.locationInWindow, 0) : nil
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard let kind = draggedWord else { return moveCamera(with: event) }
+        let point = event.locationInWindow, last = wordPoint
+        wordPoint = point
         model.edit { look in
             guard let index = look.words.firstIndex(where: { $0.kind == kind }) else { return }
-            look.words[index].x = min(0.98, max(0.02, look.words[index].x + Float(event.deltaX / bounds.width)))
-            look.words[index].y = min(0.97, max(0.03, look.words[index].y + Float(event.deltaY / bounds.height)))
+            look.words[index].x = min(0.98, max(0.02, look.words[index].x + Float((point.x - last.x) / bounds.width)))
+            look.words[index].y = min(0.97, max(0.03, look.words[index].y + Float((last.y - point.y) / bounds.height)))
         }
     }
 

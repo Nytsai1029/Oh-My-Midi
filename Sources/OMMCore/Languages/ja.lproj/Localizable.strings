@@ -138,6 +138,26 @@
 "Turn" = "向き";
 "Tilt" = "傾き";
 "Distance" = "距離";
+"Library" = "ライブラリ";
+"section:Open" = "開いています";
+"section:Folded" = "閉じています";
+"Put these back" = "初期値に戻す";
+"sound:Volume" = "音量";
+"Hall" = "ホールの響き";
+"Picture" = "画面";
+"File" = "ファイル";
+"Dimensions" = "寸法";
+"Length" = "長さ";
+"File size" = "ファイルサイズ";
+"about %@" = "約 %@";
+"Colours" = "色";
+"Upper" = "上部";
+"Rename…" = "名前を変更…";
+"Rename" = "名前を変更";
+"Name" = "名前";
+"Cancel" = "キャンセル";
+"Place" = "場所";
+"By hand" = "手動";
 
 /* Values */
 "Motion" = "動き";
@@ -263,7 +283,6 @@
 "Note counter" = "ノートカウンター";
 "Your own" = "自由な文字";
 "Your words" = "文字を入力";
-"Face" = "書体";
 "Sans" = "ゴシック";
 "Wide" = "ワイド";
 "Serif" = "明朝";
@@ -287,11 +306,9 @@
 "Play Live" = "ライブで弾く";
 "Save Look" = "ルックを保存";
 "Share Look…" = "ルックを共有…";
-"Export…" = "書き出す…";
 "Undo" = "取り消す";
 "Redo" = "やり直す";
 "Playback" = "再生";
-"Play or Pause" = "再生／一時停止";
 "From the Start" = "最初から";
 "Loop Four Bars" = "4小節をループ";
 "Piano Roll" = "ピアノロール";
@@ -324,6 +341,33 @@
 "Violin II" = "第2バイオリン";
 "Violin III" = "第3バイオリン";
 "The SoundFont cannot be read." = "サウンドフォントを読み込めません。";
+"Notes" = "音符";
+"Playing" = "演奏";
+"Framing" = "構図";
+"Waiting notes" = "待機中の音符";
+"Temperature" = "色温度";
+"Faded blacks" = "黒の浮き";
+"Cinema bars" = "シネマ帯";
+"Font" = "フォント";
+"Search fonts" = "フォントを検索";
+"Letter spacing" = "字間";
+"Opacity" = "不透明度";
+"Colour" = "色";
+"Own colour" = "自由な色";
+"Italic" = "斜体";
+"Capitals" = "大文字";
+"Open Recent" = "最近使った項目を開く";
+"Clear Menu" = "メニューを消去";
+"Export Movie…" = "ムービーを書き出す…";
+"Save Frame…" = "フレームを保存…";
+"Copy Look" = "ルックをコピー";
+"Paste Look" = "ルックをペースト";
+"Show Panel" = "パネルを表示";
+"Hide Panel" = "パネルを隠す";
+"Full Screen" = "フルスクリーン";
+"Leave Full Screen" = "フルスクリーンを解除";
+"Mode" = "モード";
+"Looks" = "ルック";
 
 /* Instruments */
 "Grand Piano" = "グランドピアノ";

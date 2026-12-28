@@ -46,7 +46,6 @@ private struct TabBody<Content: View>: View {
 
 private struct LookTab: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
     var body: some View {
@@ -57,49 +56,60 @@ private struct LookTab: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
+                .padding(.bottom, 16)
 
-                GroupLabel(tr("Palette"))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                    ForEach(LookLibrary.palettes) { palette in PaletteCell(palette: palette) }
+                PanelSection(tr("Colours"), key: "colours") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 9), spacing: 4) {
+                        ForEach(LookLibrary.palettes) { palette in PaletteCell(palette: palette) }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    HStack(spacing: 8) {
+                        well(tr("Ground"), \.ground)
+                        well(tr("Upper"), \.ground2)
+                        well(tr("Ink"), \.ink)
+                        well(tr("Accent"), \.accent)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
+                    MenuRow(name: tr("Colour follows"), options: ColorMapping.allCases.map { tr($0.name) }, selection: Binding(
+                        get: { ColorMapping.allCases.firstIndex(of: model.look.mapping) ?? 0 },
+                        set: { index in model.edit { $0.mapping = ColorMapping.allCases[index] } }
+                    ))
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
-                well(tr("Ground"), \.ground)
-                well(tr("Ink"), \.ink)
-                well(tr("Accent"), \.accent)
-
-                ChoiceRow(name: tr("Colour follows"), options: ColorMapping.allCases.map { tr($0.name) }, selection: Binding(
-                    get: { ColorMapping.allCases.firstIndex(of: model.look.mapping) ?? 0 },
-                    set: { index in model.edit { $0.mapping = ColorMapping.allCases[index] } }
-                ))
-                .padding(.top, 16)
             }
-            HStack(spacing: 0) {
-                Button(tr("Surprise me")) { model.surprise() }.buttonStyle(.word)
-                Button(tr("Save")) { model.saveLook() }.buttonStyle(.word)
-                Button(tr("Share")) { model.shareLook() }.buttonStyle(.word)
+            HStack(spacing: 8) {
+                Button(tr("Surprise me")) { model.surprise() }.buttonStyle(.bar)
+                Button(tr("Save")) { model.saveLook() }.buttonStyle(.bar)
+                Button(tr("Share")) { model.shareLook() }.buttonStyle(.bar)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 56, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .frame(height: 60)
         }
     }
 
     private func well(_ name: String, _ path: WritableKeyPath<Palette, String>) -> some View {
-        ColorPicker(selection: Binding(
-            get: { Color(hex: model.look.palette[keyPath: path]) },
-            set: { color in
+        VStack(spacing: 4) {
+            Swatch(name: name, hex: model.look.palette[keyPath: path]) { hex in
                 model.edit { look in
-                    look.palette[keyPath: path] = color.hex
-                    if path == \.ground { look.palette.ground2 = color.hex }
-                    if path == \.accent, !look.palette.colors.isEmpty { look.palette.colors[0] = color.hex }
+                    // The upper ground follows the lower one until it is given a colour of its own.
+                    if path == \.ground, look.palette.ground2 == look.palette.ground || look.palette.name != "Own" { look.palette.ground2 = hex }
+                    look.palette[keyPath: path] = hex
+                    if path == \.accent, !look.palette.colors.isEmpty { look.palette.colors[0] = hex }
                     look.palette.name = "Own"
                 }
             }
-        ), supportsOpacity: false) { Text(name).font(.body13).foregroundStyle(theme.ink).frame(maxWidth: .infinity, alignment: .leading) }
-            .padding(.horizontal, 8)
             .frame(height: 32)
+            WellLabel(text: name)
+        }
+        .frame(maxWidth: .infinity)
     }
+}
+
+private struct WellLabel: View {
+    let text: String
+    @Environment(\.theme) private var theme
+    var body: some View { Text(text).font(.small).foregroundStyle(theme.quiet).lineLimit(1).minimumScaleFactor(0.7) }
 }
 
 private struct LookCell: View {
@@ -107,6 +117,8 @@ private struct LookCell: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var hovers = false
+    @State private var isNaming = false
+    @State private var name = ""
     private var isCurrent: Bool { model.look.id == look.id }
 
     var body: some View {
@@ -135,7 +147,15 @@ private struct LookCell: View {
         .onAppear { model.thumbnails.request(look, song: model.song) }
         .onChange(of: model.song.id) { model.thumbnails.request(look, song: model.song) }
         .contextMenu {
-            if model.savedLooks.contains(where: { $0.id == look.id }) { Button(tr("Delete"), role: .destructive) { model.deleteLook(look) } }
+            if model.savedLooks.contains(where: { $0.id == look.id }) {
+                Button(tr("Rename…")) { name = trName(look.name, in: "look"); isNaming = true }
+                Button(tr("Delete"), role: .destructive) { model.deleteLook(look) }
+            }
+        }
+        .alert(tr("Rename"), isPresented: $isNaming) {
+            TextField(tr("Name"), text: $name)
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Rename")) { model.rename(look, to: name) }
         }
         .accessibilityLabel(trName(look.name, in: "look"))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
@@ -146,21 +166,19 @@ private struct PaletteCell: View {
     let palette: Palette
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    private var isCurrent: Bool { model.look.palette.name == palette.name }
 
     var body: some View {
         Button { model.edit { $0.palette = palette } } label: {
-            ZStack(alignment: .bottomLeading) {
-                RoundedRectangle(cornerRadius: Metric.corner).fill(Color(hex: palette.ground))
-                    .strokeBorder(theme.ink.opacity(0.10), lineWidth: 1)
-                HStack(alignment: .bottom, spacing: 4) {
-                    RoundedRectangle(cornerRadius: 1).fill(Color(hex: palette.ink)).frame(width: 4, height: 18)
-                    RoundedRectangle(cornerRadius: 1).fill(Color(hex: palette.ink).opacity(0.35)).frame(width: 4, height: 10)
-                    Spacer()
-                    Circle().fill(Color(hex: palette.accent)).frame(width: 10, height: 10)
-                }
-                .padding(8)
+            // Ground, ink and accent as three bands.
+            VStack(spacing: 0) {
+                Color(hex: palette.ground)
+                Color(hex: palette.ink).frame(height: 5)
+                Color(hex: palette.accent).frame(height: 5)
             }
-            .frame(height: 40)
+            .frame(height: 28)
+            .clipShape(.rect(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.ink.opacity(isCurrent ? 0.9 : 0.14), lineWidth: isCurrent ? 2 : 1) }
         }
         .buttonStyle(.plain)
         .help(trName(palette.name, in: "look"))
@@ -192,22 +210,19 @@ private struct ShapeTab: View {
     var body: some View {
         VStack(spacing: 0) {
             TabBody {
-                let scenes = model.mode == .stage ? SceneKind.stage : SceneKind.rolls
-                ChoiceRow(name: tr("Scene"), options: scenes.map { tr($0.name, in: "scene") }, selection: Binding(
-                    get: { scenes.firstIndex(of: model.look.scene) ?? 0 },
-                    set: { index in model.edit { $0.scene = scenes[index] } }
-                ))
-                .padding(.bottom, 16)
-                if model.look.scene == .lab {
-                    Button(tr("Edit the shader")) { model.showsShaderEditor.toggle() }.buttonStyle(.word(isOn: model.showsShaderEditor)).padding(.top, 8)
+                let scenes = model.mode == .stage ? SceneKind.stage : SceneKind.rolls, scene = model.look.scene
+                PanelSection(tr("Scene"), key: "scene") {
+                    SceneGrid(scenes: scenes)
+                    if scene == .lab {
+                        Button(tr("Edit the shader")) { model.showsShaderEditor.toggle() }.buttonStyle(.bar)
+                    }
                 }
-                if model.look.scene.isReal { CameraRows() }
-                rows(Schema.scene(model.look.scene).filter { model.look.camera == nil || !["zoom", "position"].contains($0.key) })
-                row(Schema.dot)
-                if model.look.scene != .zenith { GroupLabel(tr(model.look.scene.isLit ? "Light" : "Surface")) }
-                rows(model.look.scene == .zenith ? [] : model.look.scene.isReal ? Array(Schema.light[0...1]) : model.look.scene.isLit ? Schema.light : Schema.light.filter { ["glow", "ambient", "relief"].contains($0.key) && ($0.key != "glow" || model.look.scene == .nave) })
-                GroupLabel(tr("Film"))
-                rows(Schema.lens)
+                if scene.isReal { CameraSection() }
+                ForEach(Schema.sections(scene)) { section in
+                    let specs = section.specs.filter { model.look.camera == nil || !["zoom", "position"].contains($0.key) }
+                    part(tr(section.name, in: "scene"), key: section.name == scene.name ? "own" : section.name.lowercased(), specs)
+                }
+                part(tr("Film"), key: "film", Schema.lens)
             }
             .onPreferenceChange(RowFrames.self) { value in MainActor.assumeIsolated { frames = value } }
             SignalDock(cable: $cable) { signal in
@@ -226,7 +241,13 @@ private struct ShapeTab: View {
     }
 
     private func name(_ spec: ParameterSpec) -> String { tr(spec.name, in: model.look.scene.rawValue) }
-    private func rows(_ specs: [ParameterSpec]) -> some View { ForEach(specs) { row($0) } }
+
+    private func part(_ title: String, key: String, _ specs: [ParameterSpec]) -> some View {
+        let isChanged = specs.contains { abs(model.look.value($0) - $0.standard) > 0.001 }
+        return PanelSection(title, key: key, reset: isChanged ? { model.edit { look in for spec in specs { look.set(spec, spec.standard) } } } : nil) {
+            ForEach(specs) { row($0) }
+        }
+    }
 
     @ViewBuilder private func row(_ spec: ParameterSpec) -> some View {
         if spec.isChoice {
@@ -237,7 +258,7 @@ private struct ShapeTab: View {
         } else {
             let patches = model.look.patches(for: spec)
             let key = model.look.storageKey(spec)
-            VStack(spacing: 0) {
+            VStack(spacing: 2) {
                 ValueRow(name: name(spec), range: spec.range, standard: spec.standard,
                          value: Binding(get: { model.look.value(spec) }, set: { value in model.edit { $0.set(spec, value) } }),
                          live: patches.isEmpty ? nil : { [look = model.look] in look.resolved(spec, $0) },
@@ -249,43 +270,62 @@ private struct ShapeTab: View {
     }
 }
 
-private struct CameraRows: View {
+/// The scenes as a grid of names, two to a line.
+private struct SceneGrid: View {
+    let scenes: [SceneKind]
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ChoiceRow(name: tr("Camera"), options: AppModel.cameraPlaces.map { tr($0, in: "camera") }, selection: Binding(get: { model.cameraPlace ?? -1 }, set: { model.setCamera($0) }))
-            .help(tr("Drag the picture to turn it, scroll to move closer, hold Option to slide"))
-            .overlay(alignment: .topTrailing) {
-                if let share = model.developing {
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(theme.faint)
-                        Capsule().fill(theme.accent).frame(width: 56 * share)
-                    }
-                    .frame(width: 56, height: 2)
-                    .padding(.trailing, 8)
-                    .padding(.top, 12)
-                    .transition(.opacity)
-                    .accessibilityLabel(tr("Sharpening the picture"))
-                    .accessibilityValue("\(Int(share * 100))%")
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: scenes.count > 3 ? 2 : 3), spacing: 2) {
+            ForEach(scenes) { scene in
+                let isOn = scene == model.look.scene
+                Button { model.edit { $0.scene = scene } } label: {
+                    Text(tr(scene.name, in: "scene")).font(.body13).fontWeight(isOn ? .medium : .regular).foregroundStyle(isOn ? theme.ground : theme.quiet)
+                        .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, scenes.count > 3 ? 8 : 4)
+                        .frame(maxWidth: .infinity, alignment: scenes.count > 3 ? .leading : .center).frame(height: Metric.row)
+                        .background(isOn ? theme.ink : theme.wash, in: .rect(cornerRadius: Metric.corner))
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
+        }
+        .animation(.quick, value: model.look.scene)
+    }
+}
+
+private struct CameraSection: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        PanelSection(tr("Camera"), key: "camera") {
+            MenuRow(name: tr("Place"), options: AppModel.cameraPlaces.map { tr($0, in: "camera") } + (model.cameraPlace == nil ? [tr("By hand")] : []),
+                    selection: Binding(get: { model.cameraPlace ?? AppModel.cameraPlaces.count }, set: { if $0 < AppModel.cameraPlaces.count { model.setCamera($0) } }))
+                .help(tr("Drag the picture to turn it, scroll to move closer, hold Option to slide"))
+                .overlay(alignment: .bottom) {
+                    if let share = model.developing {
+                        GeometryReader { Rectangle().fill(theme.accent).frame(width: $0.size.width * share) }
+                            .frame(height: 2).padding(.horizontal, 4)
+                            .transition(.opacity)
+                            .accessibilityLabel(tr("Sharpening the picture"))
+                            .accessibilityValue("\(Int(share * 100))%")
+                    }
+                }
             if let camera = model.look.camera {
-                row(tr("Turn"), camera, \.turn, PianoCamera.turns, "°")
-                row(tr("Tilt"), camera, \.tilt, PianoCamera.tilts, "°")
-                row(tr("Distance"), camera, \.distance, PianoCamera.distances, " m")
+                row(tr("Turn"), camera, \.turn, PianoCamera.turns, Readout(unit: "°", digits: 0))
+                row(tr("Tilt"), camera, \.tilt, PianoCamera.tilts, Readout(unit: "°", digits: 0))
+                row(tr("Distance"), camera, \.distance, PianoCamera.distances, Readout(unit: " m", digits: 1))
             }
         }
         .animation(.settle, value: model.developing)
-        .animation(.settle, value: model.look.camera == nil)
-        .padding(.bottom, 16)
+        .animation(.quick, value: model.look.camera == nil)
     }
 
-    private func row(_ name: String, _ camera: PianoCamera, _ path: WritableKeyPath<PianoCamera, Float>, _ range: ClosedRange<Float>, _ unit: String) -> some View {
+    private func row(_ name: String, _ camera: PianoCamera, _ path: WritableKeyPath<PianoCamera, Float>, _ range: ClosedRange<Float>, _ readout: Readout) -> some View {
         ValueRow(name: name, range: range, standard: PianoCamera.places[0].camera[keyPath: path],
-                 value: Binding(get: { camera[keyPath: path] }, set: { value in model.edit { $0.camera?[keyPath: path] = value } }),
-                 format: { unit == "°" ? "\(Int($0.rounded()))°" : String(format: "%.1f m", $0) })
+                 value: Binding(get: { camera[keyPath: path] }, set: { value in model.edit { $0.camera?[keyPath: path] = value } }), readout: readout)
     }
 }
 
@@ -406,34 +446,56 @@ private struct WordsTab: View {
 
     var body: some View {
         TabBody {
-            ForEach(model.look.words) { item in
-                SwitchRow(name: Self.name(item.kind), isOn: binding(item.kind, \.isOn))
-                if item.isOn {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if [.title, .composer, .custom].contains(item.kind) {
-                            TextField(item.kind == .title ? model.displayTitle : item.kind == .composer ? model.song.shownComposer : tr("Your words"), text: binding(item.kind, \.text))
-                                .textFieldStyle(.plain)
-                                .font(.body13)
-                                .foregroundStyle(theme.ink)
-                                .padding(.horizontal, 8)
-                                .frame(height: 32)
-                                .background(theme.wash, in: .rect(cornerRadius: Metric.corner))
-                                .padding(.vertical, 4)
+            VStack(spacing: 2) {
+                ForEach(model.look.words) { item in
+                    WordHeader(name: Self.name(item.kind), item: item, isOpen: model.openWord == item.kind) {
+                        withAnimation(.quick) {
+                            change(item.kind) { $0.isOn.toggle() }
+                            model.openWord = item.isOn ? nil : item.kind
                         }
-                        ValueRow(name: tr("Size"), range: 0.01...0.25, standard: 0.05, value: binding(item.kind, \.size)) { "\(Int($0 * 1000))" }
-                        ValueRow(name: tr("Weight"), range: 0...1, standard: 0.5, value: binding(item.kind, \.weight))
-                        ChoiceRow(name: tr("Face"), options: WordItem.Face.allCases.map { tr($0.rawValue.capitalized) }, selection: Binding(
-                            get: { WordItem.Face.allCases.firstIndex(of: item.face) ?? 0 },
-                            set: { index in change(item.kind) { $0.face = WordItem.Face.allCases[index] } }
-                        ))
-                        if [.title, .composer].contains(item.kind) { SwitchRow(name: tr("Only at the start"), isOn: binding(item.kind, \.introOnly)) }
+                    } open: {
+                        withAnimation(.quick) { model.openWord = model.openWord == item.kind ? nil : item.kind }
                     }
-                    .padding(.bottom, 24)
+                    if item.isOn, model.openWord == item.kind { details(item) }
                 }
             }
             Text(tr("Drag words in the picture to place them.")).font(.small).foregroundStyle(theme.quiet).padding(8).padding(.top, 8)
         }
     }
+
+    @ViewBuilder private func details(_ item: WordItem) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if [.title, .composer, .custom].contains(item.kind) {
+                TextField(item.kind == .title ? model.displayTitle : item.kind == .composer ? model.song.shownComposer : tr("Your words"), text: binding(item.kind, \.text))
+                    .textFieldStyle(.plain).font(.body13).foregroundStyle(theme.ink)
+                    .padding(.horizontal, 8).frame(height: Metric.row)
+                    .overlay { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(theme.ink.opacity(0.18), lineWidth: 1) }
+            }
+            FontRow(name: tr("Font"), item: item) { family, face in change(item.kind) { $0.family = family; $0.face = face } }
+            ValueRow(name: tr("Size"), range: 0.01...0.25, standard: standard(item).size, value: binding(item.kind, \.size), readout: Readout(scale: 1000, digits: 0))
+            ValueRow(name: tr("Weight"), range: 0...1, standard: standard(item).weight, value: binding(item.kind, \.weight), readout: Readout(scale: 100, digits: 0))
+            ValueRow(name: tr("Letter spacing"), range: -0.1...0.6, standard: 0, value: binding(item.kind, \.spacing), readout: Readout(scale: 100, digits: 0))
+            ValueRow(name: tr("Opacity"), range: 0.05...1, standard: 1, value: binding(item.kind, \.opacity), readout: Readout(scale: 100, unit: "%", digits: 0))
+            HStack(spacing: 8) {
+                Text(tr("Colour")).font(.body13).foregroundStyle(theme.quiet).padding(.leading, 8)
+                Spacer(minLength: 0)
+                Segments(options: [tr("Ink"), tr("Accent")], selection: Binding(
+                    get: { item.color == nil ? 0 : item.color == "accent" ? 1 : -1 }, set: { index in change(item.kind) { $0.color = index == 0 ? nil : "accent" } }
+                ))
+                let own = item.color.flatMap { $0 == "accent" ? nil : $0 }
+                Swatch(name: tr("Own colour"), hex: own, start: model.look.palette.ink) { hex in change(item.kind) { $0.color = hex } }
+                    .frame(width: 28, height: Metric.row)
+            }
+            .frame(height: Metric.row)
+            PlacePicker(x: item.x, y: item.y) { x, y in withAnimation(.settle) { change(item.kind) { $0.x = x; $0.y = y } } }.padding(.vertical, 4)
+            SwitchRow(name: tr("Italic"), isOn: binding(item.kind, \.isItalic))
+            SwitchRow(name: tr("Capitals"), isOn: binding(item.kind, \.isUppercase))
+            if [.title, .composer].contains(item.kind) { SwitchRow(name: tr("Only at the start"), isOn: binding(item.kind, \.introOnly)) }
+        }
+        .padding(.bottom, 16)
+    }
+
+    private func standard(_ item: WordItem) -> WordItem { WordItem.defaults.first { $0.kind == item.kind }! }
 
     private static func name(_ kind: WordItem.Kind) -> String {
         switch kind {
@@ -456,6 +518,37 @@ private struct WordsTab: View {
     }
 }
 
+/// A text's name and switch. Clicking the name shows its settings.
+private struct WordHeader: View {
+    let name: String, item: WordItem, isOpen: Bool
+    let toggle: () -> Void, open: () -> Void
+    @Environment(\.theme) private var theme
+    @State private var hovers = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { item.isOn ? open() : toggle() } label: {
+                HStack(spacing: 6) {
+                    Text(name).font(item.isOn ? .heading : .body13).foregroundStyle(item.isOn ? theme.ink : theme.quiet)
+                    if item.isOn {
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.quiet).rotationEffect(.degrees(isOpen ? 0 : -90))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Button(action: toggle) { SwitchMark(isOn: item.isOn).contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(name).accessibilityAddTraits(.isToggle).accessibilityValue(tr(item.isOn ? "On" : "Off"))
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 32)
+        .background(theme.ink.opacity(hovers ? 0.06 : 0), in: .rect(cornerRadius: Metric.corner))
+        .onHover { hovers = $0 }
+    }
+}
+
 // MARK: Tracks
 
 private struct TracksTab: View {
@@ -467,23 +560,17 @@ private struct TracksTab: View {
             if model.isLive {
                 Text(tr("Live notes arrive on one track.")).font(.body13).foregroundStyle(theme.quiet).padding(8)
             } else {
-                HStack {
-                    Text(tr("Melody")).font(.body13).foregroundStyle(theme.ink)
-                    Spacer()
-                    Menu(model.song.tracks.first { $0.id == model.leadTrack }.map { trName($0.name, in: "instrument") } ?? tr("Found automatically")) {
-                        Button(tr("Found automatically")) { model.follow(nil) }
-                        Divider()
-                        ForEach(model.song.tracks.filter { !$0.isDrums }) { track in Button(trName(track.name, in: "instrument")) { model.follow(track.id) } }
-                    }
-                    .menuStyle(.button).buttonStyle(.word).fixedSize()
+                PanelSection(tr("Colours"), key: "trackColours", reset: model.look.trackColors.isEmpty ? nil : { model.edit { $0.trackColors = [:] } }) {
+                    let voices = model.song.tracks.filter { !$0.isDrums }
+                    MenuRow(name: tr("Melody"), options: [tr("Found automatically")] + voices.map { trName($0.name, in: "instrument") }, selection: Binding(
+                        get: { (voices.firstIndex { $0.id == model.leadTrack } ?? -1) + 1 }, set: { model.follow($0 == 0 ? nil : voices[$0 - 1].id) }
+                    ))
+                    MenuRow(name: tr("Colour follows"), options: ColorMapping.allCases.map { tr($0.name) }, selection: Binding(
+                        get: { ColorMapping.allCases.firstIndex(of: model.look.mapping) ?? 0 },
+                        set: { index in model.edit { $0.mapping = ColorMapping.allCases[index] } }
+                    ))
                 }
-                .padding(.leading, 8)
-                .frame(height: 32)
-                ChoiceRow(name: tr("Colour follows"), options: [tr("Melody"), tr("Track")], selection: Binding(
-                    get: { [.lead, .track].firstIndex(of: model.look.mapping) ?? -1 },
-                    set: { index in model.edit { $0.mapping = index == 0 ? .lead : .track } }
-                ))
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
                 ForEach(model.song.tracks) { TrackRow(track: $0) }
             }
         }
@@ -504,11 +591,9 @@ private struct TrackRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ColorPicker(tr("Colour of %@", trName(track.name, in: "instrument")), selection: Binding(
-                get: { Color(hex: model.trackColor(track.id)) }, set: { model.setTrackColor(track.id, $0.hex) }
-            ), supportsOpacity: false)
-                .labelsHidden()
-                .padding(.trailing, 8)
+            Swatch(name: tr("Colour of %@", trName(track.name, in: "instrument")), hex: model.trackColor(track.id)) { model.setTrackColor(track.id, $0) }
+                .frame(width: 28, height: 28)
+                .padding(.trailing, 10)
                 .opacity(isHidden || model.look.mapping != .track ? 0.45 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(trName(track.name, in: "instrument")).font(.body13).foregroundStyle(theme.ink).lineLimit(1)
@@ -524,7 +609,7 @@ private struct TrackRow: View {
                 .accessibilityLabel(tr(isHidden ? "Show %@" : "Hide %@", trName(track.name, in: "instrument")))
         }
         .padding(.leading, 8)
-        .frame(height: 44)
+        .frame(height: 40)
         .background(theme.ink.opacity(hovers ? 0.045 : 0), in: .rect(cornerRadius: Metric.corner))
         .contentShape(.rect)
         .onHover { hovers = $0 }

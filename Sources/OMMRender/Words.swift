@@ -6,7 +6,10 @@ import simd
 
 /// Draws titles, chord names and lyrics into the picture itself so exports match the screen.
 final class WordPress {
-    private struct Slug { var texture: MTLTexture; var width: Float; var height: Float; var pad: Float; var used: Int }
+    private struct Slug { var texture: MTLTexture; var width: Float; var height: Float; var pad: Float; var used: Int
+        /// Distance from the top of the texture to the middle of a capital, and to the top and bottom of the letters themselves.
+        var middle: Float, top: Float, bottom: Float
+    }
     private struct Info { var rect: SIMD4<Float>; var color: SIMD4<Float>; var opacity: Float; var blur: Float; var pad = SIMD2<Float>() }
 
     private let gpu: RenderContext
@@ -18,7 +21,8 @@ final class WordPress {
     init(_ gpu: RenderContext) { self.gpu = gpu }
 
     /// Returns false when there was nothing to draw.
-    func draw(_ c: SceneContext, into target: () -> MTLTexture) -> Bool {
+    /// `letters` gets the text. `veil` gets how far the picture behind it should recede, which has to happen before the film stage.
+    func draw(_ c: SceneContext, into targets: () -> (letters: MTLTexture, veil: MTLTexture)) -> Bool {
         tick += 1
         frames = [:]
         var infos: [(Slug, Info, WordItem.Kind)] = []
@@ -32,11 +36,12 @@ final class WordPress {
             return 0.35 * unit + (y - 0.35) / 0.3 * (size.y - 0.7 * unit)
         }
         for item in c.input.look.words where item.isOn {
+            let color = item.color.map { $0 == "accent" ? c.frame.accent : SIMD4(LinearColor(hex: $0).rgb, 1) } ?? ink
             for line in content(item, c) where !line.text.isEmpty && line.opacity > 0.003 {
                 guard let slug = slug(line.text, item, height: unit, limit: size.x * 0.9) else { continue }
                 let align = min(1, max(0, (item.x - 0.3) / 0.4))
-                let origin = SIMD2(item.x * size.x - slug.pad - (slug.width - slug.pad * 2) * align, row(item.y) - slug.height * 0.5 + line.drift * unit)
-                infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: ink, opacity: line.opacity, blur: line.blur), item.kind))
+                let origin = SIMD2(item.x * size.x - slug.pad - (slug.width - slug.pad * 2) * align, row(item.y) - slug.middle + line.drift * unit)
+                infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: color, opacity: line.opacity * item.opacity, blur: line.blur), item.kind))
                 if line.isCurrent {
                     frames[item.kind] = CGRect(x: Double(origin.x / size.x), y: Double(origin.y / size.y), width: Double(slug.width / size.x), height: Double(slug.height / size.y))
                 }
@@ -46,29 +51,33 @@ final class WordPress {
         for i in infos.indices.dropFirst() {
             for j in 0..<i where infos[j].2 != infos[i].2 {
                 let a = infos[i].1.rect, b = infos[j].1.rect, pa = infos[i].0.pad, pb = infos[j].0.pad
-                let apart = a.x + pa > b.x + b.z - pb || b.x + pb > a.x + a.z - pa || a.y + pa > b.y + b.w - pb || b.y + pb > a.y + a.w - pa
+                let apart = a.x + pa > b.x + b.z - pb || b.x + pb > a.x + a.z - pa || a.y + infos[i].0.top > b.y + infos[j].0.bottom || b.y + infos[j].0.top > a.y + infos[i].0.bottom
                 if !apart { infos[i].1.opacity *= 1 - infos[j].1.opacity }
             }
         }
         if cache.count > 48 { cache = cache.filter { tick - $0.value.used < 240 } }
         guard !infos.isEmpty else { return false }
-        c.commands.pass([target()]) { encoder in
+        let targets = targets()
+        func press(_ encoder: MTLRenderCommandEncoder, _ slug: Slug, _ info: Info) {
+            var info = info
+            encoder.setVertexBytes(&info, length: MemoryLayout<Info>.stride, index: 0)
+            encoder.setFragmentTexture(slug.texture, index: 0)
+            encoder.quads(1)
+        }
+        c.commands.pass([targets.veil]) { encoder in
+            encoder.setRenderPipelineState(gpu.render("Post", "wordVertex", "wordFragment", blend: .over, formats: [targets.veil.pixelFormat]))
+            encoder.setFrame(&c.frame)
+            for (slug, info, _) in infos {
+                var veil = info
+                veil.color = SIMD4(repeating: 1)
+                veil.blur = 0.9
+                for _ in 0..<2 { press(encoder, slug, veil) }
+            }
+        }
+        c.commands.pass([targets.letters]) { encoder in
             encoder.setRenderPipelineState(gpu.render("Post", "wordVertex", "wordFragment", blend: .over))
             encoder.setFrame(&c.frame)
-            func press(_ slug: Slug, _ info: Info) {
-                var info = info
-                encoder.setVertexBytes(&info, length: MemoryLayout<Info>.stride, index: 0)
-                encoder.setFragmentTexture(slug.texture, index: 0)
-                encoder.quads(1)
-            }
-            for (slug, info, _) in infos {
-                // Whatever is behind the letters recedes into the ground, so text stays readable over notes.
-                var veil = info
-                veil.color = c.frame.ground
-                veil.blur = 0.9
-                for _ in 0..<2 { press(slug, veil) }
-            }
-            for (slug, info, _) in infos { press(slug, info) }
+            for (slug, info, _) in infos { press(encoder, slug, info) }
         }
         return true
     }
@@ -119,7 +128,8 @@ final class WordPress {
 
     private func slug(_ text: String, _ item: WordItem, height: Float, limit: Float) -> Slug? {
         var points = CGFloat(item.size * height * 1.3)
-        let key = "\(text)|\(item.face)|\(item.weight)|\(points)|\(limit)"
+        let text = item.isUppercase ? text.uppercased() : text
+        let key = "\(text)|\(item.family ?? item.face.rawValue)|\(item.weight)|\(item.isItalic)|\(item.spacing)|\(points)|\(limit)"
         if var hit = cache[key] {
             hit.used = tick
             cache[key] = hit
@@ -128,8 +138,8 @@ final class WordPress {
         var ascent: CGFloat = 0, descent: CGFloat = 0
         func typeset() -> (CTLine, CGFloat) {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
-                .font: Self.font(item.face, size: points, weight: CGFloat(item.weight)), .foregroundColor: NSColor.white,
-                .kern: item.face == .wide ? -points * 0.01 : 0,
+                .font: font(item, size: points), .foregroundColor: NSColor.white,
+                .kern: points * (CGFloat(item.spacing) - (item.family == nil && item.face == .wide ? 0.01 : 0)),
             ]))
             return (line, CTLineGetTypographicBounds(line, &ascent, &descent, nil))
         }
@@ -138,8 +148,10 @@ final class WordPress {
             points *= CGFloat(limit) / textWidth
             (line, textWidth) = typeset()
         }
-        // Generous padding leaves room for the blur to spread.
-        let pad = ceil(points * 0.35)
+        // Generous padding leaves room for the blur to spread, and for script faces that swing far out of their line.
+        let shape = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        let reach = shape.isNull || shape.isInfinite ? 0 : max(-shape.minX, shape.maxX - textWidth, shape.maxY - ascent, -shape.minY - descent, 0)
+        let pad = ceil(max(points * 0.35, reach + points * 0.1))
         let w = Int(ceil(textWidth + pad * 2)), h = Int(ceil(ascent + descent + pad * 2))
         guard w > 0, h > 0, w < 16_000, h < 8_000,
               let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
@@ -157,21 +169,49 @@ final class WordPress {
             blit.endEncoding()
             commands.commit()
         }
-        let slug = Slug(texture: texture, width: Float(w), height: Float(h), pad: Float(pad), used: tick)
+        let slug = Slug(texture: texture, width: Float(w), height: Float(h), pad: Float(pad), used: tick,
+                        middle: Float(pad + ascent - CTFontGetCapHeight(font(item, size: points)) / 2), top: Float(pad + ascent - shape.maxY), bottom: Float(pad + ascent - shape.minY))
         cache[key] = slug
         return slug
     }
 
-    static func font(_ face: WordItem.Face, size: CGFloat, weight: CGFloat) -> NSFont {
-        let w = NSFont.Weight(-0.6 + weight * 1.2)
-        switch face {
-        case .sans: return .systemFont(ofSize: size, weight: w)
-        case .wide: return .systemFont(ofSize: size, weight: w, width: .expanded)
-        case .condensed: return .systemFont(ofSize: size, weight: w, width: .condensed)
-        case .serif, .rounded:
-            let base = NSFont.systemFont(ofSize: size, weight: w)
-            guard let descriptor = base.fontDescriptor.withDesign(face == .serif ? .serif : .rounded) else { return base }
-            return NSFont(descriptor: descriptor, size: size) ?? base
+    /// The closest member of the chosen family, or one of the system's faces.
+    private func font(_ item: WordItem, size: CGFloat) -> CTFont {
+        let goal = -0.6 + CGFloat(item.weight) * 1.2
+        if let family = item.family, let member = member(of: family, weight: goal, isItalic: item.isItalic) {
+            // A family without italics is slanted instead.
+            var slant = CGAffineTransform(a: 1, b: 0, c: item.isItalic && !member.isItalic ? 0.21 : 0, d: 1, tx: 0, ty: 0)
+            return CTFontCreateWithFontDescriptor(member.descriptor, size, &slant)
         }
+        let weight = NSFont.Weight(goal)
+        let base: NSFont = switch item.face {
+        case .sans, .serif, .rounded: .systemFont(ofSize: size, weight: weight)
+        case .wide: .systemFont(ofSize: size, weight: weight, width: .expanded)
+        case .condensed: .systemFont(ofSize: size, weight: weight, width: .condensed)
+        }
+        var descriptor = base.fontDescriptor
+        if item.face == .serif || item.face == .rounded { descriptor = descriptor.withDesign(item.face == .serif ? .serif : .rounded) ?? descriptor }
+        if item.isItalic { descriptor = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.italic)) }
+        return NSFont(descriptor: descriptor, size: size) ?? base
+    }
+
+    private struct Member { var descriptor: CTFontDescriptor, weight: CGFloat, width: CGFloat, isItalic: Bool }
+    private var families: [String: [Member]] = [:]
+
+    /// Looked up with Core Text, since exports and thumbnails draw away from the main thread.
+    private func member(of family: String, weight: CGFloat, isItalic: Bool) -> Member? {
+        if families[family] == nil {
+            let query = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
+            let found = CTFontDescriptorCreateMatchingFontDescriptors(query, NSSet(object: kCTFontFamilyNameAttribute) as CFSet) as? [CTFontDescriptor] ?? []
+            families[family] = found.map { descriptor in
+                let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [CFString: Any] ?? [:]
+                func number(_ key: CFString) -> CGFloat { CGFloat((traits[key] as? NSNumber)?.doubleValue ?? 0) }
+                let symbols = CTFontSymbolicTraits(rawValue: (traits[kCTFontSymbolicTrait] as? NSNumber)?.uint32Value ?? 0)
+                return Member(descriptor: descriptor, weight: number(kCTFontWeightTrait), width: number(kCTFontWidthTrait), isItalic: symbols.contains(.traitItalic))
+            }
+        }
+        // Condensed and wide members stay out of it unless the family has no others.
+        func distance(_ m: Member) -> CGFloat { abs(m.weight - weight) + abs(m.width) * 4 + (m.isItalic == isItalic ? 0 : 2) }
+        return families[family]!.min { distance($0) < distance($1) }
     }
 }

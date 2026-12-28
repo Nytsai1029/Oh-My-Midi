@@ -39,7 +39,8 @@ Finished sets are kept in `~/Library/Caches/io.github.nytsai1029.ohmymidi/Grand`
 
 ```bash
 scripts/denoiser.sh
-swift run -c release GrandBake bake --denoiser .build/denoiser/lib
+scripts/build.sh release
+.build/release/GrandBake bake --denoiser .build/denoiser/lib
 ```
 
-This takes about 15 minutes of GPU time at 384 samples. `--samples` sets the quality (0 rewrites only the maps) and `--view` picks one camera. `GrandBake still --around TURN,TILT,DISTANCE,X,Y,Z` renders a single picture for a quick look.
+This takes about 10 minutes of GPU time on an M4 at 384 samples. `--samples` sets the quality (0 rewrites only the maps) and `--view` picks one camera. `GrandBake still --around TURN,TILT,DISTANCE,X,Y,Z` renders a single picture for a quick look.

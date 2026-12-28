@@ -431,6 +431,8 @@ struct Painter {
     private let look: Look
     /// The palette from end to end, and round in a circle, worked out once because files can hold a million notes.
     private let ramp: [SIMD3<Float>], wheel: [SIMD3<Float>]
+    /// How strongly notes show before they sound.
+    private let waiting: Float
 
     init(_ look: Look, pitchRange: ClosedRange<Int>, trackIDs: [Int]) {
         self.look = look
@@ -440,6 +442,7 @@ struct Painter {
         // Colouring one lone track by track would paint everything the same.
         mapping = look.mapping == .track && trackIDs.count == 1 && look.trackColors.isEmpty ? .register : look.mapping
         self.pitchRange = pitchRange
+        waiting = look.scene == .roll ? look.value(Schema.scene(.roll).first { $0.key == "waiting" }!) : 1
         slots = Dictionary(trackIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         let colors = colors
         func sample(_ steps: Int, _ span: Float) -> [SIMD3<Float>] {
@@ -456,9 +459,9 @@ struct Painter {
     func color(_ note: Note, isLead: Bool, chord: Chord?, key: OMMCore.Key) -> SIMD4<Float> {
         let slot = slots[note.track] ?? note.track
         if mapping == .lead || colors.isEmpty {
-            return isLead ? SIMD4(accent, 0.62) : SIMD4(ink, [0.20, 0.30, 0.14, 0.25, 0.17][slot % 5])
+            return isLead ? SIMD4(accent, min(1, 0.62 * waiting)) : SIMD4(ink, min(1, [0.20, 0.30, 0.14, 0.25, 0.17][slot % 5] * waiting))
         }
-        return SIMD4(chroma(note, slot: slot, chord: chord, key: key), 0.55)
+        return SIMD4(chroma(note, slot: slot, chord: chord, key: key), min(1, 0.55 * waiting))
     }
 
     private func chroma(_ note: Note, slot: Int, chord: Chord?, key: OMMCore.Key) -> SIMD3<Float> {

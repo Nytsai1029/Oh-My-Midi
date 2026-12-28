@@ -11,7 +11,7 @@ The music decides what matters. The app finds the melody and builds the picture 
 - A look has a ground, an ink and one accent. The accent belongs to the melody.
 - Track colours sit in one narrow band of lightness and chroma, so they differ in hue without shouting. The melody's track takes the accent.
 - Accompaniment is a step between ground and ink. A sounding note goes to full ink; a sounding melody note goes to full accent.
-- No pure black or white. No blue-purple gradients, neon, glass panels or heavy outer shadows.
+- No pure black or white. No blue-purple gradients, neon, glass panels or heavy outer shadows. Zenith is the exception: black and full-strength colours are what that style is.
 - Ink on ground has a contrast of at least 4.5:1, accent on ground at least 3:1. `PaletteTests` enforces both.
 - The piano roll colours by track. Stage scenes colour the melody and leave the rest in ink, except the concert grand, whose strings each show their own track.
 
@@ -24,7 +24,7 @@ The music decides what matters. The app finds the melody and builds the picture 
 
 ## Type
 
-- System faces only. Large and small sizes differ by 4:1 or more; nothing sits in between without a reason.
+- Built-in looks use system faces only; people may choose any font for their own. Large and small sizes differ by 4:1 or more; nothing sits in between without a reason.
 - No captions that restate a label. Monospace is for code only.
 
 ## Motion
@@ -32,3 +32,11 @@ The music decides what matters. The app finds the melody and builds the picture 
 - Everything that moves has a cause: a note, a hand, gravity.
 - No linear easing and no stock transitions. A new look opens as a circle from the melody's position.
 - Light comes from sounding notes and falls off as light does.
+
+## Panels
+
+- Everything sits on 28 pt lines: name on the left, number or choice on the right, edges shared down the whole panel.
+- Values that were changed show in full ink, untouched ones recede. A section offers to put its values back only when there is something to put back.
+- A value shows its number at all times. It can be dragged anywhere along its bar, typed, or double-clicked to reset.
+- A choice shows all its options if they fit on one line, and opens a menu if they do not.
+- Panels take their colours from the look, so picture and controls read as one surface.

@@ -138,6 +138,26 @@
 "Turn" = "水平旋轉";
 "Tilt" = "俯仰";
 "Distance" = "距離";
+"Library" = "曲庫";
+"section:Open" = "已展開";
+"section:Folded" = "已摺疊";
+"Put these back" = "還原預設值";
+"sound:Volume" = "音量";
+"Hall" = "殘響";
+"Picture" = "畫面";
+"File" = "檔案";
+"Dimensions" = "尺寸";
+"Length" = "時長";
+"File size" = "檔案大小";
+"about %@" = "約 %@";
+"Colours" = "顏色";
+"Upper" = "上部";
+"Rename…" = "重新命名⋯";
+"Rename" = "重新命名";
+"Name" = "名稱";
+"Cancel" = "取消";
+"Place" = "位置";
+"By hand" = "手動";
 
 /* Values */
 "Motion" = "移動方向";
@@ -263,7 +283,6 @@
 "Note counter" = "音符計數";
 "Your own" = "自訂文字";
 "Your words" = "輸入文字";
-"Face" = "字體";
 "Sans" = "無襯線";
 "Wide" = "寬體";
 "Serif" = "襯線";
@@ -287,11 +306,9 @@
 "Play Live" = "現場演奏";
 "Save Look" = "儲存外觀";
 "Share Look…" = "分享外觀⋯";
-"Export…" = "輸出⋯";
 "Undo" = "還原";
 "Redo" = "重做";
 "Playback" = "播放";
-"Play or Pause" = "播放或暫停";
 "From the Start" = "從頭播放";
 "Loop Four Bars" = "循環四小節";
 "Piano Roll" = "鋼琴卷簾";
@@ -324,6 +341,33 @@
 "Violin II" = "第二小提琴";
 "Violin III" = "第三小提琴";
 "The SoundFont cannot be read." = "無法讀取該 SoundFont。";
+"Notes" = "音符";
+"Playing" = "演奏";
+"Framing" = "取景";
+"Waiting notes" = "未奏音符";
+"Temperature" = "色溫";
+"Faded blacks" = "暗部褪色";
+"Cinema bars" = "電影黑邊";
+"Font" = "字體";
+"Search fonts" = "搜尋字體";
+"Letter spacing" = "字距";
+"Opacity" = "不透明度";
+"Colour" = "顏色";
+"Own colour" = "自訂顏色";
+"Italic" = "斜體";
+"Capitals" = "全部大寫";
+"Open Recent" = "打開最近使用過的檔案";
+"Clear Menu" = "清除選單";
+"Export Movie…" = "輸出影片⋯";
+"Save Frame…" = "儲存此影格⋯";
+"Copy Look" = "拷貝外觀";
+"Paste Look" = "貼上外觀";
+"Show Panel" = "顯示面板";
+"Hide Panel" = "隱藏面板";
+"Full Screen" = "全螢幕";
+"Leave Full Screen" = "離開全螢幕";
+"Mode" = "模式";
+"Looks" = "外觀";
 
 /* Instruments */
 "Grand Piano" = "平台鋼琴";

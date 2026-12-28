@@ -74,7 +74,7 @@
 "Register" = "Lage";
 "Velocity" = "Anschlag";
 "Harmony" = "Harmonie";
-"Surprise me" = "Überrasch mich";
+"Surprise me" = "Zufall";
 "Save" = "Sichern";
 "Share" = "Teilen";
 "Delete" = "Löschen";
@@ -138,6 +138,26 @@
 "Turn" = "Drehung";
 "Tilt" = "Neigung";
 "Distance" = "Abstand";
+"Library" = "Mediathek";
+"section:Open" = "Offen";
+"section:Folded" = "Eingeklappt";
+"Put these back" = "Diese Werte zurücksetzen";
+"sound:Volume" = "Lautstärke";
+"Hall" = "Hall";
+"Picture" = "Bild";
+"File" = "Datei";
+"Dimensions" = "Maße";
+"Length" = "Dauer";
+"File size" = "Dateigröße";
+"about %@" = "etwa %@";
+"Colours" = "Farben";
+"Upper" = "Oben";
+"Rename…" = "Umbenennen …";
+"Rename" = "Umbenennen";
+"Name" = "Name";
+"Cancel" = "Abbrechen";
+"Place" = "Platz";
+"By hand" = "Von Hand";
 
 /* Values */
 "Motion" = "Bewegung";
@@ -263,7 +283,6 @@
 "Note counter" = "Notenzähler";
 "Your own" = "Eigener Text";
 "Your words" = "Dein Text";
-"Face" = "Schrift";
 "Sans" = "Serifenlos";
 "Wide" = "Breit";
 "Serif" = "Serifen";
@@ -287,17 +306,15 @@
 "Play Live" = "Live spielen";
 "Save Look" = "Look sichern";
 "Share Look…" = "Look teilen …";
-"Export…" = "Exportieren …";
 "Undo" = "Widerrufen";
 "Redo" = "Wiederholen";
 "Playback" = "Wiedergabe";
-"Play or Pause" = "Abspielen oder pausieren";
 "From the Start" = "Von Anfang an";
 "Loop Four Bars" = "Vier Takte wiederholen";
 "Piano Roll" = "Pianorolle";
 "Next" = "Nächster";
 "Previous" = "Vorheriger";
-"Surprise Me" = "Überrasch mich";
+"Surprise Me" = "Zufall";
 
 /* Messages */
 "That recording could not be read." = "Diese Aufnahme konnte nicht gelesen werden.";
@@ -324,6 +341,33 @@
 "Violin II" = "Violine II";
 "Violin III" = "Violine III";
 "The SoundFont cannot be read." = "Der SoundFont lässt sich nicht lesen.";
+"Notes" = "Noten";
+"Playing" = "Spiel";
+"Framing" = "Bildausschnitt";
+"Waiting notes" = "Wartende Noten";
+"Temperature" = "Farbtemperatur";
+"Faded blacks" = "Verblasstes Schwarz";
+"Cinema bars" = "Kinobalken";
+"Font" = "Schrift";
+"Search fonts" = "Schriften suchen";
+"Letter spacing" = "Laufweite";
+"Opacity" = "Deckkraft";
+"Colour" = "Farbe";
+"Own colour" = "Eigene Farbe";
+"Italic" = "Kursiv";
+"Capitals" = "Großbuchstaben";
+"Open Recent" = "Benutzte Dokumente";
+"Clear Menu" = "Einträge löschen";
+"Export Movie…" = "Film exportieren …";
+"Save Frame…" = "Bild sichern …";
+"Copy Look" = "Look kopieren";
+"Paste Look" = "Look einsetzen";
+"Show Panel" = "Bedienfeld einblenden";
+"Hide Panel" = "Bedienfeld ausblenden";
+"Full Screen" = "Vollbild";
+"Leave Full Screen" = "Vollbild beenden";
+"Mode" = "Modus";
+"Looks" = "Looks";
 
 /* Instruments */
 "Grand Piano" = "Flügel";

@@ -43,6 +43,22 @@ import OMMGrand
         #expect(look.resolved(spec, signals) == spec.range.upperBound)
     }
 
+    /// A value left out of its panel could never be changed.
+    @Test(arguments: SceneKind.allCases) func everyValueHasOnePlaceInThePanel(kind: SceneKind) {
+        let shown = Schema.sections(kind).flatMap(\.specs).map(\.key)
+        #expect(Set(shown).count == shown.count)
+        for spec in Schema.scene(kind) { #expect(shown.contains(spec.key), "\(spec.key)") }
+        #expect(Set(Schema.lens.map(\.key)).union(Schema.light.map(\.key)).union(["dot"]) == Set(Schema.shared.map(\.key)))
+    }
+
+    /// Texts saved before fonts could be chosen open with the settings they had.
+    @Test func readsOlderTexts() throws {
+        let old = #"{"name":"Old","scene":"roll","palette":{"name":"P","ground":"FFFFFF","ground2":"FFFFFF","ink":"000000","accent":"FF0000","colors":[]},"words":[{"kind":"title","isOn":true,"text":"Hi","face":"serif","weight":0.4,"size":0.1,"x":0.2,"y":0.3,"introOnly":false}]}"#
+        let title = try JSONDecoder().decode(Look.self, from: Data(old.utf8)).words.first { $0.kind == .title }!
+        #expect(title.text == "Hi" && title.face == .serif && title.size == 0.1 && title.isOn)
+        #expect(title.family == nil && title.opacity == 1 && title.spacing == 0 && title.color == nil)
+    }
+
     @Test func schemaFitsTheShaderArrays() {
         for kind in SceneKind.allCases { #expect(Schema.scene(kind).count <= 16) }
         #expect(Schema.shared.count <= 16)
@@ -68,6 +84,30 @@ import OMMGrand
         let read = try JSONDecoder().decode(Look.self, from: JSONEncoder().encode(old))
         #expect(read.words.count == WordItem.Kind.allCases.count)
         #expect(read.words.first { $0.kind == .counter }?.isOn == false)
+    }
+}
+
+@Suite(.serialized) struct FontTests {
+    private func title(_ change: (inout WordItem) -> Void) -> [UInt8] {
+        let song = Composer.compose(seed: 7, mood: .voyage), field = SongField(device: RenderContext.shared.device, song: song)
+        var look = LookLibrary.builtIn[0]
+        for i in look.words.indices { look.words[i].isOn = look.words[i].kind == .title }
+        change(&look.words[0])
+        look.set(Schema.shared[6], 0)
+        var input = FrameInput(field: field, look: look, time: 3, dt: 0, wall: 0)
+        input.title = "Meridian"
+        return [UInt8](StillRenderer(width: 480, height: 300).image(input).dataProvider!.data! as Data)
+    }
+
+    @Test func changesTheTitle() {
+        let plain = title { _ in }
+        // Every Mac has these. A family that is not installed leaves the look's own face.
+        for family in ["Didot", "Futura", "Helvetica Neue"] { #expect(title { $0.family = family } != plain, "\(family)") }
+        #expect(title { $0.family = "No Such Font" } == plain)
+        #expect(title { $0.isItalic = true } != plain)
+        #expect(title { $0.isUppercase = true } != plain)
+        #expect(title { $0.color = "accent" } != plain)
+        #expect(title { $0.family = "Futura"; $0.weight = 0.1 } != title { $0.family = "Futura"; $0.weight = 1 })
     }
 }
 

@@ -43,7 +43,7 @@ struct Key {
 struct BeatLine { float time, bar; };
 
 enum SignalIndex { Loudness, Bass, Mids, Treble, Attack, Density, Height, Tension, Beat, Bar };
-enum SharedParam { Glow, Reach, Ambient, Relief, Wall, Bloom, Grain, Vignette, Fringe, Exposure, Saturation, Contrast, Dot };
+enum SharedParam { Glow, Reach, Ambient, Relief, Wall, Bloom, Grain, Vignette, Fringe, Exposure, Saturation, Contrast, Dot, Temperature, Fade, Cinema };
 enum NoteFlag { Drum = 1, Lead = 2 };
 
 constexpr sampler linearClamp(filter::linear, mip_filter::linear, address::clamp_to_edge);

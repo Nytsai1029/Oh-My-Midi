@@ -138,6 +138,26 @@
 "Turn" = "Giro";
 "Tilt" = "Inclinación";
 "Distance" = "Distancia";
+"Library" = "Biblioteca";
+"section:Open" = "Abierta";
+"section:Folded" = "Plegada";
+"Put these back" = "Restablecer estos valores";
+"sound:Volume" = "Volumen";
+"Hall" = "Sala";
+"Picture" = "Imagen";
+"File" = "Archivo";
+"Dimensions" = "Dimensiones";
+"Length" = "Duración";
+"File size" = "Tamaño del archivo";
+"about %@" = "unos %@";
+"Colours" = "Colores";
+"Upper" = "Superior";
+"Rename…" = "Renombrar…";
+"Rename" = "Renombrar";
+"Name" = "Nombre";
+"Cancel" = "Cancelar";
+"Place" = "Lugar";
+"By hand" = "A mano";
 
 /* Values */
 "Motion" = "Movimiento";
@@ -263,7 +283,6 @@
 "Note counter" = "Contador de notas";
 "Your own" = "Texto propio";
 "Your words" = "Tu texto";
-"Face" = "Tipo de letra";
 "Sans" = "Sans";
 "Wide" = "Ancha";
 "Serif" = "Serif";
@@ -287,11 +306,9 @@
 "Play Live" = "Tocar en directo";
 "Save Look" = "Guardar aspecto";
 "Share Look…" = "Compartir aspecto…";
-"Export…" = "Exportar…";
 "Undo" = "Deshacer";
 "Redo" = "Rehacer";
 "Playback" = "Reproducción";
-"Play or Pause" = "Reproducir o pausar";
 "From the Start" = "Desde el principio";
 "Loop Four Bars" = "Repetir cuatro compases";
 "Piano Roll" = "Rollo de piano";
@@ -324,6 +341,33 @@
 "Violin II" = "Violín II";
 "Violin III" = "Violín III";
 "The SoundFont cannot be read." = "No se puede leer el SoundFont.";
+"Notes" = "Notas";
+"Playing" = "Interpretación";
+"Framing" = "Encuadre";
+"Waiting notes" = "Notas en espera";
+"Temperature" = "Temperatura";
+"Faded blacks" = "Negros lavados";
+"Cinema bars" = "Bandas de cine";
+"Font" = "Tipo de letra";
+"Search fonts" = "Buscar tipos de letra";
+"Letter spacing" = "Espaciado";
+"Opacity" = "Opacidad";
+"Colour" = "Color";
+"Own colour" = "Color propio";
+"Italic" = "Cursiva";
+"Capitals" = "Mayúsculas";
+"Open Recent" = "Abrir recientes";
+"Clear Menu" = "Vaciar menú";
+"Export Movie…" = "Exportar vídeo…";
+"Save Frame…" = "Guardar fotograma…";
+"Copy Look" = "Copiar aspecto";
+"Paste Look" = "Pegar aspecto";
+"Show Panel" = "Mostrar panel";
+"Hide Panel" = "Ocultar panel";
+"Full Screen" = "Pantalla completa";
+"Leave Full Screen" = "Salir de pantalla completa";
+"Mode" = "Modo";
+"Looks" = "Aspectos";
 
 /* Instruments */
 "Grand Piano" = "Piano de cola";

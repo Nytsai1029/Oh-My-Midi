@@ -138,6 +138,26 @@
 "Turn" = "회전";
 "Tilt" = "기울기";
 "Distance" = "거리";
+"Library" = "보관함";
+"section:Open" = "펼침";
+"section:Folded" = "접힘";
+"Put these back" = "기본값으로 되돌리기";
+"sound:Volume" = "음량";
+"Hall" = "홀 울림";
+"Picture" = "화면";
+"File" = "파일";
+"Dimensions" = "크기";
+"Length" = "길이";
+"File size" = "파일 크기";
+"about %@" = "약 %@";
+"Colours" = "색상";
+"Upper" = "위쪽";
+"Rename…" = "이름 변경…";
+"Rename" = "이름 변경";
+"Name" = "이름";
+"Cancel" = "취소";
+"Place" = "자리";
+"By hand" = "직접 조정";
 
 /* Values */
 "Motion" = "움직임";
@@ -263,7 +283,6 @@
 "Note counter" = "음표 카운터";
 "Your own" = "직접 쓰기";
 "Your words" = "글자 입력";
-"Face" = "글꼴";
 "Sans" = "고딕";
 "Wide" = "넓게";
 "Serif" = "명조";
@@ -287,11 +306,9 @@
 "Play Live" = "라이브 연주";
 "Save Look" = "룩 저장";
 "Share Look…" = "룩 공유…";
-"Export…" = "내보내기…";
 "Undo" = "실행 취소";
 "Redo" = "실행 복귀";
 "Playback" = "재생";
-"Play or Pause" = "재생 또는 일시 정지";
 "From the Start" = "처음부터";
 "Loop Four Bars" = "네 마디 반복";
 "Piano Roll" = "피아노 롤";
@@ -324,6 +341,33 @@
 "Violin II" = "제2바이올린";
 "Violin III" = "제3바이올린";
 "The SoundFont cannot be read." = "사운드폰트를 읽을 수 없습니다.";
+"Notes" = "음표";
+"Playing" = "연주";
+"Framing" = "구도";
+"Waiting notes" = "기다리는 음표";
+"Temperature" = "색온도";
+"Faded blacks" = "검정 바램";
+"Cinema bars" = "시네마 바";
+"Font" = "글꼴";
+"Search fonts" = "글꼴 검색";
+"Letter spacing" = "자간";
+"Opacity" = "불투명도";
+"Colour" = "색상";
+"Own colour" = "직접 고른 색";
+"Italic" = "기울임꼴";
+"Capitals" = "대문자";
+"Open Recent" = "최근 사용 열기";
+"Clear Menu" = "메뉴 지우기";
+"Export Movie…" = "동영상 내보내기…";
+"Save Frame…" = "프레임 저장…";
+"Copy Look" = "룩 복사";
+"Paste Look" = "룩 붙여넣기";
+"Show Panel" = "패널 보기";
+"Hide Panel" = "패널 가리기";
+"Full Screen" = "전체 화면";
+"Leave Full Screen" = "전체 화면 종료";
+"Mode" = "모드";
+"Looks" = "룩";
 
 /* Instruments */
 "Grand Piano" = "그랜드 피아노";

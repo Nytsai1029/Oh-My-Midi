@@ -48,7 +48,7 @@ inline float3 encodeSRGB(float3 c) {
 // mode 0: extended linear P3 for the screen. mode 1: encoded sRGB for files.
 fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(0)]], constant FinalInfo &info [[buffer(1)]],
                               texture2d<float> scene [[texture(0)]], texture2d<float> bloom [[texture(1)]], texture2d<float> words [[texture(2)]],
-                              texture2d<float> previous [[texture(3)]]) {
+                              texture2d<float> previous [[texture(3)]], texture2d<float> veil [[texture(4)]]) {
     float2 uv = in.uv, c = uv - 0.5;
     float aspect = f.size.x / f.size.y;
     float r2 = dot(c * float2(min(aspect, 1.4), 1), c * float2(min(aspect, 1.4), 1));
@@ -72,13 +72,19 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
         float k = smoothstep(f.titleBar + 14, f.titleBar - 20, uv.y * f.size.y / f.scale) * f.titleShade;
         base.rgb = mix(base.rgb, f.ground2.rgb * (0.5 + f.s[Ambient]), k);
     }
-    float3 color = base.rgb + halo;
+    // Whatever is behind letters recedes into the ground, so text stays readable over notes.
+    float3 color = mix(base.rgb + halo, f.ground.rgb, veil.sample(linearClamp, uv, level(0)).r);
 
     color *= exp2(f.s[Exposure]);
+    color *= float3(1 + 0.22 * f.s[Temperature], 1, 1 - 0.32 * f.s[Temperature]);
     float l = luma(color);
     color = max(0.0, mix(float3(l), color, 1 + f.s[Saturation]));
     if (f.s[Contrast] != 0) color = 0.18 * pow(max(color, 1e-5) / 0.18, float3(1 + f.s[Contrast] * 0.45));
     color *= 1 - f.s[Vignette] * smoothstep(0.08, 0.62, r2);
+
+    color = mix(color, float3(0.055, 0.052, 0.050) + color * 0.80, f.s[Fade]);
+    // At full strength these leave a 16:9 picture the shape of a cinema screen, 2.39:1.
+    if (f.s[Cinema] > 0) color *= smoothstep(-0.75, 0.75, (min(uv.y, 1 - uv.y) - 0.128 * f.s[Cinema]) * f.size.y);
 
     float4 w = words.sample(linearClamp, uv, level(0));
     color = color * (1 - w.a) + w.rgb;

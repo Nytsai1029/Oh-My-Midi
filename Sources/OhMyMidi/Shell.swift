@@ -16,7 +16,7 @@ struct Shell: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     ZStack(alignment: .topLeading) {
-                        CanvasView(model: model)
+                        CanvasView(model: model).contextMenu { PictureMenu(model: model) }
                         if showsChrome { TopBar().transition(.opacity) }
                         if model.showsShaderEditor { ShaderEditor().transition(.move(edge: .leading)) }
                         if model.showsLibrary { LibraryPanel().transition(.move(edge: .leading)) }

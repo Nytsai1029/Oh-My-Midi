@@ -26,10 +26,8 @@ struct Deck: View {
                 .accessibilityLabel(tr("Loop"))
                 .help(tr("Loop four bars from here"))
             Menu {
-                ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in
-                    Button(Self.label(speed)) { model.speed = speed }
-                }
-            } label: { Text(Self.label(model.speed)).monospacedDigit() }
+                SpeedPicker(model: model)
+            } label: { Text(SpeedMenu.label(model.speed)).monospacedDigit() }
                 .menuStyle(.button).buttonStyle(.word(isOn: model.speed != 1)).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel(tr("Speed"))
         }
@@ -45,8 +43,6 @@ struct Deck: View {
         Spacer()
         Button(tr("Keep this take")) { model.keepLiveTake() }.buttonStyle(.word)
     }
-
-    static func label(_ speed: Double) -> String { speed.formatted(.number.precision(.fractionLength(0...2))) + "×" }
 }
 
 struct PlayDot: View {

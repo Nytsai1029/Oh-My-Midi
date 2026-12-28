@@ -25,7 +25,8 @@ struct LibraryPanel: View {
     }
 
     private var list: some View {
-        ScrollView {
+        @Bindable var model = model
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Row(title: tr("Open a file")) { model.openPanel() }
                 Row(title: tr("Play live"), isOn: model.isLive) { model.goLive(); model.showsLibrary = false }
@@ -54,11 +55,13 @@ struct LibraryPanel: View {
                     ForEach(model.banks) { bank in
                         Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
                     }
-                    if model.bank != .system {
-                        @Bindable var model = model
-                        SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll)
-                    }
+                    if model.bank != .system { SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll) }
                 }
+                VStack(spacing: 2) {
+                    ValueRow(name: tr("Volume", in: "sound"), range: 0...1, standard: 1, value: $model.volume, readout: Readout(scale: 100, digits: 0))
+                    ValueRow(name: tr("Hall"), range: 0...0.6, standard: AppModel.standardRoom, value: $model.room, readout: Readout(scale: 100, digits: 0))
+                }
+                .padding(.top, 8)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
@@ -85,7 +88,7 @@ struct LibraryPanel: View {
                 }
                 .font(.body13)
                 .padding(.horizontal, 8)
-                .frame(height: 32)
+                .frame(height: Metric.row)
                 .background(theme.ink.opacity(hovers ? 0.07 : 0), in: .rect(cornerRadius: Metric.corner))
                 .contentShape(.rect)
             }

@@ -32,13 +32,14 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 ![Adjust panel](docs/images/adjust.jpg)
 
 - Colour by track, melody, pitch, register, velocity or harmony, and pick any track's colour yourself.
-- Every scene has its own values, plus light, surface and film controls.
+- Every scene has its own values, plus light, surface and film controls, down to colour temperature, faded blacks and cinema bars. Drag a value anywhere along its bar, hold Shift for small steps, click the number to type, or double-click to reset it.
 - Move the real piano's camera: drag the picture to turn it, scroll or pinch to move closer, hold Option to slide. The app traces the new view in the background and sharpens it while you watch. **Adjust → Shape** has ready places such as Pianist, Audience and Strings.
 - **Melody ball** adds a ball that hops along the tune and lands exactly on each note.
 - Drag a signal such as Bass, Tension or Beat onto any value, and the music moves it. The coloured mark on the slider shows where the music is holding it.
 - Set ground, ink and accent, or drop a photo on the window to take its colours.
 - **Surprise me** makes a new look inside the same rules. Save it, or share it as a small `.ommlook` file.
-- Turn on titles, chord names, lyrics or a note counter, then drag them in the picture.
+- Turn on titles, chord names, lyrics or a note counter, then drag them in the picture. Each can use any font on your Mac, with its own weight, spacing, colour, italics and capitals.
+- Copy a look and paste it over another with ⌥⌘C and ⌥⌘V.
 
 ## Sound and files
 

@@ -109,6 +109,15 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
     public var y: Float = 0.5
     /// Titles can leave once the music is under way.
     public var introOnly = false
+    /// An installed font family. Without one, or where it is not installed, `face` is used.
+    public var family: String?
+    public var isItalic = false
+    public var isUppercase = false
+    /// Extra space between letters, as a share of the type size.
+    public var spacing: Float = 0
+    public var opacity: Float = 1
+    /// Nil for the look's ink, "accent" for its accent, or a colour of its own.
+    public var color: String?
     public var id: String { kind.rawValue }
 
     public init(_ kind: Kind, isOn: Bool = false, face: Face = .sans, weight: Float = 0.5, size: Float = 0.05, x: Float, y: Float, introOnly: Bool = false) {
@@ -120,6 +129,27 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
         self.x = x
         self.y = y
         self.introOnly = introOnly
+    }
+
+    /// Looks saved by earlier versions lack the newer settings.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let kind = try c.decode(Kind.self, forKey: .kind)
+        self = Self.defaults.first { $0.kind == kind } ?? WordItem(kind, x: 0.5, y: 0.5)
+        isOn = try c.decodeIfPresent(Bool.self, forKey: .isOn) ?? isOn
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? text
+        face = try c.decodeIfPresent(Face.self, forKey: .face) ?? face
+        weight = try c.decodeIfPresent(Float.self, forKey: .weight) ?? weight
+        size = try c.decodeIfPresent(Float.self, forKey: .size) ?? size
+        x = try c.decodeIfPresent(Float.self, forKey: .x) ?? x
+        y = try c.decodeIfPresent(Float.self, forKey: .y) ?? y
+        introOnly = try c.decodeIfPresent(Bool.self, forKey: .introOnly) ?? false
+        family = try c.decodeIfPresent(String.self, forKey: .family)
+        isItalic = try c.decodeIfPresent(Bool.self, forKey: .isItalic) ?? false
+        isUppercase = try c.decodeIfPresent(Bool.self, forKey: .isUppercase) ?? false
+        spacing = try c.decodeIfPresent(Float.self, forKey: .spacing) ?? 0
+        opacity = try c.decodeIfPresent(Float.self, forKey: .opacity) ?? 1
+        color = try c.decodeIfPresent(String.self, forKey: .color)
     }
 
     public static let defaults: [WordItem] = [
@@ -215,9 +245,12 @@ public enum Schema {
         .init("saturation", "Saturation", -1...1, 0),
         .init("contrast", "Contrast", -0.5...0.5, 0),
         .init("dot", "Melody ball", 0...2, 0),
+        .init("temperature", "Temperature", -1...1, 0),
+        .init("fade", "Faded blacks", 0...1, 0),
+        .init("cinema", "Cinema bars", 0...1, 0),
     ]
     public static let light = Array(shared[0...4])
-    public static let lens = Array(shared[5...11])
+    public static let lens = [shared[9], shared[11], shared[10], shared[13], shared[14]] + shared[5...8] + [shared[15]]
     public static let dot = shared[12]
 
     /// Lights and playing of the real piano, in the order GrandScene reads them.
@@ -246,6 +279,7 @@ public enum Schema {
             .init("sparks", "Sparks", 0...1, 0),
             .init("grid", "Guides", 0...1, 0.4),
             .init("range", "Keys", options: ["Fit song", "All 88"]),
+            .init("waiting", "Waiting notes", 0.1...1.6, 1),
         ]
         case .keys: [
             .init("direction", "Motion", options: ["Fall", "Rise"]),
@@ -327,6 +361,42 @@ public enum Schema {
             .init("cut", "Scissor cut", 0...1, 0.5),
         ]
         case .lab: (1...6).map { ParameterSpec("knob\($0)", "Knob \($0)", 0...1, 0.5) }
+        }
+    }
+
+    public struct Section: Identifiable, Sendable {
+        public var name: String, specs: [ParameterSpec]
+        public var id: String { name }
+    }
+
+    /// A scene's values the way its panel shows them. Everything but the film, which all scenes share.
+    public static func sections(_ kind: SceneKind) -> [Section] {
+        let own = scene(kind)
+        func pick(_ keys: String...) -> [ParameterSpec] { keys.compactMap { key in own.first { $0.key == key } } }
+        switch kind {
+        case .roll: return [
+            Section(name: "Notes", specs: pick("direction", "seconds", "width", "round", "material", "waiting", "sparks", "grid") + [dot]),
+            Section(name: "Keyboard", specs: pick("keyboard", "range")),
+            Section(name: "Light", specs: light),
+        ]
+        case .zenith: return [
+            Section(name: "Notes", specs: pick("seconds", "lanes", "border", "shade", "flash", "grid") + [dot]),
+            Section(name: "Keyboard", specs: pick("keyboard", "range")),
+        ]
+        case .keys: return [
+            Section(name: "Notes", specs: pick("direction", "seconds", "width", "round") + [dot]),
+            Section(name: "Playing", specs: pick("keyLight", "stringLight", "swing")),
+            Section(name: "Light", specs: pick("softbox", "lamps", "room", "warmth") + light[0...1]),
+        ]
+        case .grand: return [
+            Section(name: "Framing", specs: pick("zoom", "position", "drift")),
+            Section(name: "Playing", specs: pick("keyLight", "stringLight", "swing") + [dot]),
+            Section(name: "Light", specs: pick("softbox", "lamps", "room", "warmth") + light[0...1]),
+        ]
+        default:
+            // Unlit scenes use only what shapes their ground.
+            let ground = kind.isLit ? light : light.filter { ["ambient", "relief"].contains($0.key) || ($0.key == "glow" && kind == .nave) }
+            return [Section(name: kind.name, specs: own + [dot]), Section(name: kind.isLit ? "Light" : "Surface", specs: ground)]
         }
     }
 

@@ -32,7 +32,7 @@ final class Player {
         engine.attach(tape)
         engine.attach(varispeed)
         reverb.loadFactoryPreset(.mediumHall)
-        reverb.wetDryMix = 16
+        reverb.wetDryMix = AppModel.standardRoom * 100
         engine.connect(synth.output, to: reverb, format: nil)
         engine.connect(reverb, to: engine.mainMixerNode, format: nil)
         engine.connect(tape, to: varispeed, format: nil)
@@ -74,6 +74,12 @@ final class Player {
     var volume: Float {
         get { engine.mainMixerNode.outputVolume }
         set { engine.mainMixerNode.outputVolume = newValue }
+    }
+
+    /// Share of the reverberation in the sound, 0...1.
+    var room: Float {
+        get { reverb.wetDryMix / 100 }
+        set { reverb.wetDryMix = newValue * 100 }
     }
 
     // MARK: Transport
@@ -286,7 +292,7 @@ final class Player {
 
 /// Renders a song to PCM faster than real time, for export.
 enum OfflineAudio {
-    static func render(_ song: Song, bank: SoundBank, fontForAll: Bool = false, muted: Set<Int>, recording: URL? = nil, from start: Double, to end: Double,
+    static func render(_ song: Song, bank: SoundBank, fontForAll: Bool = false, room: Float = AppModel.standardRoom, muted: Set<Int>, recording: URL? = nil, from start: Double, to end: Double,
                        sink: (AVAudioPCMBuffer) throws -> Bool) throws {
         let engine = AVAudioEngine()
         let synth = Synth(isOffline: true)
@@ -294,7 +300,7 @@ enum OfflineAudio {
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         engine.attach(reverb)
         reverb.loadFactoryPreset(.mediumHall)
-        reverb.wetDryMix = 16
+        reverb.wetDryMix = room * 100
         let block: AVAudioFrameCount = 512
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: block)
         synth.fontForAll = fontForAll

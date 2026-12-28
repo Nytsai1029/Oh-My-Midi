@@ -113,7 +113,7 @@
 "Drawn" = "Dessiné";
 "Real Piano" = "Vrai piano";
 "Zenith" = "Zenith";
-"Concert Grand" = "Grand piano de concert";
+"Concert Grand" = "Piano de concert";
 "Line" = "Ligne";
 "scene:Ink" = "Encre";
 "scene:Strings" = "Cordes";
@@ -138,6 +138,26 @@
 "Turn" = "Rotation";
 "Tilt" = "Inclinaison";
 "Distance" = "Distance";
+"Library" = "Bibliothèque";
+"section:Open" = "Ouverte";
+"section:Folded" = "Repliée";
+"Put these back" = "Rétablir ces valeurs";
+"sound:Volume" = "Volume";
+"Hall" = "Réverbération";
+"Picture" = "Image";
+"File" = "Fichier";
+"Dimensions" = "Dimensions";
+"Length" = "Durée";
+"File size" = "Taille du fichier";
+"about %@" = "environ %@";
+"Colours" = "Couleurs";
+"Upper" = "Haut";
+"Rename…" = "Renommer…";
+"Rename" = "Renommer";
+"Name" = "Nom";
+"Cancel" = "Annuler";
+"Place" = "Emplacement";
+"By hand" = "À la main";
 
 /* Values */
 "Motion" = "Mouvement";
@@ -263,7 +283,6 @@
 "Note counter" = "Compteur de notes";
 "Your own" = "Texte libre";
 "Your words" = "Votre texte";
-"Face" = "Police";
 "Sans" = "Sans";
 "Wide" = "Large";
 "Serif" = "Serif";
@@ -287,11 +306,9 @@
 "Play Live" = "Jouer en direct";
 "Save Look" = "Enregistrer le style";
 "Share Look…" = "Partager le style…";
-"Export…" = "Exporter…";
 "Undo" = "Annuler";
 "Redo" = "Rétablir";
 "Playback" = "Lecture";
-"Play or Pause" = "Lecture ou pause";
 "From the Start" = "Depuis le début";
 "Loop Four Bars" = "Boucler quatre mesures";
 "Piano Roll" = "Piano roll";
@@ -324,6 +341,33 @@
 "Violin II" = "Violon II";
 "Violin III" = "Violon III";
 "The SoundFont cannot be read." = "Impossible de lire la SoundFont.";
+"Notes" = "Notes";
+"Playing" = "Jeu";
+"Framing" = "Cadrage";
+"Waiting notes" = "Notes en attente";
+"Temperature" = "Température";
+"Faded blacks" = "Noirs délavés";
+"Cinema bars" = "Bandes cinéma";
+"Font" = "Police";
+"Search fonts" = "Rechercher une police";
+"Letter spacing" = "Interlettrage";
+"Opacity" = "Opacité";
+"Colour" = "Couleur";
+"Own colour" = "Couleur libre";
+"Italic" = "Italique";
+"Capitals" = "Majuscules";
+"Open Recent" = "Ouvrir l’élément récent";
+"Clear Menu" = "Effacer le menu";
+"Export Movie…" = "Exporter la vidéo…";
+"Save Frame…" = "Enregistrer l’image…";
+"Copy Look" = "Copier le style";
+"Paste Look" = "Coller le style";
+"Show Panel" = "Afficher le panneau";
+"Hide Panel" = "Masquer le panneau";
+"Full Screen" = "Plein écran";
+"Leave Full Screen" = "Quitter le plein écran";
+"Mode" = "Mode";
+"Looks" = "Styles";
 
 /* Instruments */
 "Grand Piano" = "Piano à queue";

@@ -14,6 +14,7 @@ enum Inspector {
     static func startIfAsked(_ model: AppModel) {
         guard let folder = ProcessInfo.processInfo.environment["OMM_INSPECT"] else { return }
         isActive = true
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         model.player.volume = 0
         let steps = (ProcessInfo.processInfo.environment["OMM_STEPS"] ?? "wait:2,shot:window").split(separator: ",").map(String.init)
         // Stay out of the way of whoever is using the Mac, including Stage Manager's side strip.
@@ -69,6 +70,17 @@ enum Inspector {
                 print("hit \(value):", frame.hitTest(point).map { String(describing: type(of: $0)) } ?? "nothing")
             }
         case "language": Language.shared.use(value)
+        case "type": // into the field that is being edited
+            (NSApp.windows.first(where: \.isVisible)?.firstResponder as? NSTextView)?.insertText(value, replacementRange: NSRange(location: 0, length: 100))
+        case "font": model.edit { look in for i in look.words.indices where [.title, .composer].contains(look.words[i].kind) { look.words[i].family = value.replacingOccurrences(of: "+", with: " ") } }
+        case "values": print("\(value):", model.look.values.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "), model.look.words.first { $0.kind == .title }.map { "title in \($0.family ?? $0.face.rawValue) at \($0.x), \($0.y)" } ?? "", model.look.camera.map { "camera turned \(Int($0.turn)), tilted \(Int($0.tilt))" } ?? "")
+        case "popover": // photographs whatever is open beside the window
+            let others = NSApp.windows.filter(\.isVisible).dropFirst()
+            print("popover windows:", others.count)
+            if let window = others.last, let view = window.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: image)
+                if let picture = image.cgImage { try? StillRenderer.writePNG(picture, to: folder.appending(path: value + ".png")) }
+            }
         case "missing": print("missing in \(Language.shared.code):", Language.shared.missing.sorted())
         case "menus": // every menu's title and items
             func list(_ menu: NSMenu, _ depth: Int) {

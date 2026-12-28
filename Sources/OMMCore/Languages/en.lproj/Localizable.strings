@@ -140,6 +140,26 @@
 "Turn" = "Turn";
 "Tilt" = "Tilt";
 "Distance" = "Distance";
+"Library" = "Library";
+"section:Open" = "Open";
+"section:Folded" = "Folded";
+"Put these back" = "Put these back";
+"sound:Volume" = "Volume";
+"Hall" = "Hall";
+"Picture" = "Picture";
+"File" = "File";
+"Dimensions" = "Dimensions";
+"Length" = "Length";
+"File size" = "File size";
+"about %@" = "about %@";
+"Colours" = "Colours";
+"Upper" = "Upper";
+"Rename…" = "Rename…";
+"Rename" = "Rename";
+"Name" = "Name";
+"Cancel" = "Cancel";
+"Place" = "Place";
+"By hand" = "By hand";
 
 /* Values */
 "Motion" = "Motion";
@@ -265,7 +285,6 @@
 "Note counter" = "Note counter";
 "Your own" = "Your own";
 "Your words" = "Your words";
-"Face" = "Face";
 "Sans" = "Sans";
 "Wide" = "Wide";
 "Serif" = "Serif";
@@ -289,11 +308,9 @@
 "Play Live" = "Play Live";
 "Save Look" = "Save Look";
 "Share Look…" = "Share Look…";
-"Export…" = "Export…";
 "Undo" = "Undo";
 "Redo" = "Redo";
 "Playback" = "Playback";
-"Play or Pause" = "Play or Pause";
 "From the Start" = "From the Start";
 "Loop Four Bars" = "Loop Four Bars";
 "Piano Roll" = "Piano Roll";
@@ -326,6 +343,33 @@
 "Violin II" = "Violin II";
 "Violin III" = "Violin III";
 "The SoundFont cannot be read." = "The SoundFont cannot be read.";
+"Notes" = "Notes";
+"Playing" = "Playing";
+"Framing" = "Framing";
+"Waiting notes" = "Waiting notes";
+"Temperature" = "Temperature";
+"Faded blacks" = "Faded blacks";
+"Cinema bars" = "Cinema bars";
+"Font" = "Font";
+"Search fonts" = "Search fonts";
+"Letter spacing" = "Letter spacing";
+"Opacity" = "Opacity";
+"Colour" = "Colour";
+"Own colour" = "Own colour";
+"Italic" = "Italic";
+"Capitals" = "Capitals";
+"Open Recent" = "Open Recent";
+"Clear Menu" = "Clear Menu";
+"Export Movie…" = "Export Movie…";
+"Save Frame…" = "Save Frame…";
+"Copy Look" = "Copy Look";
+"Paste Look" = "Paste Look";
+"Show Panel" = "Show Panel";
+"Hide Panel" = "Hide Panel";
+"Full Screen" = "Full Screen";
+"Leave Full Screen" = "Leave Full Screen";
+"Mode" = "Mode";
+"Looks" = "Looks";
 
 /* Instruments */
 "Grand Piano" = "Grand Piano";

@@ -12,7 +12,7 @@ public final class Renderer {
     private var scenes: [SceneKind: SceneRenderer] = [:]
     private let words: WordPress
     private var size = SIMD2<Int>()
-    private var hdr: MTLTexture!, frozen: MTLTexture!, wordLayer: MTLTexture!
+    private var hdr: MTLTexture!, frozen: MTLTexture!, wordLayer: MTLTexture!, veilLayer: MTLTexture!
     private let spot: MTLBuffer
     private var bloomDown: [MTLTexture] = [], bloomUp: [MTLTexture] = []
     private var lowUnit: Float?, highUnit: Float?
@@ -102,8 +102,11 @@ public final class Renderer {
 
         encodeBloom(commands, threshold: input.look.palette.isLight ? 1.05 : 0.55)
         let hasWords = words.draw(context) {
-            if wordLayer == nil { wordLayer = gpu.texture(size.x, size.y) }
-            return wordLayer
+            if wordLayer == nil {
+                wordLayer = gpu.texture(size.x, size.y)
+                veilLayer = gpu.texture(size.x, size.y, .r8Unorm)
+            }
+            return (wordLayer, veilLayer)
         }
 
         struct Info { var mode: Float; var iris: Float; var from: SIMD2<Float> }
@@ -116,6 +119,7 @@ public final class Renderer {
             encoder.setFragmentTexture(bloomUp[0], index: 1)
             encoder.setFragmentTexture(hasWords ? wordLayer : gpu.black, index: 2)
             encoder.setFragmentTexture(iris < 1 ? frozen : gpu.black, index: 3)
+            encoder.setFragmentTexture(hasWords ? veilLayer : gpu.black, index: 4)
             encoder.fullscreen()
         }
     }

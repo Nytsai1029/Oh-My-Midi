@@ -7,7 +7,17 @@ import UniformTypeIdentifiers
 
 enum Mode: String, CaseIterable { case roll = "Roll", stage = "Stage" }
 enum Panel { case adjust, export }
-enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", words = "Words", tracks = "Tracks" }
+enum AdjustTab: String, CaseIterable {
+    case look = "Look", shape = "Shape", words = "Words", tracks = "Tracks"
+    var symbol: String {
+        switch self {
+        case .look: "photo.on.rectangle"
+        case .shape: "slider.horizontal.3"
+        case .words: "textformat"
+        case .tracks: "list.bullet"
+        }
+    }
+}
 
 /// Values that change every frame, kept apart so that only the views showing them refresh.
 @Observable final class Clock {
@@ -31,6 +41,9 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
 
     var panel: Panel?
     var tab = AdjustTab.look
+    var exportSettings = ExportSettings()
+    /// The text whose settings are open.
+    var openWord: WordItem.Kind? = .title
     var showsLibrary = false
     var showsShaderEditor = false
     var isPresenting = false
@@ -44,6 +57,22 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     private(set) var bank = SoundBank.system
     private(set) var recordingName: String?
     var fontForAll = false { didSet { player.fontForAll = fontForAll } }
+    /// Kept between launches, unlike the harness's silence.
+    var volume: Float = 1 {
+        didSet {
+            guard Self.remembers else { return }
+            player.volume = volume
+            UserDefaults.standard.set(volume, forKey: "volume")
+        }
+    }
+    /// How much of the hall is heard, 0...1.
+    var room: Float = AppModel.standardRoom {
+        didSet {
+            player.room = room
+            if Self.remembers { UserDefaults.standard.set(room, forKey: "room") }
+        }
+    }
+    static let standardRoom: Float = 0.16
 
     let clock = Clock()
     let exporter = Exporter()
@@ -76,6 +105,9 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         midi.onSourcesChange = { [weak self] in self?.liveSources = $0 }
         Darkroom.shared.onProgress = { [weak self] in self?.developing = $0 }
         savedLooks = LookStore.load()
+        UserDefaults.standard.register(defaults: ["volume": 1, "room": Self.standardRoom])
+        volume = UserDefaults.standard.float(forKey: "volume")
+        room = UserDefaults.standard.float(forKey: "room")
         recents = (UserDefaults.standard.stringArray(forKey: "recents") ?? []).map(URL.init(fileURLWithPath:))
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         if let path = UserDefaults.standard.string(forKey: "bank"), let saved = banks.first(where: { $0.url.path == path }) { choose(saved) }
@@ -212,6 +244,13 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         showsLibrary = false
     }
 
+    func show(_ tab: AdjustTab) { self.tab = tab; panel = .adjust }
+
+    func clearRecents() {
+        recents = []
+        if Self.remembers { UserDefaults.standard.removeObject(forKey: "recents") }
+    }
+
     func say(_ text: String) {
         notice = text
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if self?.notice == text { self?.notice = nil } }
@@ -346,6 +385,26 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         look = copy
     }
 
+    func rename(_ target: Look, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, let index = savedLooks.firstIndex(where: { $0.id == target.id }) else { return }
+        savedLooks[index].name = name
+        LookStore.save(savedLooks)
+        if look.id == target.id { look.name = name }
+    }
+
+    private static let lookType = NSPasteboard.PasteboardType("io.github.nytsai1029.ohmymidi.look")
+    func copyLook() {
+        guard let data = try? JSONEncoder().encode(look) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(data, forType: Self.lookType)
+    }
+    func pasteLook() {
+        guard let data = NSPasteboard.general.data(forType: Self.lookType), var pasted = try? JSONDecoder().decode(Look.self, from: data) else { return NSSound.beep() }
+        pasted.id = UUID()
+        apply(pasted)
+    }
+
     func deleteLook(_ target: Look) {
         savedLooks.removeAll { $0.id == target.id }
         LookStore.save(savedLooks)
@@ -359,8 +418,27 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     }
 
     private func lookDidChange(from old: Look) {
-        if old.palette != look.palette || old.mapping != look.mapping || old.trackColors != look.trackColors { field.recolor(look, hidden: hiddenTracks) }
+        if old.palette != look.palette || old.mapping != look.mapping || old.trackColors != look.trackColors || old.scene != look.scene || old.values["roll.waiting"] != look.values["roll.waiting"] { field.recolor(look, hidden: hiddenTracks) }
         if look.scene != .lab { showsShaderEditor = false; labError = nil }
+    }
+
+    // MARK: Pictures
+
+    /// Asks where to save, and proposes a name.
+    func destination(_ type: UTType) -> URL? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [type]
+        panel.nameFieldStringValue = "\(song.shownTitle) – \(trName(look.name, in: "look"))"
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    func saveFrame() {
+        guard let url = destination(.png) else { return }
+        let (width, height) = exportSettings.size
+        var input = frame(at: CACurrentMediaTime(), dt: 1.0 / 60, scale: Float(min(width, height)) / 900, headroom: 1)
+        input.transparent = exportSettings.isTransparent && exportSettings.codec == .prores
+        input.titleShade = 0
+        do { try StillRenderer.writePNG(StillRenderer(width: width, height: height).image(input), to: url) } catch { say(tr("The picture could not be saved there.")) }
     }
 
     // MARK: Tracks
@@ -458,7 +536,12 @@ enum LookStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return encoder
     }
-    static func load() -> [Look] { (try? JSONDecoder().decode([Look].self, from: Data(contentsOf: file))) ?? [] }
+    /// One look that cannot be read should not take the others with it.
+    private struct Entry: Decodable {
+        let look: Look?
+        init(from decoder: Decoder) { look = try? Look(from: decoder) }
+    }
+    static func load() -> [Look] { ((try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))) ?? []).compactMap(\.look) }
     static func save(_ looks: [Look]) { try? encoder.encode(looks).write(to: file, options: .atomic) }
     static func read(_ url: URL) throws -> Look { try JSONDecoder().decode(Look.self, from: Data(contentsOf: url)) }
     static func write(_ look: Look, to url: URL) throws { try encoder.encode(look).write(to: url, options: .atomic) }

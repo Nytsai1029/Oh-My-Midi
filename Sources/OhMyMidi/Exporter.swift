@@ -24,12 +24,23 @@ struct ExportSettings: Equatable {
         }
     }
     var fileType: AVFileType { codec == .prores ? .mov : .mp4 }
+
+    /// Average for the compressed formats, typical for ProRes.
+    var bitsPerSecond: Double {
+        let (width, height) = size
+        return Double(width * height * fps) * (codec == .hevc ? 0.10 : codec == .h264 ? 0.16 : 5.3)
+    }
+    /// An estimate, so it keeps two digits.
+    func bytes(seconds: Double) -> Int64 {
+        let exact = (bitsPerSecond + 256_000) * seconds / 8, step = pow(10, max(0, floor(log10(max(1, exact))) - 1))
+        return Int64((exact / step).rounded() * step)
+    }
 }
 
 /// Renders a piece to a movie at a fixed step, so the file is smooth whatever the Mac can do live.
 @Observable final class Exporter {
     struct Job {
-        var song: Song, look: Look, hidden: Set<Int>, leadTrack: Int?, bank: SoundBank, fontForAll = false, recording: URL?
+        var song: Song, look: Look, hidden: Set<Int>, leadTrack: Int?, bank: SoundBank, fontForAll = false, room = AppModel.standardRoom, recording: URL?
         var range: ClosedRange<Double>, settings: ExportSettings, url: URL
     }
 
@@ -79,8 +90,7 @@ struct ExportSettings: Equatable {
         case .prores: settings[AVVideoCodecKey] = AVVideoCodecType.proRes4444
         case .hevc, .h264:
             settings[AVVideoCodecKey] = job.settings.codec == .hevc ? AVVideoCodecType.hevc : .h264
-            let bits = Double(width * height * fps) * (job.settings.codec == .hevc ? 0.10 : 0.16)
-            settings[AVVideoCompressionPropertiesKey] = [AVVideoAverageBitRateKey: Int(bits), AVVideoExpectedSourceFrameRateKey: fps]
+            settings[AVVideoCompressionPropertiesKey] = [AVVideoAverageBitRateKey: Int(job.settings.bitsPerSecond), AVVideoExpectedSourceFrameRateKey: fps]
         }
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         video.expectsMediaDataInRealTime = false
@@ -180,7 +190,7 @@ struct ExportSettings: Equatable {
 
     private func writeAudio(_ job: Job, to input: AVAssetWriterInput, writer: AVAssetWriter) throws {
         var frame: CMTimeValue = 0
-        try OfflineAudio.render(job.song, bank: job.bank, fontForAll: job.fontForAll, muted: job.hidden, recording: job.recording, from: job.range.lowerBound, to: job.range.upperBound) { buffer in
+        try OfflineAudio.render(job.song, bank: job.bank, fontForAll: job.fontForAll, room: job.room, muted: job.hidden, recording: job.recording, from: job.range.lowerBound, to: job.range.upperBound) { buffer in
             guard wait(for: input, writer) else { return false }
             guard let sample = buffer.sampleBuffer(at: CMTime(value: frame, timescale: 48_000)) else { throw CocoaError(.fileWriteUnknown) }
             frame += CMTimeValue(buffer.frameLength)

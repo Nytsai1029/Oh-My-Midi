@@ -47,6 +47,17 @@ enum CommandLineTool {
         if options["words"] == nil { for i in look.words.indices { look.words[i].isOn = false } }
         if options["words"] != nil { for i in look.words.indices where [.title, .composer, .chord].contains(look.words[i].kind) { look.words[i].isOn = true } }
 
+        // Applies to the title and the composer: a family, and any of italic, capitals, accent.
+        if let font = options["font"]?.split(separator: ",").map(String.init) {
+            for i in look.words.indices where [.title, .composer].contains(look.words[i].kind) {
+                look.words[i].family = font[0]
+                look.words[i].isItalic = font.contains("italic")
+                look.words[i].isUppercase = font.contains("capitals")
+                look.words[i].color = font.contains("accent") ? "accent" : nil
+                look.words[i].spacing = font.contains("capitals") ? 0.12 : 0
+            }
+        }
+
         if arguments[1] == "export" {
             var settings = ExportSettings()
             settings.lines = min(size[0], size[1])

@@ -1,87 +1,135 @@
+import AppKit
 import OMMCore
 import OMMRender
 import SwiftUI
 
-/// The whole row is the handle: drag anywhere along it. A patched row shows a dot where the music is holding the value.
+// The parts panels are made of. Each fills one 28 pt line, so names, numbers and edges line up down the whole panel.
+
+/// How a value reads as a number.
+struct Readout {
+    var scale: Float = 1
+    var unit = ""
+    /// Digits after the point, or nil for as many as a value of that size needs.
+    var digits: Int?
+
+    func text(_ value: Float) -> String {
+        let v = value * scale
+        return String(format: "%.\(digits ?? (abs(v) >= 9.95 ? 0 : 2))f", v).replacing("-", with: "−") + unit
+    }
+    func value(_ text: String) -> Float? {
+        let plain = text.replacing("−", with: "-").replacing(",", with: ".").filter { $0.isNumber || $0 == "." || $0 == "-" }
+        return Float(plain).map { $0 / scale }
+    }
+}
+
+/// A value as a bar. Drag anywhere to change it, with Shift for small steps; double-click to put it back; click the number to type.
 struct ValueRow: View {
     let name: String
     let range: ClosedRange<Float>
     let standard: Float
     @Binding var value: Float
-    var format: (Float) -> String = ValueRow.plain
+    var readout = Readout()
+    /// The value with the music's signals added, when any are connected.
     var live: ((SignalFrame) -> Float)?
     var isTarget = false
 
     @Environment(\.theme) private var theme
     @State private var hovers = false
-    @State private var isDragging = false
+    @State private var width: CGFloat = 1
+    @State private var lastX: CGFloat?
+    @State private var isTyping = false
+    @State private var typed = ""
+    @FocusState private var isFocused: Bool
 
-    static func plain(_ v: Float) -> String { abs(v) >= 9.95 ? String(format: "%.0f", v) : String(format: "%.2f", v) }
-    private var share: CGFloat { CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound)) }
+    private var span: Float { range.upperBound - range.lowerBound }
+    private func share(_ v: Float) -> CGFloat { CGFloat(min(1, max(0, (v - range.lowerBound) / span))) }
+    private var isChanged: Bool { abs(value - standard) > span / 1000 }
 
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(name).foregroundStyle(theme.ink)
-                    Spacer()
-                    Text(format(value)).monospacedDigit().foregroundStyle(theme.quiet).opacity(hovers || isDragging ? 1 : 0)
-                }
-                .font(.body13)
-                ZStack(alignment: .leading) {
-                    Capsule().fill(theme.faint).frame(height: 2)
-                    Capsule().fill(theme.ink.opacity(0.75)).frame(width: max(0, width * share), height: 2)
-                    if let live { LiveDot(width: width, range: range, value: live) }
-                    Circle().fill(theme.ink)
-                        .frame(width: isDragging ? 12 : 8, height: isDragging ? 12 : 8)
-                        .offset(x: width * share - (isDragging ? 6 : 4))
-                }
-                .frame(height: 12)
-            }
-            .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                if !isDragging {
-                    // A plain click on the label should not move the value; a click on the line should.
-                    guard abs(drag.translation.width) > 2 || drag.startLocation.y > 18 else { return }
-                    isDragging = true
-                }
-                let t = Float(min(1, max(0, drag.location.x / width)))
-                value = range.lowerBound + t * (range.upperBound - range.lowerBound)
-            }.onEnded { _ in isDragging = false })
-            .simultaneousGesture(TapGesture(count: 2).onEnded { value = standard })
+        HStack(spacing: 8) {
+            Text(name).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(isChanged ? theme.ink : theme.quiet)
+            Spacer(minLength: 0)
+            number
         }
-        .frame(height: 36)
+        .font(.body13)
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(theme.ink.opacity(isTarget ? 0.12 : hovers ? 0.045 : 0), in: .rect(cornerRadius: Metric.corner))
+        .frame(height: Metric.row)
+        .background(alignment: .leading) { bar }
+        .clipShape(.rect(cornerRadius: Metric.corner))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(1, $0) }
+        .contentShape(.rect)
+        .gesture(DragGesture(minimumDistance: 1).onChanged { drag in
+            // Moves by as much as the pointer does, so grabbing the bar never makes the value jump.
+            let step = drag.location.x - (lastX ?? drag.startLocation.x)
+            lastX = drag.location.x
+            set(value + Float(step / width) * span * (NSEvent.modifierFlags.contains(.shift) ? 0.1 : 1))
+        }.onEnded { _ in lastX = nil })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { if !isTyping { value = standard } })
+        .pointerStyle(isTyping ? .horizontalText : .columnResize)
         .onHover { hovers = $0 }
         .animation(.quick, value: isTarget)
-        .animation(.quick, value: isDragging)
+        .animation(.quick, value: hovers)
         .accessibilityElement()
         .accessibilityLabel(name)
-        .accessibilityValue(format(value))
-        .accessibilityAdjustableAction { direction in
-            let step = (range.upperBound - range.lowerBound) / 20
-            value = min(range.upperBound, max(range.lowerBound, value + (direction == .increment ? step : -step)))
+        .accessibilityValue(readout.text(value))
+        .accessibilityAdjustableAction { set(value + ($0 == .increment ? 1 : -1) * span / 20) }
+    }
+
+    private func set(_ new: Float) { value = min(range.upperBound, max(range.lowerBound, new)) }
+
+    private var bar: some View {
+        // Values that go both ways fill from their middle.
+        let zero = range.lowerBound < 0 ? share(0) : 0, here = share(value), isActive = hovers || lastX != nil || isTarget
+        // Marks stay at the foot of the bar, clear of the words.
+        return ZStack(alignment: .bottomLeading) {
+            Rectangle().fill(theme.ink.opacity(isTarget ? 0.16 : hovers ? 0.09 : 0.06))
+            Group {
+                Rectangle().fill(theme.ink.opacity(0.08))
+                Rectangle().fill(theme.ink.opacity(isActive ? 0.9 : isChanged ? 0.65 : 0.35)).frame(height: 2)
+            }
+            .frame(width: width * abs(here - zero), alignment: .bottom).offset(x: width * min(here, zero))
+            Rectangle().fill(theme.ink.opacity(isActive ? 0.9 : isChanged ? 0.65 : 0.35)).frame(width: 2, height: 7).offset(x: (width - 2) * here)
+                // The rounded ends would cut it to a speck.
+                .opacity(here * width > 6 && here * width < width - 6 ? 1 : 0)
+            if let live { LiveMark(width: width, share: { share(live($0)) }) }
         }
     }
-}
 
-private struct LiveDot: View {
-    let width: CGFloat
-    let range: ClosedRange<Float>
-    let value: (SignalFrame) -> Float
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
+    @ViewBuilder private var number: some View {
+        if isTyping {
+            TextField("", text: $typed)
+                .textFieldStyle(.plain).multilineTextAlignment(.trailing).monospacedDigit().foregroundStyle(theme.ink)
+                .frame(width: 64)
+                .focused($isFocused)
+                .onSubmit(finish)
+                .onExitCommand { isTyping = false }
+                .onChange(of: isFocused) { if !isFocused { finish() } }
+                .onAppear { isFocused = true }
+        } else {
+            Text(readout.text(value)).monospacedDigit().foregroundStyle(isChanged || hovers ? theme.ink : theme.quiet)
+                .contentShape(.rect)
+                .onTapGesture { typed = readout.text(value); isTyping = true }
+                .pointerStyle(.horizontalText)
+        }
+    }
 
-    var body: some View {
-        let t = CGFloat((value(model.clock.signals) - range.lowerBound) / (range.upperBound - range.lowerBound))
-        Circle().fill(theme.accent).frame(width: 8, height: 8).offset(x: width * min(1, max(0, t)) - 4)
+    private func finish() {
+        guard isTyping else { return }
+        if let new = readout.value(typed) { set(new) }
+        isTyping = false
     }
 }
 
-/// A set of words, one of them chosen.
+/// Where the music is holding a value.
+private struct LiveMark: View {
+    let width: CGFloat
+    let share: (SignalFrame) -> CGFloat
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    var body: some View { Rectangle().fill(theme.accent).frame(width: 4, height: 9).offset(x: (width - 4) * share(model.clock.signals)) }
+}
+
+/// One of a few options. All of them show if they fit beside the name or below it; otherwise the line opens a menu.
 struct ChoiceRow: View {
     let name: String
     let options: [String]
@@ -89,74 +137,87 @@ struct ChoiceRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(.body13).foregroundStyle(theme.ink).padding(.horizontal, 8)
-            Flow(spacing: 0) {
-                ForEach(options.indices, id: \.self) { index in
-                    Button(options[index]) { selection = index }
-                        .buttonStyle(WordChoiceStyle(isOn: index == selection))
-                        .accessibilityAddTraits(index == selection ? .isSelected : [])
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Text(name).font(.body13).foregroundStyle(theme.quiet).fixedSize().padding(.leading, 8)
+                Spacer(minLength: 8)
+                Segments(options: options, selection: $selection)
+            }
+            if options.count < 5 {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.body13).foregroundStyle(theme.quiet).lineLimit(1).padding(.leading, 8).frame(height: 24)
+                    Segments(options: options, selection: $selection, fills: true)
                 }
             }
+            MenuRow(name: name, options: options, selection: $selection)
         }
-        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
     }
 }
 
-private struct WordChoiceStyle: ButtonStyle {
-    let isOn: Bool
+struct Segments: View {
+    let options: [String]
+    @Binding var selection: Int
+    var fills = false
+    @Environment(\.theme) private var theme
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options.indices, id: \.self) { index in
+                let isOn = index == selection
+                Button { selection = index } label: {
+                    Text(options[index]).font(.body13).fontWeight(isOn ? .medium : .regular).foregroundStyle(isOn ? theme.ground : theme.quiet)
+                        .fixedSize().padding(.horizontal, 8)
+                        .frame(maxWidth: fills ? .infinity : nil).frame(height: Metric.row)
+                        .background { if isOn { RoundedRectangle(cornerRadius: Metric.corner).fill(theme.ink).matchedGeometryEffect(id: "on", in: space) } }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .background(theme.wash, in: .rect(cornerRadius: Metric.corner))
+        .animation(.quick, value: selection)
+    }
+}
+
+/// A line that opens something: its name on the left, what is chosen on the right.
+struct BarLabel: View {
+    let name: String, value: String
+    var font: Font = .body13
     @Environment(\.theme) private var theme
     @State private var hovers = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body13.weight(isOn ? .semibold : .regular))
-            .foregroundStyle(isOn ? theme.ground : theme.quiet)
-            .padding(.horizontal, 8)
-            .frame(height: 26)
-            .background(isOn ? theme.ink : theme.ink.opacity(hovers ? 0.07 : 0), in: .rect(cornerRadius: Metric.corner))
-            .contentShape(.rect)
-            .onHover { hovers = $0 }
-            .animation(.quick, value: isOn)
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(name).font(.body13).foregroundStyle(theme.quiet).lineLimit(1).fixedSize()
+            Spacer(minLength: 0)
+            Text(value).font(font).foregroundStyle(theme.ink).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.quiet)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity).frame(height: Metric.row)
+        .background(theme.ink.opacity(hovers ? 0.09 : 0.06), in: .rect(cornerRadius: Metric.corner))
+        .contentShape(.rect)
+        .onHover { hovers = $0 }
+        .animation(.quick, value: hovers)
     }
 }
 
-/// Wraps its children onto as many lines as they need.
-struct Flow: Layout {
-    var spacing: CGFloat = 8
+struct MenuRow: View {
+    let name: String
+    let options: [String]
+    @Binding var selection: Int
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = rows(subviews, width: proposal.width ?? .infinity)
-        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: rows.reduce(0) { $0 + $1.height } + CGFloat(max(0, rows.count - 1)) * spacing)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(subviews, width: bounds.width) {
-            var x = bounds.minX
-            for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: .unspecified)
-                x += size.width + spacing
-            }
-            y += row.height + spacing
-        }
-    }
-
-    private func rows(_ subviews: Subviews, width: CGFloat) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
-        var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = [([], 0, 0)]
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            let last = rows.count - 1
-            let extended = rows[last].width + (rows[last].items.isEmpty ? 0 : spacing) + size.width
-            if extended > width, !rows[last].items.isEmpty {
-                rows.append(([index], size.width, size.height))
-            } else {
-                rows[last].items.append(index)
-                rows[last].width = extended
-                rows[last].height = max(rows[last].height, size.height)
-            }
-        }
-        return rows
+    var body: some View {
+        Menu {
+            Picker(name, selection: $selection) { ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) } }.pickerStyle(.inline).labelsHidden()
+        } label: { BarLabel(name: name, value: options.indices.contains(selection) ? options[selection] : "") }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .accessibilityLabel(name)
+            .accessibilityValue(options.indices.contains(selection) ? options[selection] : "")
     }
 }
 
@@ -167,18 +228,15 @@ struct SwitchRow: View {
     @State private var hovers = false
 
     var body: some View {
-        Button { withAnimation(.settle) { isOn.toggle() } } label: {
-            HStack {
-                Text(name).font(.body13).foregroundStyle(isOn ? theme.ink : theme.quiet)
-                Spacer()
-                ZStack(alignment: isOn ? .trailing : .leading) {
-                    Capsule().fill(isOn ? theme.ink : theme.faint).frame(width: 30, height: 18)
-                    Circle().fill(isOn ? theme.ground : theme.ink.opacity(0.6)).frame(width: 12, height: 12).padding(.horizontal, 3)
-                }
+        Button { withAnimation(.quick) { isOn.toggle() } } label: {
+            HStack(spacing: 8) {
+                Text(name).font(.body13).foregroundStyle(isOn ? theme.ink : theme.quiet).lineLimit(1).minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+                SwitchMark(isOn: isOn)
             }
             .padding(.horizontal, 8)
-            .frame(height: 32)
-            .background(theme.ink.opacity(hovers ? 0.045 : 0), in: .rect(cornerRadius: Metric.corner))
+            .frame(height: Metric.row)
+            .background(theme.ink.opacity(hovers ? 0.06 : 0), in: .rect(cornerRadius: Metric.corner))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -188,12 +246,263 @@ struct SwitchRow: View {
     }
 }
 
+struct SwitchMark: View {
+    let isOn: Bool
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Capsule().fill(isOn ? theme.ink : theme.faint).frame(width: 26, height: 16)
+            .overlay(alignment: isOn ? .trailing : .leading) { Circle().fill(isOn ? theme.ground : theme.ink.opacity(0.6)).padding(3) }
+    }
+}
+
+/// A part of a panel that folds away. Its title offers to put changed values back.
+struct PanelSection<Content: View>: View {
+    let title: String
+    /// Remembers whether the section is folded.
+    let key: String
+    var reset: (() -> Void)?
+    @ViewBuilder let content: Content
+    @Environment(\.theme) private var theme
+    @AppStorage private var isFolded: Bool
+    @State private var hovers = false
+
+    init(_ title: String, key: String, reset: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.key = key
+        self.reset = reset
+        self.content = content()
+        _isFolded = AppStorage(wrappedValue: false, "folded.\(key)")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Button { withAnimation(.quick) { isFolded.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text(title).font(.heading).foregroundStyle(theme.ink)
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.quiet)
+                            .rotationEffect(.degrees(isFolded ? -90 : 0)).opacity(hovers || isFolded ? 1 : 0)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(tr(isFolded ? "Folded" : "Open", in: "section"))
+                if let reset {
+                    Button(action: reset) {
+                        Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .medium)).foregroundStyle(theme.quiet).frame(width: 24, height: 24).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .help(tr("Put these back"))
+                    .accessibilityLabel(tr("Put these back"))
+                }
+            }
+            .padding(.leading, 8)
+            .frame(height: Metric.row)
+            .onHover { hovers = $0 }
+            if !isFolded { content }
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.08)).frame(height: 1).padding(.leading, 8) }
+    }
+}
+
+/// Titles a list.
 struct GroupLabel: View {
     let text: String
     @Environment(\.theme) private var theme
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.small).foregroundStyle(theme.quiet).padding(.horizontal, 8).padding(.top, 24).padding(.bottom, 4)
+        Text(text).font(.heading).foregroundStyle(theme.ink).padding(.horizontal, 8).padding(.top, 24).frame(height: 24 + Metric.row, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: Colour
+
+/// Lends the system's colour panel to whichever swatch was clicked last.
+private final class ColorDesk: NSObject {
+    static let shared = ColorDesk()
+    private var apply: ((String) -> Void)?
+
+    func open(_ hex: String, _ apply: @escaping (String) -> Void) {
+        let panel = NSColorPanel.shared
+        // Setting the colour calls the old owner's action, so it goes first.
+        self.apply = nil
+        panel.showsAlpha = false
+        panel.isContinuous = true
+        panel.color = NSColor(Color(hex: hex))
+        panel.setTarget(self)
+        panel.setAction(#selector(changed))
+        self.apply = apply
+        panel.orderFront(nil)
+    }
+    @objc private func changed(_ panel: NSColorPanel) { apply?(Color(panel.color).hex) }
+}
+
+struct Swatch: View {
+    let name: String
+    /// Nil while there is no colour yet.
+    let hex: String?
+    /// Where the colour panel starts from then.
+    var start = "808080"
+    let set: (String) -> Void
+    @Environment(\.theme) private var theme
+    @State private var hovers = false
+
+    var body: some View {
+        Button { ColorDesk.shared.open(hex ?? start, set) } label: {
+            RoundedRectangle(cornerRadius: Metric.corner).fill(hex.map { Color(hex: $0) } ?? theme.wash)
+                .strokeBorder(theme.ink.opacity(hovers ? 0.5 : hex == nil ? 0 : 0.18), lineWidth: 1)
+                .overlay { if hex == nil { Image(systemName: "eyedropper").font(.system(size: 11)).foregroundStyle(theme.quiet) } }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovers = $0 }
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityValue(hex ?? "")
+    }
+}
+
+// MARK: Type
+
+/// Chooses a typeface from the app's own faces or from every family on this Mac, each shown in itself.
+struct FontRow: View {
+    let name: String
+    let item: WordItem
+    let choose: (_ family: String?, _ face: WordItem.Face) -> Void
+    @State private var isOpen = false
+
+    private var current: String { item.family ?? tr(item.face.rawValue.capitalized) }
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            BarLabel(name: name, value: current, font: item.family.map { .custom($0, size: 13) } ?? Self.font(item.face))
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $isOpen, arrowEdge: .leading) { FontList(item: item) { choose($0, $1); isOpen = false } }
+        .accessibilityLabel(name)
+        .accessibilityValue(current)
+    }
+
+    static func font(_ face: WordItem.Face) -> Font {
+        switch face {
+        case .sans: .body13
+        case .wide: .body13.width(.expanded)
+        case .condensed: .body13.width(.condensed)
+        case .serif: .system(size: 13, design: .serif)
+        case .rounded: .system(size: 13, design: .rounded)
+        }
+    }
+}
+
+private struct FontList: View {
+    let item: WordItem
+    let choose: (String?, WordItem.Face) -> Void
+    @State private var search = ""
+    @FocusState private var isSearching: Bool
+    private static let families = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+
+    /// Families are also found by the name they have in the reader's language.
+    private static let names = Dictionary(uniqueKeysWithValues: families.map { ($0, NSFontManager.shared.localizedName(forFamily: $0, face: nil)) })
+    private var found: [String] {
+        search.isEmpty ? Self.families : Self.families.filter { $0.localizedStandardContains(search) || Self.names[$0]!.localizedStandardContains(search) }
+    }
+
+    /// Fonts of symbols would spell their own names in pictures.
+    private static func isPictorial(_ family: String) -> Bool {
+        guard let font = NSFont(name: family, size: 14) ?? NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: 14) else { return false }
+        return CTFontGetSymbolicTraits(font).rawValue >> 28 == CTFontStylisticClass.classSymbolic.rawValue >> 28
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
+                TextField(tr("Search fonts"), text: $search).textFieldStyle(.plain).font(.body13).focused($isSearching)
+                    .onSubmit { if let first = found.first { choose(first, item.face) } }
+            }
+            .padding(.horizontal, 12).frame(height: 36)
+            Divider()
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if search.isEmpty {
+                            ForEach(WordItem.Face.allCases, id: \.self) { face in
+                                line(tr(face.rawValue.capitalized), FontRow.font(face), isOn: item.family == nil && item.face == face) { choose(nil, face) }
+                            }
+                            Divider().padding(.vertical, 6).padding(.horizontal, 12)
+                        }
+                        ForEach(found, id: \.self) { family in
+                            line(Self.names[family]!, Self.isPictorial(family) ? .body13 : .custom(family, size: 14), isOn: item.family == family) { choose(family, item.face) }.id(family)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .onAppear {
+                    isSearching = true
+                    if let family = item.family { reader.scrollTo(family, anchor: .center) }
+                }
+            }
+        }
+        .frame(width: 264, height: 380)
+    }
+
+    private func line(_ text: String, _ font: Font, isOn: Bool, action: @escaping () -> Void) -> some View { FontLine(text: text, font: font, isOn: isOn, action: action) }
+}
+
+private struct FontLine: View {
+    let text: String, font: Font, isOn: Bool
+    let action: () -> Void
+    @State private var hovers = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).opacity(isOn ? 1 : 0).frame(width: 14)
+                Text(text).font(font).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8).frame(height: Metric.row).frame(maxWidth: .infinity)
+            .background(.primary.opacity(hovers ? 0.08 : 0), in: .rect(cornerRadius: Metric.corner))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 6)
+        .onHover { hovers = $0 }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Nine places in the picture. The ring marks the one a text is at.
+struct PlacePicker: View {
+    let x: Float, y: Float
+    let set: (Float, Float) -> Void
+    @Environment(\.theme) private var theme
+    static let columns: [Float] = [0.05, 0.5, 0.95], rows: [Float] = [0.115, 0.5, 0.9]
+
+    var body: some View {
+        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            ForEach(Self.rows, id: \.self) { row in
+                GridRow {
+                    ForEach(Self.columns, id: \.self) { column in
+                        let isHere = abs(x - column) < 0.03 && abs(y - row) < 0.04
+                        Button { set(column, row) } label: {
+                            Circle().fill(isHere ? theme.ink : theme.ink.opacity(0.25)).frame(width: isHere ? 8 : 4, height: isHere ? 8 : 4)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .frame(height: 64)
+        .background(theme.wash, in: .rect(cornerRadius: Metric.corner))
+        .animation(.quick, value: x)
+        .animation(.quick, value: y)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(tr("Place"))
     }
 }
