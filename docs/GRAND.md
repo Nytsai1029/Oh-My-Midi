@@ -27,7 +27,7 @@ Light is stored in ten bits on a log curve. `Studio.swift` writes it and `Grand.
 
 ## Moving the camera
 
-`Darkroom.swift` serves cameras that have no set yet. While the camera moves it traces four samples a pixel at low resolution. Once the camera rests, it makes the full set in slices of a few milliseconds, so the music's own picture keeps its share of the GPU. Better versions replace rougher ones as they are ready: light first, then swinging strings and moving keys, then the last of the polish. On an M4 this takes about 25 seconds.
+`Darkroom.swift` serves cameras that have no set yet. While the camera moves it traces four samples a pixel at low resolution. Once the camera rests, it makes the full set in slices of a few milliseconds, so the music's own picture keeps its share of the GPU. Better versions replace rougher ones as they are ready: light first, then swinging strings and moving keys, then the last of the polish. On an M4 this takes 25 to 45 seconds, depending on the view.
 
 Finished sets are kept in `~/Library/Caches/io.github.nytsai1029.ohmymidi/Grand`, the twenty most recent of them. The folder can be deleted at any time. When the model or the light changes, change the number at the start of `Order.name` so old sets are not used.
 

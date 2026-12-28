@@ -19,7 +19,7 @@ It finds the melody by itself. Give every track its own colour, or let the melod
 
 | | |
 |---|---|
-| ![Concert Grand](docs/images/grand.jpg) **Concert Grand** — keys, dampers and strings move as they are played | ![The same piano, closer](docs/images/grand-close.jpg) Turn its softbox, stage lamps and room light up or down |
+| ![Concert Grand](docs/images/grand.jpg) **Concert Grand** — keys, dampers and strings move as they are played | ![The same piano by night, camera at the strings](docs/images/grand-close.jpg) Move its camera, and turn its softbox, stage lamps and room light up or down |
 | ![Line](docs/images/line.jpg) **Line** — the melody as one drawn line | ![Strings](docs/images/harp.jpg) **Strings** — a harp, plucked by the music |
 | ![Record](docs/images/record.jpg) **Record** — the score pressed into a disc | ![Ink](docs/images/ink.jpg) **Ink** — drops in water, simulated as a fluid |
 | ![Garden](docs/images/garden.jpg) **Garden** — a paper flower per note | ![Nave](docs/images/nave.jpg) **Nave** — glass fins in a concrete hall |

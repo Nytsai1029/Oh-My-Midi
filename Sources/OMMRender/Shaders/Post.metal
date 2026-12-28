@@ -60,17 +60,17 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
         base.r = scene.sample(linearClamp, uv + off, level(0)).r;
         base.b = scene.sample(linearClamp, uv - off, level(0)).b;
     }
-    if (f.titleShade > 0) {
-        // Notes come out from under the title instead of running through it.
-        float k = smoothstep(f.titleBar + 14, f.titleBar - 20, uv.y * f.size.y / f.scale) * f.titleShade;
-        base.rgb = mix(base.rgb, f.ground2.rgb * (0.5 + f.s[Ambient]), k);
-    }
     float3 halo = bloom.sample(linearClamp, uv, level(0)).rgb * f.s[Bloom];
     if (info.iris < 1) {
         float2 reach = max(info.from, 1 - info.from) * f.size;
         float inside = fill(length((uv - info.from) * f.size) - length(reach) * info.iris);
         base = mix(previous.sample(linearClamp, uv, level(0)), base, inside);
         halo *= inside;
+    }
+    if (f.titleShade > 0) {
+        // Notes come out from under the title instead of running through it.
+        float k = smoothstep(f.titleBar + 14, f.titleBar - 20, uv.y * f.size.y / f.scale) * f.titleShade;
+        base.rgb = mix(base.rgb, f.ground2.rgb * (0.5 + f.s[Ambient]), k);
     }
     float3 color = base.rgb + halo;
 
