@@ -29,5 +29,5 @@ One dot carries the melody. It hops from note to note, lands exactly on each ons
 ## Motion
 
 - Everything that moves has a cause: a note, a hand, gravity.
-- No linear easing and no stock transitions.
+- No linear easing and no stock transitions. A new look opens as a circle from wherever the dot is.
 - Light comes from sounding notes and falls off as light does.

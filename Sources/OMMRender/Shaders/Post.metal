@@ -24,7 +24,7 @@ kernel void bloomUp(texture2d<float, access::write> out [[texture(0)]], texture2
     out.write(c * info.x + same.read(gid) * info.y, gid);
 }
 
-struct FinalInfo { float mode; float hdr; float mixAmount; float pad; };
+struct FinalInfo { float mode, iris; float2 from; };  // iris: 0...1 radius of a scene opening from a point
 
 inline float3 shoulder(float3 c, float limit) {
     float m = max(c.r, max(c.g, c.b));
@@ -60,14 +60,19 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
         base.r = scene.sample(linearClamp, uv + off, level(0)).r;
         base.b = scene.sample(linearClamp, uv - off, level(0)).b;
     }
-    if (info.mixAmount > 0) {
-        // Scene change: the outgoing picture burns away along a drifting noise front.
-        float n = fbm(uv * float2(aspect, 1) * 3.2 + 4.7, 5) + (uv.x - 0.5) * 0.35;
-        float edge = mix(-0.35, 1.35, info.mixAmount);
-        float k = smoothstep(edge - 0.10, edge + 0.10, n);
-        base = mix(base, previous.sample(linearClamp, uv, level(0)), k);
+    if (f.titleShade > 0) {
+        // Notes come out from under the title instead of running through it.
+        float k = smoothstep(f.titleBar + 14, f.titleBar - 20, uv.y * f.size.y / f.scale) * f.titleShade;
+        base.rgb = mix(base.rgb, f.ground2.rgb * (0.5 + f.s[Ambient]), k);
     }
-    float3 color = base.rgb + bloom.sample(linearClamp, uv, level(0)).rgb * f.s[Bloom];
+    float3 halo = bloom.sample(linearClamp, uv, level(0)).rgb * f.s[Bloom];
+    if (info.iris < 1) {
+        float2 reach = max(info.from, 1 - info.from) * f.size;
+        float inside = fill(length((uv - info.from) * f.size) - length(reach) * info.iris);
+        base = mix(previous.sample(linearClamp, uv, level(0)), base, inside);
+        halo *= inside;
+    }
+    float3 color = base.rgb + halo;
 
     color *= exp2(f.s[Exposure]);
     float l = luma(color);

@@ -30,7 +30,7 @@ vertex ArcOut recordArcVertex(uint vid [[vertex_id]], uint iid [[instance_id]], 
     float u = float(vid / 2) / float(segments), side = (vid & 1) ? 1.0 : -1.0;
     float r = discRadius(n.pitch, f, d);
     float step = (d.radius * 0.95 - d.inner * 1.12) / max(12.0, f.highPitch - f.lowPitch);
-    float h = min(step * 0.42, 5.0 * f.scale) * REC_THICK * mix(0.6, 1.0, n.velocity);
+    float h = min(step * 0.42, 5.0 * f.scale) * REC_THICK * mix(0.6, 1.0, n.velocity) * ((n.flags & Lead) ? 1.45 : 0.85);
     float w = TAU / REC_TURN;
     float a0 = (n.start - f.time) * w, a1 = max((n.end - f.time) * w - 1.5 * f.scale / r, a0 + 2 * h / r);
     float ahead = PI * 0.9, behind = TAU - ahead - 0.12;
@@ -55,7 +55,10 @@ fragment float4 recordArcFragment(ArcOut in [[stage_in]], constant Frame &f [[bu
     float cover = fill(arcShape(in));
     float played = smoothstep(-0.01, 0.02, in.age);
     float memory = mix(0.0, in.color.a, REC_MEMORY) + (1 - REC_MEMORY * in.color.a) * exp(-max(0.0, in.age) * 0.9);
-    float a = mix(in.color.a * 0.62, memory, played) * in.tail * cover;
+    // Arcs swell as they pass the needle, which is what draws the eye there.
+    float ringing = played * exp(-max(0.0, in.age) * 0.7);
+    memory *= mix((in.flags & Lead) ? 0.9 : 0.55, 1.0, ringing);
+    float a = mix(in.color.a * ((in.flags & Lead) ? 0.85 : 0.5), memory, played) * in.tail * cover;
     return float4(in.color.rgb * a, a);
 }
 fragment LightOut recordArcLight(ArcOut in [[stage_in]], constant Frame &f [[buffer(1)]]) {
@@ -85,16 +88,16 @@ fragment float4 recordBackdrop(FullscreenOut in [[stage_in]], constant Frame &f 
     face += face * e * (f.isLight > 0 ? 0.85 : 3.0) * (1 + REC_GROOVE * 0.25 * (groove - 0.5));
     float inside = fill(r - d.radius);
     float label = fill(r - d.inner);
-    face = mix(face, mix(face, f.ink.rgb * day, f.isLight > 0 ? 0.07 : 0.05), label);
+    face = mix(face, mix(face, f.ground.rgb * day, 0.28), label);
     face = mix(face, color, fill(r - 5.0 * s));
     return float4(mix(color, face, inside), f.transparent > 0 ? inside : 1);
 }
 
-vertex DotOut recordDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]]) {
+vertex DotOut recordDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {
     Disc d = discOf(f);
     float r = mix(discRadius(f.dotFrom, f, d), discRadius(f.dotTo, f, d), f.dotPhase);
     float2 axis = float2(cos(d.needle), sin(d.needle)), across = float2(-axis.y, axis.x);
     // It leaps back over the past, away from the notes about to arrive.
     float2 p = d.center + axis * r - across * dotLift(f) * f.size.y * 0.09;
-    return placeDot(vid, p, dotShape(f), f, extent);
+    return placeDot(spot, vid, p, dotShape(f), f, extent);
 }

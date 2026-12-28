@@ -21,7 +21,8 @@ struct Frame {
     int chordRoot, chordQuality; float chordAge, keyTonic;
     float dotFrom, dotTo, dotPhase, dotHop;
     float dotRest, dotShow, dotVelocity, isLight;
-    float dotFromTime, dotToTime; float2 reserved;
+    float dotFromTime, dotToTime;
+    float titleBar, titleShade;  // points kept clear at the top for the window's title, and how strongly
 };
 
 struct Note {
@@ -175,8 +176,10 @@ inline float2 dotShape(constant Frame &f) {
     return float2(1 + squash * 0.8, 1 - squash);
 }
 inline float dotLift(constant Frame &f) { return 4 * f.dotPhase * (1 - f.dotPhase) * f.dotHop; }
-inline DotOut placeDot(uint vid, float2 center, float2 shape, constant Frame &f, float2 extent) {
+// `spot` tells the final pass where the dot is, so that a new scene can open from it.
+inline DotOut placeDot(device float2 *spot, uint vid, float2 center, float2 shape, constant Frame &f, float2 extent) {
     float r = dotRadius(f);
+    if (vid == 0) *spot = center / f.size;
     float2 q = quadCorner(vid) * (r + 3 * f.scale) * 1.4;
     DotOut o;
     o.position = f.dotShow > 0.001 && f.s[Dot] > 0.01 ? toClip(center + q * shape, extent) : float4(2, 2, 0, 1);

@@ -113,12 +113,12 @@ fragment float4 gardenBackdrop(FullscreenOut in [[stage_in]], constant Frame &f 
     float3 c = mix(f.ground2.rgb, f.ground.rgb, in.uv.y) * (0.5 + f.s[Ambient]);
     return float4(c * (1 + ((grain.b - 0.5) * 0.10 + dot(grain.rg * 2 - 1, float2(-0.35, -0.6)) * 0.12) * (0.25 + f.s[Relief] * 2)), 1);
 }
-vertex DotOut gardenDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], constant Bed &bed [[buffer(4)]]) {
+vertex DotOut gardenDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], constant Bed &bed [[buffer(4)]], device float2 *spot [[buffer(9)]]) {
     float2 a = gardenHead(f.dotFrom, f.dotFromTime, f, bed), b = gardenHead(f.dotTo, f.dotToTime, f, bed);
     if (f.dotToTime >= bed.end) b = float2(0.07 * f.size.x, b.y);
     if (f.dotFromTime < bed.start) a.x = min(a.x, f.size.x * 0.05);
     a += gardenSway(a, f.dotFrom * 1.7 + f.dotFromTime * 3.1, f);
     float2 p = mix(a, b, f.dotPhase);
     p.y -= dotLift(f) * f.size.y * 0.10;
-    return placeDot(vid, p, dotShape(f), f, extent);
+    return placeDot(spot, vid, p, dotShape(f), f, extent);
 }

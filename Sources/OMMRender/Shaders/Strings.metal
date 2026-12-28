@@ -91,11 +91,11 @@ fragment float4 stringBackdrop(FullscreenOut in [[stage_in]], constant Frame &f 
     float2 px = in.uv * f.size;
     return float4(wallColor(f, px, irradianceAt(cascade, px, f), wall), f.transparent > 0 ? 0 : 1);
 }
-vertex DotOut stringDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]]) {
+vertex DotOut stringDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {
     Course a = stringCourse(f.dotFrom, f), b = stringCourse(f.dotTo, f);
     float2 p = mix(mix(a.top, a.bottom, 0.5), mix(b.top, b.bottom, 0.5), f.dotPhase);
     p.y -= dotLift(f) * f.size.y * 0.14;
     // While it rests the dot rides the string it just plucked.
     if (f.dotPhase <= 0) p.x += f.dotVelocity * STR_SWING * f.size.y * 0.013 * stringShape(0.5, f.dotRest, f.dotFrom, f);
-    return placeDot(vid, p, dotShape(f).yx, f, extent);
+    return placeDot(spot, vid, p, dotShape(f).yx, f, extent);
 }

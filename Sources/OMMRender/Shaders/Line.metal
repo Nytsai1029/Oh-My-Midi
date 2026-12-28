@@ -95,11 +95,11 @@ fragment float4 lineBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[
     return float4(wallColor(f, px, irradianceAt(cascade, px, f), wall), f.transparent > 0 ? 0 : 1);
 }
 
-vertex DotOut lineDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]]) {
+vertex DotOut lineDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {
     float k = f.dotPhase;
     float y = mix(lineY(f.dotFrom, f), lineY(f.dotTo, f), k * k * k * (k * (k * 6 - 15) + 10));
     float r = dotRadius(f);
     float rest = f.dotRest;
     y += exp(-rest * 2.2) * sin(rest * 40) * LINE_SWAY * f.dotVelocity * f.size.y * 0.006;
-    return placeDot(vid, float2(f.size.x * LINE_PLAYHEAD, y - r * 0.2 - dotLift(f) * f.size.y * 0.075), dotShape(f), f, extent);
+    return placeDot(spot, vid, float2(f.size.x * LINE_PLAYHEAD, y - r * 0.2 - dotLift(f) * f.size.y * 0.075), dotShape(f), f, extent);
 }

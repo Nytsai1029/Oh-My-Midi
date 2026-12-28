@@ -252,10 +252,10 @@ inline float2 rollDotCenter(constant Frame &f, RollLayout l) {
     float x = mix(rollAcross(f.dotFrom, f, l), rollAcross(f.dotTo, f, l), f.dotPhase);
     return float2(x, rest - dotLift(f) * l.strike * 0.24);
 }
-vertex DotOut rollDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]]) {
+vertex DotOut rollDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {
     RollLayout l = rollLayout(f);
     float2 shape = dotShape(f);
-    return placeDot(vid, rollToScreen(rollDotCenter(f, l), l), l.sideways ? shape.yx : shape, f, extent);
+    return placeDot(spot, vid, rollToScreen(rollDotCenter(f, l), l), l.sideways ? shape.yx : shape, f, extent);
 }
 struct RollDotShadow { float4 position [[position]]; float2 local; float strength; };
 vertex RollDotShadow rollDotShadowVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]]) {

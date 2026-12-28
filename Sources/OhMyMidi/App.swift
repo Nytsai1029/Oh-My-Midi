@@ -43,7 +43,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func application(_ application: NSApplication, open urls: [URL]) { urls.forEach(model.open) }
 }
 
 /// Single-key commands. They stay out of the way while text is being typed.

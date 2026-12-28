@@ -115,8 +115,8 @@ fragment float4 latticePathFragment(PathOut in [[stage_in]], constant Frame &f [
     float a = fill(abs(in.side) - in.width) * in.alpha;
     return float4(f.ink.rgb * a, a);
 }
-vertex DotOut latticeDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], constant LatticeInfo &info [[buffer(4)]]) {
+vertex DotOut latticeDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], constant LatticeInfo &info [[buffer(4)]], device float2 *spot [[buffer(9)]]) {
     float2 p = latticeScreen(mix(info.dotFrom, info.dotTo, f.dotPhase), f, info);
     p.y -= dotLift(f) * f.size.y * 0.09;
-    return placeDot(vid, p, dotShape(f), f, extent);
+    return placeDot(spot, vid, p, dotShape(f), f, extent);
 }

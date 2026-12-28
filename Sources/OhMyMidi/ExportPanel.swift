@@ -81,6 +81,7 @@ struct ExportPanel: View {
         let (width, height) = settings.size
         var input = model.frame(at: CACurrentMediaTime(), dt: 1.0 / 60, scale: Float(min(width, height)) / 900, headroom: 1)
         input.transparent = settings.isTransparent && settings.codec == .prores
+        input.titleShade = 0
         do { try StillRenderer.writePNG(StillRenderer(width: width, height: height).image(input), to: url) } catch { model.say("The picture could not be saved there.") }
     }
 }

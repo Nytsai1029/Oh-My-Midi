@@ -136,12 +136,12 @@ fragment float4 naveFragment(NaveOut in [[stage_in]], constant Frame &f [[buffer
 fragment float4 naveSkyFragment(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]]) {
     return float4(naveSky(f, 0.12 + (0.45 - in.uv.y) * 1.1), 1);
 }
-vertex DotOut naveDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]]) {
+vertex DotOut naveDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], device float2 *spot [[buffer(9)]]) {
     float3 p = float3(mix(naveX(f.dotFrom, f), naveX(f.dotTo, f), f.dotPhase), 2.3, NOW - 0.05);
     float4 clip = naveProject(p, f);
     float2 screen = (clip.xy / clip.w * float2(0.5, -0.5) + 0.5) * f.size;
     screen.y -= dotRadius(f) * 0.9 + dotLift(f) * f.size.y * 0.17;
-    DotOut o = placeDot(vid, screen, dotShape(f), f, f.size);
+    DotOut o = placeDot(spot, vid, screen, dotShape(f), f, f.size);
     o.position.z = 0;
     return o;
 }

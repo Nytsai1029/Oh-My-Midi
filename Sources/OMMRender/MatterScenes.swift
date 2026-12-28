@@ -79,6 +79,7 @@ final class InkScene: SceneRenderer {
         if c.frame.dt > 0 { step(c, splats, &count) }
         c.commands.pass([target]) { encoder in
             encoder.setFrame(&c.frame)
+            encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             encoder.setRenderPipelineState(gpu.render("Ink", "fullscreenVertex", "inkFragment"))
@@ -124,6 +125,7 @@ final class GardenScene: SceneRenderer {
 
         c.commands.pass([target]) { encoder in
             encoder.setFrame(&c.frame)
+            encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             encoder.setVertexBytes(&bed, length: 16, index: 4)
@@ -277,9 +279,18 @@ final class NaveScene: SceneRenderer {
     private struct Lamp { var a: SIMD4<Float>, color: SIMD4<Float> }
     private let gpu: RenderContext
     private var color: MTLTexture?, depth: MTLTexture?
+    private let always: MTLDepthStencilState, less: MTLDepthStencilState
     private static let now: Float = 9, hall: Float = 7
 
-    init(_ gpu: RenderContext) { self.gpu = gpu }
+    init(_ gpu: RenderContext) {
+        self.gpu = gpu
+        let state = MTLDepthStencilDescriptor()
+        state.depthCompareFunction = .always
+        always = gpu.device.makeDepthStencilState(descriptor: state)!
+        state.depthCompareFunction = .less
+        state.isDepthWriteEnabled = true
+        less = gpu.device.makeDepthStencilState(descriptor: state)!
+    }
 
     private func lamps(_ c: SceneContext, _ notes: Range<Int>) -> [Lamp] {
         let f = c.frame, speed = c.params[0], time = Float(c.time)
@@ -316,8 +327,8 @@ final class NaveScene: SceneRenderer {
         if lamps.isEmpty { lamps.append(Lamp(a: .zero, color: .zero)) }
 
         c.commands.pass([color!], depth: depth, resolve: target) { encoder in
-            let state = MTLDepthStencilDescriptor()
             encoder.setFrame(&c.frame)
+            encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             lamps.withUnsafeBytes { encoder.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
@@ -325,11 +336,6 @@ final class NaveScene: SceneRenderer {
             func pipeline(_ vertex: String, _ fragment: String = "naveFragment", _ blend: RenderContext.Blend = .opaque) {
                 encoder.setRenderPipelineState(gpu.render("Nave", vertex, fragment, blend: blend, depth: true, samples: 4))
             }
-            state.depthCompareFunction = .always
-            let always = gpu.device.makeDepthStencilState(descriptor: state)!
-            state.depthCompareFunction = .less
-            state.isDepthWriteEnabled = true
-            let less = gpu.device.makeDepthStencilState(descriptor: state)!
 
             encoder.setDepthStencilState(always)
             pipeline("fullscreenVertex", "naveSkyFragment")
@@ -424,6 +430,7 @@ final class LabScene: SceneRenderer {
         }
         c.commands.pass([target]) { encoder in
             encoder.setFrame(&c.frame)
+            encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             encoder.setKeys(c.keys)
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)

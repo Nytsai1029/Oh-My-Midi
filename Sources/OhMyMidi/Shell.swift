@@ -50,6 +50,7 @@ struct Shell: View {
         // Scrubbing and sliders should work on the first press, even when another app is in front.
         .allowsWindowActivationEvents(true)
         .frame(minWidth: 940, minHeight: 620)
+        .animation(.smooth(duration: 0.55), value: model.look.palette)
         .animation(.settle, value: model.showsLibrary)
         .animation(.settle, value: model.showsShaderEditor)
         .animation(.settle, value: model.notice)
@@ -108,12 +109,6 @@ private struct TopBar: View {
         .padding(.leading, model.isPresenting ? 14 : 84)
         .padding(.trailing, 14)
         .frame(height: Metric.topBar)
-        // Notes come out from under the title instead of running through it.
-        .background(alignment: .top) {
-            LinearGradient(stops: [.init(color: theme.sky, location: 0.62), .init(color: theme.sky.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                .frame(height: Metric.topBar + 16)
-                .allowsHitTesting(false)
-        }
         .contentShape(.rect)
         .gesture(WindowDragGesture())
     }

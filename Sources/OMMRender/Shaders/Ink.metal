@@ -137,8 +137,8 @@ fragment float4 inkFragment(FullscreenOut in [[stage_in]], constant Frame &f [[b
     float cover = 1 - exp(-amount);
     return float4(f.transparent > 0 ? pigment * cover : color, f.transparent > 0 ? cover : 1);
 }
-vertex DotOut inkDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]]) {
+vertex DotOut inkDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {
     float2 p = mix(inkPlace(f.dotFrom, f.dotFromTime, f), inkPlace(f.dotTo, f.dotToTime, f), f.dotPhase) * f.size;
     p.y -= dotLift(f) * f.size.y * 0.11;
-    return placeDot(vid, p, dotShape(f), f, extent);
+    return placeDot(spot, vid, p, dotShape(f), f, extent);
 }

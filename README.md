@@ -1,3 +1,77 @@
 # Oh My Midi
 
-A native macOS MIDI visualizer. Work in progress.
+A MIDI visualizer for macOS, written in Swift and Metal.
+
+One dot carries the melody. It hops from note to note and lands exactly on each one. The melody gets the only colour in the picture; everything else is ground and ink.
+
+![Piano roll](docs/images/dot.gif)
+
+## Two modes
+
+**Roll** is a piano roll with a keyboard. Sounding notes light the wall and the keys around them, and waiting notes filter that light like coloured glass.
+
+**Stage** has eight scenes for the same music.
+
+| | |
+|---|---|
+| ![Line](docs/images/line.jpg) **Line** — the melody as one drawn line | ![Strings](docs/images/harp.jpg) **Strings** — a harp, plucked by the dot |
+| ![Record](docs/images/record.jpg) **Record** — the score pressed into a disc | ![Ink](docs/images/ink.jpg) **Ink** — drops in water, simulated as a fluid |
+| ![Garden](docs/images/garden.jpg) **Garden** — a paper flower per note | ![Nave](docs/images/nave.jpg) **Nave** — glass fins in a concrete hall |
+| ![Lattice](docs/images/lattice.jpg) **Lattice** — chords as triangles on a map of harmony | ![Changing looks](docs/images/iris.jpg) A new look opens out of the dot |
+
+The eighth is **Shader Lab**: write a Metal function and the picture updates as you type.
+
+## Make it yours
+
+![Adjust panel](docs/images/adjust.jpg)
+
+- Every scene has its own values, plus light, surface and film controls.
+- Drag a signal such as Bass, Tension or Beat onto any value, and the music moves it. The coloured dot on the slider shows where the music is holding it.
+- Set ground, ink and accent, or drop a photo on the window to take its colours.
+- **Surprise me** makes a new look inside the same rules. Save it, or share it as a small `.ommlook` file.
+- Turn on titles, chord names or lyrics, then drag them in the picture.
+
+## Sound and files
+
+- Opens `.mid`, `.midi`, `.kar` and `.rmi`. Drop files anywhere on the window.
+- Plays through Apple's General MIDI bank or any SoundFont, including those in `~/Library/Audio/Sounds/Banks`. Drop an audio recording to use that instead.
+- Finds the melody, chords and key by itself. In **Tracks** you can make the dot follow another part.
+- **Play live** listens to connected MIDI keyboards and to the Mac's own keys, and appears in other apps as a MIDI destination called "Oh My Midi".
+- Composes short original pieces on request.
+- Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, with an optional transparent background.
+
+## Build
+
+Needs macOS 26 or later. Xcode is not required; the Command Line Tools are enough.
+
+```bash
+scripts/app.sh install
+```
+
+This builds `dist/Oh My Midi.app` and copies it to Applications. Leave out `install` to only build it.
+
+```bash
+scripts/test.sh
+```
+
+## Keys
+
+| Key | |
+|---|---|
+| Space | Play or pause |
+| ← → | Move 2 seconds, 10 with Shift |
+| Tab | Switch between Roll and Stage |
+| [ ] | Previous or next look |
+| L | Loop four bars |
+| R | Back to the start |
+| X | Surprise me |
+| A | Adjust panel |
+| Double-click | Full screen |
+
+## Inside
+
+- `OMMCore` reads MIDI, finds melody, chords and key, and turns the music into signals.
+- `OMMRender` draws. Flat scenes share a light solver based on radiance cascades. Shaders are compiled when the app starts.
+- `OhMyMidi` is the app: player, live input, interface and export.
+
+The design rules are in [docs/DESIGN.md](docs/DESIGN.md), and the tests enforce some of them, such as text contrast and keeping at least a third of every picture empty.

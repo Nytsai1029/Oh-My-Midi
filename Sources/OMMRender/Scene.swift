@@ -16,6 +16,9 @@ public struct FrameInput {
     /// Brightest displayable value relative to SDR white.
     public var headroom: Float = 1
     public var transparent = false
+    /// Points kept clear at the top for a window title, and how strongly.
+    public var titleBar: Float = 0
+    public var titleShade: Float = 0
     public var title = ""
     public var composer = ""
     /// Skips the title's entrance, for a view that is already open when the music starts.
@@ -38,17 +41,20 @@ final class SceneContext {
     let input: FrameInput
     let signals: SignalFrame
     let keys: [GPUKey]
+    /// Receives the dot's position in 0...1 of the picture.
+    let spot: MTLBuffer
     var frame: GPUFrame
     /// Scene parameters after patches, by schema order.
     let params: [Float]
 
-    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float]) {
+    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float], spot: MTLBuffer) {
         self.gpu = gpu
         self.commands = commands
         self.input = input
         self.signals = signals
         self.frame = frame
         self.params = params
+        self.spot = spot
         keys = input.field.keys(at: input.time)
     }
 
@@ -152,6 +158,7 @@ class LitScene: SceneRenderer {
             var extent = lumen.extent
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             encoder.setKeys(c.keys)
+            encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             drawLight(encoder, c)
         }
         c.commands.pass([target]) { encoder in
@@ -159,6 +166,7 @@ class LitScene: SceneRenderer {
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             encoder.setKeys(c.keys)
+            encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             encoder.setFragmentTexture(lumen.result, index: 0)
             encoder.setFragmentTexture(gpu.wall(Int(c.frame.s.1.x + 0.5)), index: 1)
             drawColor(encoder, c)

@@ -51,6 +51,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     @ObservationIgnored private(set) var field: NoteField
     @ObservationIgnored private var liveField: LiveField?
     @ObservationIgnored private var liveStart = 0.0
+    @ObservationIgnored private var titleShade: Float = 1
     @ObservationIgnored private var undoStack: [Look] = []
     @ObservationIgnored private var redoStack: [Look] = []
     @ObservationIgnored private var lastEdit = Date.distantPast
@@ -366,6 +367,9 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         input.isPlaying = isPlaying || isLive
         input.scale = scale
         input.titleIsSettled = true
+        titleShade += ((isPresenting ? 0 : 1) - titleShade) * min(1, Float(dt) * 7)
+        input.titleBar = Float(Metric.topBar)
+        input.titleShade = titleShade
         input.headroom = look.palette.isLight ? 1 : min(headroom, 2.5)
         input.title = isLive ? "" : song.title
         input.composer = isLive ? "" : song.composer

@@ -12,22 +12,25 @@ public final class Renderer {
     private var scenes: [SceneKind: SceneRenderer] = [:]
     private let words: WordPress
     private var size = SIMD2<Int>()
-    private var hdr: MTLTexture!, other: MTLTexture!, wordLayer: MTLTexture!
+    private var hdr: MTLTexture!, frozen: MTLTexture!, wordLayer: MTLTexture!
+    private let spot: MTLBuffer
     private var bloomDown: [MTLTexture] = [], bloomUp: [MTLTexture] = []
     private var lowUnit: Float?, highUnit: Float?
-    private var outgoing: (look: Look, started: Double)?
+    private var opening: (from: SIMD2<Float>, started: Double)?
     private var currentLook: Look?
-    /// Seconds a scene change takes. Zero cuts.
-    public var transition = 1.1
+    /// Seconds a new look takes to open out of the dot. Zero cuts.
+    public var transition = 0.8
 
     public init(_ gpu: RenderContext = .shared) {
         self.gpu = gpu
         words = WordPress(gpu)
+        spot = gpu.device.makeBuffer(length: 16, options: .storageModeShared)!
+        spot.contents().storeBytes(of: SIMD2(0.5, 0.5), as: SIMD2<Float>.self)
     }
 
     public func reset() {
         scenes = [:]
-        outgoing = nil
+        opening = nil
         currentLook = nil
         lowUnit = nil
     }
@@ -59,7 +62,8 @@ public final class Renderer {
         guard size != SIMD2(width, height) else { return }
         size = SIMD2(width, height)
         hdr = gpu.texture(width, height)
-        other = nil
+        frozen = nil
+        opening = nil
         wordLayer = nil
         bloomDown = []
         bloomUp = []
@@ -75,24 +79,18 @@ public final class Renderer {
 
     public func draw(_ input: FrameInput, to target: MTLTexture, commands: MTLCommandBuffer, output: Output) {
         resize(target.width, target.height)
-        let context = makeContext(input, input.look, commands)
-
-        if let current = currentLook, current.scene != input.look.scene, transition > 0 {
-            outgoing = (current, input.wall)
+        if let current = currentLook, current.scene != input.look.scene || current.id != input.look.id {
+            if transition > 0 { freeze(commands, at: input.wall) }
+            if current.scene != input.look.scene { scenes[current.scene] = nil }
         }
         currentLook = input.look
+        let context = makeContext(input, input.look, commands)
 
-        var mix: Float = 0
-        if let leaving = outgoing {
-            let t = Float((input.wall - leaving.started) / transition)
-            if t >= 1 || leaving.look.scene == input.look.scene {
-                scenes[leaving.look.scene] = nil
-                outgoing = nil
-            } else {
-                mix = max(0.001, t * t * (3 - 2 * t))
-                if other == nil { other = gpu.texture(size.x, size.y) }
-                scene(leaving.look.scene).draw(makeContext(input, leaving.look, commands), into: other)
-            }
+        var iris: Float = 1
+        if let opening {
+            let t = Float(min(1, (input.wall - opening.started) / transition))
+            iris = t * t * (3 - 2 * t)
+            if t >= 1 { self.opening = nil }
         }
         scene(input.look.scene).draw(context, into: hdr)
 
@@ -102,8 +100,8 @@ public final class Renderer {
             return wordLayer
         }
 
-        struct Info { var mode: Float; var hdr: Float = 0; var mix: Float; var pad: Float = 0 }
-        var info = Info(mode: output == .display ? 0 : 1, mix: mix)
+        struct Info { var mode: Float; var iris: Float; var from: SIMD2<Float> }
+        var info = Info(mode: output == .display ? 0 : 1, iris: iris, from: opening?.from ?? SIMD2(0.5, 0.5))
         commands.pass([target]) { encoder in
             encoder.setRenderPipelineState(gpu.render("Post", "fullscreenVertex", "finalFragment", formats: [target.pixelFormat]))
             encoder.setFragmentBytes(&context.frame, length: MemoryLayout<GPUFrame>.stride, index: 0)
@@ -111,9 +109,19 @@ public final class Renderer {
             encoder.setFragmentTexture(hdr, index: 0)
             encoder.setFragmentTexture(bloomUp[0], index: 1)
             encoder.setFragmentTexture(hasWords ? wordLayer : gpu.black, index: 2)
-            encoder.setFragmentTexture(mix > 0 ? other : gpu.black, index: 3)
+            encoder.setFragmentTexture(iris < 1 ? frozen : gpu.black, index: 3)
             encoder.fullscreen()
         }
+    }
+
+    /// Keeps the last picture on screen while the next one opens over it.
+    private func freeze(_ commands: MTLCommandBuffer, at wall: Double) {
+        if frozen == nil { frozen = gpu.texture(size.x, size.y) }
+        let blit = commands.makeBlitCommandEncoder()!
+        blit.copy(from: hdr, to: frozen)
+        blit.endEncoding()
+        let from = spot.contents().load(as: SIMD2<Float>.self)
+        opening = (simd_clamp(from, SIMD2(0.02, 0.02), SIMD2(0.98, 0.98)), wall)
     }
 
     private func encodeBloom(_ commands: MTLCommandBuffer, threshold: Float) {
@@ -177,6 +185,8 @@ public final class Renderer {
         frame.headroom = input.headroom
         frame.playing = input.isPlaying ? 1 : 0
         frame.transparent = input.transparent ? 1 : 0
+        frame.titleBar = input.titleBar
+        frame.titleShade = input.titleShade
         frame.keyTonic = Float(input.field.key.tonic)
         if let chord = input.field.chord(at: input.time) {
             frame.chordRoot = Int32(chord.root)
@@ -194,7 +204,7 @@ public final class Renderer {
         highUnit = (highUnit ?? high) + (high - (highUnit ?? high)) * follow
         frame.lowUnit = lowUnit!
         frame.highUnit = highUnit!
-        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params)
+        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot)
     }
 
     /// Visible keyboard span in white-key units, never narrower than four octaves.

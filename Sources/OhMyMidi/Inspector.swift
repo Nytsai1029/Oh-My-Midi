@@ -13,6 +13,7 @@ enum Inspector {
     static func startIfAsked(_ model: AppModel) {
         guard let folder = ProcessInfo.processInfo.environment["OMM_INSPECT"] else { return }
         isActive = true
+        model.player.volume = 0
         let steps = (ProcessInfo.processInfo.environment["OMM_STEPS"] ?? "wait:2,shot:window").split(separator: ",").map(String.init)
         // Stay out of the way of whoever is using the Mac, including Stage Manager's side strip.
         for window in NSApp.windows {
