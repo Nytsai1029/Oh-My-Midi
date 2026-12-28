@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Metal
 @testable import OMMCore
 import Testing
 import OMMGrand
@@ -329,6 +330,34 @@ import OMMGrand
         #expect(found.total > 200)
         #expect(abs(found.x - Double(front.x)) < 0.02)
         #expect(abs(found.y - Double(front.y)) < 0.03)
+    }
+
+    /// Wide windows show the keyboard and tall ones the whole piano. A window can change shape while the first of them is still loading.
+    @Test func showsTheRightPictureAfterAResize() async throws {
+        let look = LookLibrary.builtIn.first { $0.scene == .keys }!, field = SongField(device: Self.gpu.device, song: song([60]))
+        field.recolor(look, hidden: [])
+        var input = FrameInput(field: field, look: look, time: 0.5, dt: 1.0 / 60, wall: 0)
+        let screen = Renderer(Self.gpu), still = StillRenderer(width: 300, height: 480)
+        func frame(_ width: Int, _ height: Int) -> Data {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+            descriptor.usage = [.renderTarget, .shaderRead]
+            descriptor.storageMode = .shared
+            let target = Self.gpu.device.makeTexture(descriptor: descriptor)!, commands = Self.gpu.queue.makeCommandBuffer()!
+            screen.draw(input, to: target, commands: commands, output: .file)
+            commands.commit()
+            commands.waitUntilCompleted()
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            return Data(bytes)
+        }
+        _ = frame(480, 300)
+        var isRight = false
+        for _ in 0..<60 where !isRight {
+            input.wall += 1
+            isRight = frame(300, 480) == still.image(input).dataProvider!.data! as Data
+            if !isRight { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        #expect(isRight)
     }
 
     @Test func cameraStaysInTheRoom() throws {

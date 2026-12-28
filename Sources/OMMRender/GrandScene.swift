@@ -167,7 +167,7 @@ class GrandScene: SceneRenderer {
     private var linear: MTLTexture?
     private var readyAt: Double?
     private let gate = NSLock()
-    private var arriving: GrandPictures?
+    private var arriving: (name: String, pictures: GrandPictures)?
     private var isLoading = false, usesDarkroom = false
     private lazy var nothing: MTLTexture = {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 1, height: 1, mipmapped: false)
@@ -218,20 +218,25 @@ class GrandScene: SceneRenderer {
         if c.isStill { pictures = GrandPictures.load(name, small: small, gpu: gpu); shown = name; readyAt = -100; return true }
         gate.lock(); defer { gate.unlock() }
         if let arriving {
-            pictures = arriving
             self.arriving = nil
             isLoading = false
-            shown = name
-            readyAt = readyAt ?? c.input.wall
-            return true
+            // The window may have changed its shape since, and then the other view is needed.
+            if arriving.name == name {
+                pictures = arriving.pictures
+                shown = name
+                readyAt = readyAt ?? c.input.wall
+                return true
+            }
         }
         if !isLoading {
             isLoading = true
             let gpu = gpu
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                // Whoever leafs through the looks may be past this one before its turn comes.
+                guard self != nil else { return }
                 let loaded = GrandPictures.load(name, small: small, gpu: gpu)
                 guard let self else { return }
-                self.gate.lock(); self.arriving = loaded; self.gate.unlock()
+                self.gate.lock(); self.arriving = (name, loaded); self.gate.unlock()
             }
         }
         return pictures != nil
