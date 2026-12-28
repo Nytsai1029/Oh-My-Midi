@@ -45,7 +45,11 @@ enum CommandLineTool {
             look.camera = v.count == 6 ? PianoCamera(turn: v[0], tilt: v[1], distance: v[2], x: v[3], y: v[4], z: v[5]) : PianoCamera.places.first { $0.name.lowercased() == camera.lowercased() }?.camera
         }
         if options["words"] == nil { for i in look.words.indices { look.words[i].isOn = false } }
-        if options["words"] != nil { for i in look.words.indices where [.title, .composer, .chord].contains(look.words[i].kind) { look.words[i].isOn = true } }
+        // `--words 1` shows the usual ones, `--words lyric+bar` exactly those.
+        if let words = options["words"] {
+            let named = words.split(separator: " ").compactMap { WordItem.Kind(rawValue: String($0)) }
+            for i in look.words.indices { look.words[i].isOn = (named.isEmpty ? [.title, .composer, .chord] : named).contains(look.words[i].kind) || named.isEmpty && look.words[i].isOn }
+        }
 
         // Applies to the title and the composer: a family, and any of italic, capitals, accent.
         if let font = options["font"]?.split(separator: ",").map(String.init) {
@@ -85,6 +89,7 @@ enum CommandLineTool {
             input.scale = scale
             input.title = song.title
             input.composer = song.composer
+            input.lyric = song.lyricLines.last { $0.start <= input.time && input.time < $0.end }
             let many = (options["time"] ?? "").contains(",")
             let url = many ? output.deletingPathExtension().appendingPathExtension("\(value).png") : output
             do { try StillRenderer.writePNG(still.image(input), to: url) } catch { print("Could not write \(url.path): \(error)") }

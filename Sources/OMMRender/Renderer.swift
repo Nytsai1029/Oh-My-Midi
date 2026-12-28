@@ -53,6 +53,11 @@ public final class Renderer {
     }
 
     public func wordFrame(_ kind: WordItem.Kind) -> CGRect? { words.frames[kind] }
+    /// Moves a text by a share of the picture's width and height.
+    public func move(_ item: inout WordItem, by share: CGSize) {
+        item.x = min(0.98, max(0.02, words.page.column(item.x, movedBy: Float(share.width) * words.page.size.x)))
+        item.y = min(0.97, max(0.03, words.page.row(item.y, movedBy: Float(share.height) * words.page.size.y)))
+    }
 
     /// Compile error from the shader lab, if the current source is broken.
     public var labError: String? { (scenes[.lab] as? LabScene)?.error }

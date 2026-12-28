@@ -25,6 +25,7 @@ The music decides what matters. The app finds the melody and builds the picture 
 ## Type
 
 - Built-in looks use system faces only; people may choose any font for their own. Large and small sizes differ by 4:1 or more; nothing sits in between without a reason.
+- Text never lies on a keyboard. The page it is laid out on ends where the keys begin.
 - No captions that restate a label. Monospace is for code only.
 
 ## Motion

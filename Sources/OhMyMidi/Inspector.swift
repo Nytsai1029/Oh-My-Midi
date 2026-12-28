@@ -206,6 +206,8 @@ enum Inspector {
                 let renderer = StillRenderer(width: width, height: height)
                 renderer.renderer.transition = 0.6
                 unseen = (renderer, nil)
+                // It knows where the texts are, which is what a drag asks for.
+                (canvas() as? MetalCanvas)?.renderer = renderer.renderer
             }
             let now = CACurrentMediaTime()
             let begin = CACurrentMediaTime(), picture = unseen?.renderer.image(model.frame(at: now, dt: min(0.1, now - last), scale: 2, headroom: 1))

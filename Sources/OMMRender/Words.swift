@@ -4,6 +4,38 @@ import Metal
 import OMMCore
 import simd
 
+/// The part of a picture that text is laid out on. It ends where a keyboard begins, because letters cannot be read over black and white keys.
+struct Page {
+    var size: SIMD2<Float>
+    /// Room taken by a keyboard at the left or at the bottom, in pixels.
+    var left: Float = 0, bottom: Float = 0
+
+    /// Type is sized and spaced from the shorter side, so a tall picture keeps the same page layout.
+    var unit: Float { min(size.y, size.x * 0.95) }
+
+    /// Pixels for a place in 0...1. Near an edge it keeps its distance to that edge.
+    func column(_ x: Float) -> Float { Self.place(x, left, size.x, size.x) }
+    func row(_ y: Float) -> Float { Self.place(y, 0, size.y - bottom, unit) }
+    /// The place that lies some pixels away from another one.
+    func column(_ x: Float, movedBy step: Float) -> Float { Self.find(column(x) + step, left, size.x, size.x) }
+    func row(_ y: Float, movedBy step: Float) -> Float { Self.find(row(y) + step, 0, size.y - bottom, unit) }
+
+    private static func place(_ t: Float, _ low: Float, _ high: Float, _ unit: Float) -> Float {
+        let first = low + 0.35 * unit, foot = foot(first, high, unit), last = high - 0.35 * foot
+        if t < 0.35 { return low + t * unit }
+        if t > 0.65 { return high - (1 - t) * foot }
+        return first + (t - 0.35) / 0.3 * (last - first)
+    }
+    private static func find(_ pixel: Float, _ low: Float, _ high: Float, _ unit: Float) -> Float {
+        let first = low + 0.35 * unit, foot = foot(first, high, unit), last = high - 0.35 * foot
+        if pixel < first { return (pixel - low) / unit }
+        if pixel > last { return 1 - (high - pixel) / foot }
+        return 0.35 + (pixel - first) / (last - first) * 0.3
+    }
+    /// The unit for the lower third, which gives way when a large keyboard leaves little room.
+    private static func foot(_ first: Float, _ high: Float, _ unit: Float) -> Float { min(unit, (high - first) / 0.36) }
+}
+
 /// Draws titles, chord names and lyrics into the picture itself so exports match the screen.
 final class WordPress {
     private struct Slug { var texture: MTLTexture; var width: Float; var height: Float; var pad: Float; var used: Int
@@ -17,6 +49,7 @@ final class WordPress {
     private var tick = 0
     /// Where each item landed last frame, in 0...1 of the picture.
     private(set) var frames: [WordItem.Kind: CGRect] = [:]
+    private(set) var page = Page(size: SIMD2(1, 1))
 
     init(_ gpu: RenderContext) { self.gpu = gpu }
 
@@ -28,19 +61,14 @@ final class WordPress {
         var infos: [(Slug, Info, WordItem.Kind)] = []
         let size = c.size
         let ink = c.frame.ink
-        // Type is sized and spaced from the shorter side, so a tall picture keeps the same page layout.
-        let unit = min(size.y, size.x * 0.95)
-        func row(_ y: Float) -> Float {
-            if y < 0.35 { return y * unit }
-            if y > 0.65 { return size.y - (1 - y) * unit }
-            return 0.35 * unit + (y - 0.35) / 0.3 * (size.y - 0.7 * unit)
-        }
+        page = c.page
+        let unit = page.unit
         for item in c.input.look.words where item.isOn {
             let color = item.color.map { $0 == "accent" ? c.frame.accent : SIMD4(LinearColor(hex: $0).rgb, 1) } ?? ink
             for line in content(item, c) where !line.text.isEmpty && line.opacity > 0.003 {
-                guard let slug = slug(line.text, item, height: unit, limit: size.x * 0.9) else { continue }
+                guard let slug = slug(line.text, item, height: unit, limit: size.x * 0.9 - page.left) else { continue }
                 let align = min(1, max(0, (item.x - 0.3) / 0.4))
-                let origin = SIMD2(item.x * size.x - slug.pad - (slug.width - slug.pad * 2) * align, row(item.y) - slug.middle + line.drift * unit)
+                let origin = SIMD2(page.column(item.x) - slug.pad - (slug.width - slug.pad * 2) * align, page.row(item.y) - slug.middle + line.drift * unit)
                 infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: color, opacity: line.opacity * item.opacity, blur: line.blur), item.kind))
                 if line.isCurrent {
                     frames[item.kind] = CGRect(x: Double(origin.x / size.x), y: Double(origin.y / size.y), width: Double(slug.width / size.x), height: Double(slug.height / size.y))

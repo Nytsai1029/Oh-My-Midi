@@ -410,12 +410,15 @@ class GrandScene: SceneRenderer {
         // Notes travel on a plane that rises from the back of the keys and turns to face the camera.
         let slope = max(0, min(.pi / 2, atan2(sheet.forward[1], -sheet.forward[2])))
         let run = SIMD2(cos(slope), sin(slope))
-        func screen(_ x: Float, _ far: Float) -> SIMD2<Float> {
-            let q = SIMD3<Float>(x, Keys.back + run.x * far, 0.012 + run.y * far) - SIMD3(sheet.eye[0], sheet.eye[1], sheet.eye[2])
+        func screen(_ x: Float, _ far: Float) -> SIMD2<Float> { project(SIMD3(x, Keys.back + run.x * far, 0.012 + run.y * far)) }
+        func project(_ point: SIMD3<Float>) -> SIMD2<Float> {
+            let q = point - SIMD3(sheet.eye[0], sheet.eye[1], sheet.eye[2])
             func dot3(_ v: [Float]) -> Float { q.x * v[0] + q.y * v[1] + q.z * v[2] }
             let z = max(0.02, dot3(sheet.forward)), uv = SIMD2(0.5 + 0.5 * dot3(sheet.right) / z / sheet.spread[0], 0.5 - 0.5 * dot3(sheet.up) / z / sheet.spread[1])
             return info.toX * uv.x + info.toY * uv.y + info.shift
         }
+        let ends = [Float(-0.61), 0.61].flatMap { x in [Keys.front, Keys.back].map { project(SIMD3(x, $0, 0)).y } }
+        c.keyboard = ends.min()!...ends.max()!
         // They start where they leave the picture, or fade in after two and a half metres.
         var far: Float = 0.05
         while far < 2.5 {

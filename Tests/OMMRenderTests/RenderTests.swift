@@ -99,6 +99,28 @@ import OMMGrand
     }
 }
 
+@Suite struct PageTests {
+    private static let pages = [Page(size: SIMD2(1600, 1000)), Page(size: SIMD2(1600, 1000), bottom: 190), Page(size: SIMD2(900, 1600), bottom: 300),
+                                Page(size: SIMD2(1600, 900), left: 180), Page(size: SIMD2(1600, 1000), bottom: 420)]
+
+    /// A text that is dragged has to stay under the pointer, wherever it is and whatever the keyboard takes up.
+    @Test(arguments: pages) func movesByWhatItIsAsked(page: Page) {
+        for t in stride(from: Float(0.05), through: 0.95, by: 0.05) {
+            for step in [Float(-30), 12, 45] {
+                #expect(abs(page.row(page.row(t, movedBy: step)) - page.row(t) - step) < 0.05)
+                #expect(abs(page.column(page.column(t, movedBy: step)) - page.column(t) - step) < 0.05)
+            }
+            #expect(page.row(t + 0.05) > page.row(t) && page.column(t + 0.05) > page.column(t))
+        }
+    }
+
+    @Test(arguments: pages) func keepsClearOfTheKeyboard(page: Page) {
+        for item in WordItem.defaults {
+            #expect(page.column(item.x) > page.left && page.row(item.y) < page.size.y - page.bottom)
+        }
+    }
+}
+
 @Suite(.serialized) struct FontTests {
     private func title(_ change: (inout WordItem) -> Void) -> [UInt8] {
         let song = Composer.compose(seed: 7, mood: .voyage), field = SongField(device: RenderContext.shared.device, song: song)

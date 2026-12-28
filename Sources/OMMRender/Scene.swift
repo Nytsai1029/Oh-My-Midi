@@ -66,6 +66,28 @@ final class SceneContext {
     var field: NoteField { input.field }
     var time: Double { input.time }
     var size: SIMD2<Float> { frame.size }
+
+    /// Rows a real piano's keys take up, told by its scene.
+    var keyboard: ClosedRange<Float>?
+
+    /// Where text goes. The heights of the keyboards are those of `rollLayout` and `zenithLayout` in the shaders.
+    var page: Page {
+        var page = Page(size: size)
+        func keys(_ along: Float, _ across: Float, _ share: Float, _ short: Float) -> Float {
+            min(along * share, across / (frame.highUnit - frame.lowUnit) * simd_mix(short, 8, min(1, max(0, along / across - 0.8))))
+        }
+        switch input.look.scene {
+        case .roll where params[0] > 1.5: page.left = keys(size.x, size.y, 0.19, 5) * params[2]
+        case .roll: page.bottom = keys(size.y, size.x, 0.19, 5) * params[2]
+        case .zenith: page.bottom = keys(size.y, size.x, 0.21, 5.6) * params[1]
+        case .keys:
+            // Text at the bottom fits below the keys when they are far enough up. Seen from the side they are too tall to step over.
+            let line = size.y - 0.16 * page.unit ... size.y - 0.11 * page.unit
+            if let keyboard, keyboard.overlaps(line), keyboard.upperBound - keyboard.lowerBound < size.y * 0.25 { page.bottom = size.y - keyboard.lowerBound }
+        default: break
+        }
+        return page
+    }
 }
 
 protocol SceneRenderer: AnyObject {

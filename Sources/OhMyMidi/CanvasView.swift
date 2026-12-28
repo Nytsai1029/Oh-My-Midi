@@ -13,7 +13,7 @@ struct CanvasView: NSViewRepresentable {
 final class MetalCanvas: NSView {
     private let model: AppModel
     private let metalLayer = CAMetalLayer()
-    private let renderer = Renderer()
+    var renderer = Renderer()
     private var link: CADisplayLink?
     private var last = 0.0
     private var drawnSize = CGSize.zero, repeats = 0
@@ -150,8 +150,7 @@ final class MetalCanvas: NSView {
         wordPoint = point
         model.edit { look in
             guard let index = look.words.firstIndex(where: { $0.kind == kind }) else { return }
-            look.words[index].x = min(0.98, max(0.02, look.words[index].x + Float((point.x - last.x) / bounds.width)))
-            look.words[index].y = min(0.97, max(0.03, look.words[index].y + Float((last.y - point.y) / bounds.height)))
+            renderer.move(&look.words[index], by: CGSize(width: (point.x - last.x) / bounds.width, height: (last.y - point.y) / bounds.height))
         }
     }
 
