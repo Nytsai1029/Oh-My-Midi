@@ -219,3 +219,30 @@ private struct SplitMix: RandomNumberGenerator {
         return z ^ z >> 31
     }
 }
+
+@Suite struct AlignmentTests {
+    /// A short burst for every note, in a recording that begins `start` seconds into the piece.
+    private func recording(of song: Song, from start: Double) -> [Float] {
+        let rate = 11_025.0
+        var random = SeededRandom(seed: 3), samples = [Float](repeating: 0, count: Int((song.duration - start) * rate))
+        for note in song.notes {
+            let at = Int((note.start - start) * rate)
+            for k in 0..<400 where at + k >= 0 && at + k < samples.count {
+                samples[at + k] += Float(note.velocity) / 127 * exp(-Float(k) / 120) * (Float(random.next() % 2000) / 1000 - 1)
+            }
+        }
+        return Alignment.onsets(in: samples, sampleRate: rate)
+    }
+
+    @Test(arguments: [0.0, 12.34, -7.5]) func findsWhereARecordingBegins(start: Double) throws {
+        let song = Composer.compose(seed: 7, mood: .voyage)
+        let found = try #require(Alignment.start(of: recording(of: song, from: start), in: song.notes, duration: song.duration))
+        #expect(abs(found.seconds - start) < 0.012 && found.likeness > Alignment.match)
+    }
+
+    @Test func knowsWhenARecordingIsOfSomethingElse() {
+        let song = Composer.compose(seed: 7, mood: .voyage), other = Composer.preludeInC()
+        #expect(Alignment.start(of: recording(of: other, from: 0), in: song.notes, duration: song.duration).map { $0.likeness < Alignment.match } ?? true)
+        #expect(Alignment.start(of: [], in: song.notes, duration: song.duration) == nil)
+    }
+}

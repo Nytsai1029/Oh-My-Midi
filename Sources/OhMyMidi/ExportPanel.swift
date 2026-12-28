@@ -92,7 +92,7 @@ struct ExportPanel: View {
         guard let url = model.destination(settings.codec == .prores ? .quickTimeMovie : .mpeg4Movie) else { return }
         model.pause()
         model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, fontForAll: model.fontForAll, room: model.room,
-                                   recording: model.recording, range: range, settings: settings, url: url))
+                                   recording: model.recording, recordingStart: model.recordingStart, range: range, settings: settings, url: url))
     }
 
 }

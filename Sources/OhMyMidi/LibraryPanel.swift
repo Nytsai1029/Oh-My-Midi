@@ -50,6 +50,8 @@ struct LibraryPanel: View {
                 GroupLabel(tr("Sound"))
                 if let name = model.recordingName {
                     Row(title: name, isOn: true) {}
+                    ValueRow(name: tr("Starts at"), range: startRange, standard: Float(model.foundStart ?? 0),
+                             value: Binding(get: { Float(model.recordingStart) }, set: { model.recordingStart = Double($0) }), readout: Readout(unit: " s", digits: 2))
                     Row(title: tr("Use the synth instead")) { model.detachRecording() }
                 } else {
                     ForEach(model.banks) { bank in
@@ -59,7 +61,8 @@ struct LibraryPanel: View {
                 }
                 VStack(spacing: 2) {
                     ValueRow(name: tr("Volume", in: "sound"), range: 0...1, standard: 1, value: $model.volume, readout: Readout(scale: 100, digits: 0))
-                    ValueRow(name: tr("Hall"), range: 0...0.6, standard: AppModel.standardRoom, value: $model.room, readout: Readout(scale: 100, digits: 0))
+                    // A recording brings its own.
+                    if model.recordingName == nil { ValueRow(name: tr("Hall"), range: 0...0.6, standard: AppModel.standardRoom, value: $model.room, readout: Readout(scale: 100, digits: 0)) }
                 }
                 .padding(.top, 8)
             }
@@ -67,6 +70,12 @@ struct LibraryPanel: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.never)
+    }
+
+    /// A second either way is plenty to correct what was found.
+    private var startRange: ClosedRange<Float> {
+        guard let found = model.foundStart else { return Float(-Alignment.reach)...Float(Alignment.reach) }
+        return Float(found) - 1...Float(found) + 1
     }
 
     private func pick(_ song: Song) { model.load(song); model.showsLibrary = false }

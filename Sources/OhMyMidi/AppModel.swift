@@ -67,6 +67,9 @@ enum AdjustTab: String, CaseIterable {
     private(set) var banks = SoundBank.installed()
     private(set) var bank = SoundBank.system
     private(set) var recordingName: String?
+    var recordingStart = 0.0 { didSet { player.recordingStart = recordingStart } }
+    /// Where the recording was found to begin, or nil when it does not seem to belong to the piece.
+    private(set) var foundStart: Double?
     var fontForAll = false { didSet { player.fontForAll = fontForAll } }
     /// Kept between launches, unlike the harness's silence.
     var volume: Float = 1 {
@@ -184,8 +187,10 @@ enum AdjustTab: String, CaseIterable {
             } catch { say(trName(error.localizedDescription)) }
         case "mp3", "wav", "m4a", "aif", "aiff", "flac", "caf":
             do {
+                if isLive { load(song, autoplay: false) }
                 try player.attach(recording: url)
                 recordingName = url.deletingPathExtension().lastPathComponent
+                lineUp(url)
             } catch { say(tr("That recording could not be read.")) }
         case "sf2", "dls":
             let added = SoundBank(name: url.deletingPathExtension().lastPathComponent, url: url)
@@ -233,6 +238,23 @@ enum AdjustTab: String, CaseIterable {
     }
 
     func compose(_ mood: Mood) { load(Composer.compose(seed: UInt64.random(in: 1...9_999_999), mood: mood)) }
+
+    /// Finds where in the piece a recording begins.
+    private func lineUp(_ url: URL) {
+        recordingStart = 0
+        foundStart = nil
+        let song = song, name = url.deletingPathExtension().lastPathComponent
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = Alignment.onsets(in: url).flatMap { Alignment.start(of: $0, in: song.notes, duration: song.duration) }
+            DispatchQueue.main.async {
+                guard let self, self.song.id == song.id, self.recording == url else { return }
+                guard let found, found.likeness > Alignment.match else { return self.say(tr("“%@” does not seem to match the notes. Set where it starts under Sound.", name)) }
+                self.foundStart = found.seconds
+                self.recordingStart = found.seconds
+                self.say(tr("“%@” now plays in time with the notes.", name))
+            }
+        }
+    }
 
     func detachRecording() {
         try? player.attach(recording: nil)

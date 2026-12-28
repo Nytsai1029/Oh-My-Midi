@@ -47,6 +47,9 @@
 "Recent" = "最近使った曲";
 "Sound" = "サウンド";
 "Use the synth instead" = "シンセに戻す";
+"Starts at" = "開始位置";
+"“%@” now plays in time with the notes." = "「%@」を音符に合わせて再生します。";
+"“%@” does not seem to match the notes. Set where it starts under Sound." = "「%@」は音符と合わないようです。「サウンド」で開始位置を設定できます。";
 "Use it for every part" = "すべてのパートに使う";
 
 /* Export */
@@ -82,6 +85,8 @@
 "Save" = "保存";
 "Share" = "共有";
 "Delete" = "削除";
+"Delete…" = "削除…";
+"Delete “%@”?" = "「%@」を削除しますか？";
 "Own" = "カスタム";
 "Found" = "見つけたルック";
 "Daylight" = "日ざし";

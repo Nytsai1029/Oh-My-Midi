@@ -47,6 +47,9 @@
 "Recent" = "最近打开";
 "Sound" = "声音";
 "Use the synth instead" = "改用合成器";
+"Starts at" = "起始位置";
+"“%@” now plays in time with the notes." = "“%@”已与音符对齐。";
+"“%@” does not seem to match the notes. Set where it starts under Sound." = "“%@”似乎与音符不符。可在“声音”中设置起始位置。";
 "Use it for every part" = "用于所有声部";
 
 /* Export */
@@ -82,6 +85,8 @@
 "Save" = "保存";
 "Share" = "分享";
 "Delete" = "删除";
+"Delete…" = "删除…";
+"Delete “%@”?" = "删除“%@”？";
 "Own" = "自定";
 "Found" = "偶得";
 "Daylight" = "日光";

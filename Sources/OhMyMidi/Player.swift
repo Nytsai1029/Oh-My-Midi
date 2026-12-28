@@ -6,8 +6,10 @@ final class Player {
     private let engine = AVAudioEngine()
     private let synth = Synth()
     private let reverb = AVAudioUnitReverb()
-    private let tape = AVAudioPlayerNode()
-    private let varispeed = AVAudioUnitTimePitch()
+    /// Recordings go straight to the output at normal speed. Stretching costs quality and time, so only other speeds go that way.
+    private let tape = AVAudioPlayerNode(), slowTape = AVAudioPlayerNode()
+    private let stretch = AVAudioUnitTimePitch()
+    private let deck = AVAudioMixerNode()
     private let queue = DispatchQueue(label: "player", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
     private let lock = NSRecursiveLock()
@@ -29,14 +31,12 @@ final class Player {
     init() {
         try? synth.load(bank, in: engine)
         engine.attach(reverb)
-        engine.attach(tape)
-        engine.attach(varispeed)
+        for node in [tape, slowTape, stretch, deck] { engine.attach(node) }
         reverb.loadFactoryPreset(.mediumHall)
         reverb.wetDryMix = AppModel.standardRoom * 100
         engine.connect(synth.output, to: reverb, format: nil)
         engine.connect(reverb, to: engine.mainMixerNode, format: nil)
-        engine.connect(tape, to: varispeed, format: nil)
-        engine.connect(varispeed, to: engine.mainMixerNode, format: nil)
+        engine.connect(deck, to: engine.mainMixerNode, format: nil)
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             self?.recover()
         }
@@ -47,9 +47,10 @@ final class Player {
     private var host: Double { CACurrentMediaTime() }
 
     /// Song time being computed now. What the listener hears lags this by `latency`.
-    var position: Double {
+    var position: Double { position(at: host) }
+    func position(at hostTime: Double) -> Double {
         lock.lock(); defer { lock.unlock() }
-        return isPlaying ? anchorSong + (host - anchorHost) * rate : anchorSong
+        return isPlaying ? anchorSong + (hostTime - anchorHost) * rate : anchorSong
     }
 
     /// Song time reaching the ears at `hostTime`.
@@ -72,7 +73,7 @@ final class Player {
             let now = isPlaying ? anchorSong + (host - anchorHost) * oldValue : anchorSong
             anchorSong = now
             anchorHost = host
-            varispeed.rate = Float(rate)
+            stretch.rate = Float(rate)
             if isPlaying { restart() }
         }
     }
@@ -97,6 +98,7 @@ final class Player {
         programs = PlayEvent.programs(of: song)
         duration = song.duration
         recording = nil
+        recordingStart = 0
         mutedTracks = []
         loop = nil
         anchorSong = -1.2
@@ -111,15 +113,25 @@ final class Player {
         pause()
         lock.lock()
         recording = file
-        if let file {
-            engine.disconnectNodeOutput(tape)
-            engine.connect(tape, to: varispeed, format: file.processingFormat)
+        recordingStart = 0
+        if let format = file?.processingFormat {
+            for node in [tape, slowTape, stretch] { engine.disconnectNodeOutput(node) }
+            engine.connect(tape, to: deck, format: format)
+            engine.connect(slowTape, to: stretch, format: format)
+            engine.connect(stretch, to: deck, format: format)
         }
         lock.unlock()
         if resume { play() }
     }
 
     var recordingURL: URL? { recording?.url }
+    /// Where in the piece the recording begins, in seconds. Below zero its beginning is skipped.
+    var recordingStart = 0.0 {
+        didSet {
+            lock.lock(); defer { lock.unlock() }
+            if isPlaying, recording != nil, recordingStart != oldValue { rollTape() }
+        }
+    }
 
     func use(_ bank: SoundBank) throws {
         lock.lock(); defer { lock.unlock() }
@@ -189,6 +201,7 @@ final class Player {
         timer?.cancel()
         timer = nil
         tape.stop()
+        slowTape.stop()
         synth.silence()
     }
 
@@ -207,16 +220,30 @@ final class Player {
         let now = anchorSong
         chase(to: now)
         cursor = partition { $0.time < now }
+        rollTape()
+    }
+
+    private func rollTape() {
         tape.stop()
-        if let recording {
-            let sampleRate = recording.processingFormat.sampleRate
-            let frame = AVAudioFramePosition(max(0, now) * sampleRate)
-            if frame < recording.length {
-                tape.scheduleSegment(recording, startingFrame: frame, frameCount: AVAudioFrameCount(recording.length - frame), at: nil)
-                let wait = max(0, anchorHost - host) + max(0, -now) / rate
-                tape.play(at: AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: wait)))
-            }
+        slowTape.stop()
+        // It would let out the rest of what it held before.
+        stretch.reset()
+        guard let recording else { return }
+        let node = rate == 1 ? tape : slowTape
+        // How long stretched sound is on its way, as measured. The unit itself reports none.
+        let delay = rate == 1 ? 0 : 0.038 + 0.047 / rate
+        // Starting takes a moment, so the recording comes in at the place the piece will have reached by then.
+        let due = anchorHost + (recordingStart - anchorSong) / rate, start = max(due, host + 0.03 + delay)
+        let frame = AVAudioFramePosition((start - due) * rate * recording.processingFormat.sampleRate)
+        guard frame < recording.length else { return }
+        node.scheduleSegment(recording, startingFrame: frame, frameCount: AVAudioFrameCount(recording.length - frame), at: nil)
+        var begin = start - delay
+        // In front of the stretching, waiting is stretched as well, from the last block that was asked for.
+        if rate != 1, let last = node.lastRenderTime, last.isHostTimeValid {
+            let from = AVAudioTime.seconds(forHostTime: last.hostTime)
+            begin = from + (begin - from) * rate
         }
+        node.play(at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: begin)))
     }
 
     /// Restores programs, controllers and long notes as if the song had played up to `time`.
@@ -287,6 +314,7 @@ final class Player {
 
     /// Before reverb and volume, so it can be measured while muted.
     var dry: AVAudioNode { synth.output }
+    var tapeOutput: AVAudioNode { deck }
     var samplerState: (missed: Int, voices: Int)? { synth.samplerState }
 
     func livePrepare() {
@@ -299,7 +327,7 @@ final class Player {
 
 /// Renders a song to PCM faster than real time, for export.
 enum OfflineAudio {
-    static func render(_ song: Song, bank: SoundBank, fontForAll: Bool = false, room: Float = AppModel.standardRoom, muted: Set<Int>, recording: URL? = nil, from start: Double, to end: Double,
+    static func render(_ song: Song, bank: SoundBank, fontForAll: Bool = false, room: Float = AppModel.standardRoom, muted: Set<Int>, recording: URL? = nil, recordingStart: Double = 0, from start: Double, to end: Double,
                        sink: (AVAudioPCMBuffer) throws -> Bool) throws {
         let engine = AVAudioEngine()
         let synth = Synth(isOffline: true)
@@ -325,9 +353,9 @@ enum OfflineAudio {
         defer { engine.stop() }
         if let file {
             let rate = file.processingFormat.sampleRate
-            let from = AVAudioFramePosition(max(0, start) * rate)
+            let from = AVAudioFramePosition(max(0, start - recordingStart) * rate)
             if from < file.length {
-                let when = AVAudioTime(sampleTime: AVAudioFramePosition(max(0, -start) * rate), atRate: rate)
+                let when = AVAudioTime(sampleTime: AVAudioFramePosition(max(0, recordingStart - start) * rate), atRate: rate)
                 tape.scheduleSegment(file, startingFrame: from, frameCount: AVAudioFrameCount(file.length - from), at: when)
                 tape.play()
             }
@@ -356,5 +384,26 @@ enum OfflineAudio {
             if try !sink(buffer) { return }
             frame += AVAudioFramePosition(count)
         }
+    }
+}
+
+extension Alignment {
+    /// The onsets in an audio file, or in its first eleven minutes.
+    static func onsets(in url: URL) -> [Float]? {
+        // Attacks are well heard at a quarter of the usual rate.
+        guard let file = try? AVAudioFile(forReading: url), let small = AVAudioFormat(standardFormatWithSampleRate: 11_025, channels: 1),
+              let converter = AVAudioConverter(from: file.processingFormat, to: small),
+              let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65_536), let output = AVAudioPCMBuffer(pcmFormat: small, frameCapacity: 65_536) else { return nil }
+        var samples: [Float] = []
+        while samples.count < 11_025 * 660 {
+            let status = converter.convert(to: output, error: nil) { _, state in
+                guard file.framePosition < file.length, (try? file.read(into: input)) != nil, input.frameLength > 0 else { state.pointee = .endOfStream; return nil }
+                state.pointee = .haveData
+                return input
+            }
+            samples += UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))
+            if status != .haveData { break }
+        }
+        return onsets(in: samples, sampleRate: 11_025)
     }
 }

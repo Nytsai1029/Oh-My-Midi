@@ -47,6 +47,9 @@
 "Recent" = "Récents";
 "Sound" = "Son";
 "Use the synth instead" = "Utiliser le synthé";
+"Starts at" = "Commence à";
+"“%@” now plays in time with the notes." = "« %@ » est maintenant calé sur les notes.";
+"“%@” does not seem to match the notes. Set where it starts under Sound." = "« %@ » ne semble pas correspondre aux notes. Réglez son début sous « Son ».";
 "Use it for every part" = "L’utiliser pour toutes les parties";
 
 /* Export */
@@ -82,6 +85,8 @@
 "Save" = "Enregistrer";
 "Share" = "Partager";
 "Delete" = "Supprimer";
+"Delete…" = "Supprimer…";
+"Delete “%@”?" = "Supprimer « %@ » ?";
 "Own" = "Personnel";
 "Found" = "Trouvaille";
 "Daylight" = "Lumière du jour";

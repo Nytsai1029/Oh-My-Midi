@@ -102,7 +102,7 @@ enum Inspector {
             let url = value == "bad" ? URL(fileURLWithPath: "/System/inside.mp4") : folder.appending(path: "inside.mp4")
             var settings = ExportSettings()
             settings.lines = 1080
-            model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, recording: nil,
+            model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, recording: model.recording, recordingStart: model.recordingStart,
                                        range: start...(start + (Double(value) ?? 3)), settings: settings, url: url))
         case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
         case "undo": model.undo()
@@ -129,6 +129,29 @@ enum Inspector {
                 print("listen \(String(format: "%6.1f", to)): level \(String(format: "%.4f", level)), \(model.player.samplerState.map { "voices \($0.voices), late \($0.missed), " } ?? "")notes struck \(model.song.notes.filter { $0.start >= from && $0.start < to }.count)")
             }
             model.player.dry.removeTap(onBus: 0)
+        case "tape": // plays for so many seconds, and tells how far the clicks of a recording are from the notes
+            let lock = NSLock()
+            nonisolated(unsafe) var clicks: [Double] = []
+            model.player.tapeOutput.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, when in
+                lock.lock(); defer { lock.unlock() }
+                let start = AVAudioTime.seconds(forHostTime: when.hostTime)
+                for i in 0..<Int(buffer.frameLength) where abs(buffer.floatChannelData![0][i]) > 0.1 {
+                    let time = start + Double(i) / buffer.format.sampleRate
+                    if time - (clicks.last ?? 0) > 0.2 { clicks.append(time) }
+                }
+            }
+            model.play()
+            try? await Task.sleep(for: .seconds(Double(value) ?? 5))
+            model.player.tapeOutput.removeTap(onBus: 0)
+            lock.lock()
+            let late = clicks.map { click -> Double in
+                let at = model.player.position(at: click), note = model.song.notes.min { abs($0.start - at) < abs($1.start - at) }!
+                return (at - note.start) / model.speed * 1000
+            }
+            lock.unlock()
+            model.pause()
+            print("tape at \(model.speed)×, starts at \(String(format: "%.3f", model.recordingStart)): late by", late.map { String(format: "%+.0f", $0) }.joined(separator: " "), "ms")
+        case "speed": model.speed = Double(value) ?? 1
         case "bank": if let bank = model.banks.first(where: { $0.name.hasPrefix(value) }) { model.choose(bank) }
         case "sound": // loudness and brightness of one note, enough to tell instruments apart
             var peak: Float = 0, crossings = 0, count = 0, last: Float = 0

@@ -49,6 +49,9 @@
 "Recent" = "Recent";
 "Sound" = "Sound";
 "Use the synth instead" = "Use the synth instead";
+"Starts at" = "Starts at";
+"“%@” now plays in time with the notes." = "“%@” now plays in time with the notes.";
+"“%@” does not seem to match the notes. Set where it starts under Sound." = "“%@” does not seem to match the notes. Set where it starts under Sound.";
 "Use it for every part" = "Use it for every part";
 
 /* Export */
@@ -84,6 +87,8 @@
 "Save" = "Save";
 "Share" = "Share";
 "Delete" = "Delete";
+"Delete…" = "Delete…";
+"Delete “%@”?" = "Delete “%@”?";
 "Own" = "Own";
 "Found" = "Found";
 "Daylight" = "Daylight";

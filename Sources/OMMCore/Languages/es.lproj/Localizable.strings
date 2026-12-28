@@ -47,6 +47,9 @@
 "Recent" = "Recientes";
 "Sound" = "Sonido";
 "Use the synth instead" = "Usar el sintetizador";
+"Starts at" = "Empieza en";
+"“%@” now plays in time with the notes." = "«%@» suena ahora a la par de las notas.";
+"“%@” does not seem to match the notes. Set where it starts under Sound." = "«%@» no parece corresponder a las notas. Ajusta dónde empieza en «Sonido».";
 "Use it for every part" = "Usarlo en todas las partes";
 
 /* Export */
@@ -82,6 +85,8 @@
 "Save" = "Guardar";
 "Share" = "Compartir";
 "Delete" = "Eliminar";
+"Delete…" = "Eliminar…";
+"Delete “%@”?" = "¿Eliminar «%@»?";
 "Own" = "Propia";
 "Found" = "Hallazgo";
 "Daylight" = "Luz del día";
