@@ -40,6 +40,15 @@ public enum LookLibrary {
         Look("Oxblood Strings", .strings, palette("Bordeaux"), .lead, ["curve": 0.2, "lean": 0.7]),
         Look("Pressing", .record, palette("Terracotta")),
         Look("Night Pressing", .record, palette("Lamplight")),
+        Look("Sumi", .ink, palette("Daylight")),
+        Look("Milk", .ink, palette("Cyanotype")),
+        Look("Meadow", .garden, palette("Daylight")),
+        Look("Night Garden", .garden, palette("Moss")),
+        Look("Harmony Map", .lattice, palette("Celadon")),
+        Look("Night Map", .lattice, palette("Lamplight")),
+        Look("White Nave", .nave, palette("Daylight")),
+        Look("Red Nave", .nave, palette("Bordeaux"), .lead, ["glow": 1.3]),
+        Look("Ripple", .lab, palette("Graphite")),
         Look("Rose Window", .roll, palette("Bordeaux"), .harmony, ["material": 1, "glow": 1.2]),
     ]
 }

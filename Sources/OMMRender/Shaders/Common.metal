@@ -21,6 +21,7 @@ struct Frame {
     int chordRoot, chordQuality; float chordAge, keyTonic;
     float dotFrom, dotTo, dotPhase, dotHop;
     float dotRest, dotShow, dotVelocity, isLight;
+    float dotFromTime, dotToTime; float2 reserved;
 };
 
 struct Note {

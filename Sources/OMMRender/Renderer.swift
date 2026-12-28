@@ -151,6 +151,9 @@ public final class Renderer {
         frame.ink = SIMD4(LinearColor(hex: palette.ink).rgb, 1)
         frame.isLight = palette.isLight ? 1 : 0
         frame.dot = input.field.dot(at: input.time)
+        let hops = input.field.dotTimes(at: input.time)
+        frame.dotFromTime = Float(hops.from)
+        frame.dotToTime = Float(hops.to)
         let colors = palette.colors.prefix(8).map { SIMD4(LinearColor(hex: $0).rgb, 1) }
         frame.accent = SIMD4(LinearColor(hex: palette.accent).rgb, 1)
         frame.paletteCount = Int32(colors.count)

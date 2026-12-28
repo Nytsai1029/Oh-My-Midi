@@ -189,7 +189,7 @@ public enum Schema {
             .init("placement", "Placement", options: ["Keys", "Wander", "Ring"], 1),
             .init("drop", "Drop size", 0.1...2, 0.8),
             .init("flow", "Current", 0...1, 0.45),
-            .init("swirl", "Swirl", 0...1, 0.5),
+            .init("swirl", "Swirl", 0...1, 0.28),
             .init("dry", "Drying", 0...1, 0.35),
             .init("strength", "Strength", 0.2...2, 1),
             .init("granulate", "Granulation", 0...1, 0.4),
@@ -223,11 +223,11 @@ public enum Schema {
             .init("eye", "Eye height", 0.2...3, 1.0),
             .init("haze", "Haze", 0...1, 0.45),
             .init("ribs", "Ribs", 0...1, 0.7),
-            .init("floor", "Polished floor", 0...1, 0.45),
+            .init("floor", "Polish", 0...1, 0.45),
             .init("sway", "Camera sway", 0...1, 0.3),
         ]
         case .garden: [
-            .init("bars", "Bars per bed", 4...32, 12),
+            .init("bars", "Bars per bed", 2...32, 8),
             .init("bloom", "Bloom size", 0.4...2, 1),
             .init("stems", "Stems", 0...1, 1),
             .init("wind", "Wind", 0...1, 0.4),

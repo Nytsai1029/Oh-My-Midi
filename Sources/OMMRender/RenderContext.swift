@@ -47,9 +47,20 @@ public final class RenderContext: @unchecked Sendable {
         return text
     }
 
+    /// Compiles every shader file and returns what failed.
+    public func shaderErrors() -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: Self.shaderDirectory.path)) ?? []
+        return files.filter { $0.hasSuffix(".metal") && $0 != "Common.metal" }.sorted().compactMap { file in
+            let name = String(file.dropLast(6))
+            // The lab file is completed by the user's function.
+            let source = name == "Lab" ? LabSource.standard + "\n" + Self.source(name) : Self.source(name)
+            do { _ = try makeLibrary(source, name: name); return nil } catch { return error.localizedDescription }
+        }
+    }
+
     /// Compiles every scene's shaders up front, in parallel.
     public func warmUp() {
-        let names = ["Lumen", "Post"] + SceneKind.allCases.filter { $0 != .lab }.map(\.shaderFile)
+        let names = ["Lumen", "Post", "LabDot"] + SceneKind.allCases.filter { $0 != .lab }.map(\.shaderFile)
         DispatchQueue.concurrentPerform(iterations: names.count) { _ = library(names[$0]) }
     }
 

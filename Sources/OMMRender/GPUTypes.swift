@@ -22,6 +22,7 @@ struct GPUFrame {
     var chordRoot: Int32 = -1, chordQuality: Int32 = 0, chordAge: Float = 0, keyTonic: Float = 0
     var dot = DotState()
     var isLight: Float = 0
+    var dotFromTime: Float = 0, dotToTime: Float = 0, reserved = SIMD2<Float>()
 }
 
 /// The dot that follows the melody. `phase` runs 0...1 through each hop; `hop` is its height, 1 for a long leap.

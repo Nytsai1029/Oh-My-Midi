@@ -30,6 +30,13 @@ public class NoteField {
     func position(at time: Double) -> TempoMap.Position { .init(bar: 0, beat: 0, beatPhase: 0, barPhase: 0) }
     func bpm(at time: Double) -> Double { 120 }
     func dot(at time: Double) -> DotState { DotState() }
+    /// Onsets of the notes the dot is travelling between.
+    func dotTimes(at time: Double) -> (from: Double, to: Double) { (time, time) }
+    /// Bounds of the group of `bars` bars that contains `time`.
+    func section(at time: Double, bars: Int) -> ClosedRange<Double> {
+        let length = 16.0, start = floor(max(0, time) / length) * length
+        return start...(start + length)
+    }
     /// Consecutive melody notes whose span touches the window.
     func melody(from: Double, to: Double) -> [(GPUNote, GPUNote)] { [] }
     var key: OMMCore.Key { .init(tonic: 0, isMinor: false) }
@@ -55,10 +62,12 @@ public final class SongField: NoteField {
     public private(set) var song: Song
     private var path: [Int] = []
     private let allBeats: [(time: Double, isBar: Bool, bar: Int)]
+    private let barTimes: [Double]
 
     public init(device: MTLDevice, song: Song) {
         self.song = song
         allBeats = song.tempo.beats(until: song.duration + 4)
+        barTimes = allBeats.filter(\.isBar).map(\.time)
         super.init(device: device, capacity: song.notes.count)
         count = song.notes.count
         for (index, note) in song.notes.enumerated() {
@@ -156,6 +165,22 @@ public final class SongField: NoteField {
             }
         }
         return keys
+    }
+
+    override func dotTimes(at time: Double) -> (from: Double, to: Double) {
+        guard !path.isEmpty else { return (time, time) }
+        let next = partitionPoint(path.count) { song.notes[path[$0]].start <= time }
+        let from = song.notes[path[max(0, next - 1)]].start
+        return (from, next < path.count ? song.notes[path[next]].start : from)
+    }
+
+    override func section(at time: Double, bars: Int) -> ClosedRange<Double> {
+        guard !barTimes.isEmpty else { return super.section(at: time, bars: bars) }
+        let bar = max(0, partitionPoint(barTimes.count) { barTimes[$0] <= time } - 1)
+        let first = bar / bars * bars
+        let start = barTimes[first]
+        let end = first + bars < barTimes.count ? barTimes[first + bars] : start + (barTimes.count > 1 ? barTimes[1] - barTimes[0] : 2) * Double(bars)
+        return start...max(start + 0.5, end)
     }
 
     override func melody(from: Double, to: Double) -> [(GPUNote, GPUNote)] {

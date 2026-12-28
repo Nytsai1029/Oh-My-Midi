@@ -5,6 +5,11 @@ import OMMRender
 /// `OhMyMidi snapshot …` renders stills without opening a window. Used for thumbnails, docs and visual checks.
 enum CommandLineTool {
     static func run(_ arguments: [String]) -> Bool {
+        if arguments.count > 1, arguments[1] == "check-shaders" {
+            let errors = RenderContext.shared.shaderErrors()
+            print(errors.isEmpty ? "All shaders compile" : errors.joined(separator: "\n"))
+            exit(errors.isEmpty ? 0 : 1)
+        }
         guard arguments.count > 1, arguments[1] == "snapshot" else { return false }
         var options: [String: String] = [:]
         var index = 2
