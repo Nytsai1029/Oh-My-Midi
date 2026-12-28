@@ -203,8 +203,8 @@ private struct ShapeTab: View {
                 }
                 rows(Schema.scene(model.look.scene))
                 row(Schema.dot)
-                GroupLabel(model.look.scene.isLit ? "Light" : "Surface")
-                rows(model.look.scene.isReal ? Array(Schema.light[0...1]) : model.look.scene.isLit ? Schema.light : Schema.light.filter { ["glow", "ambient", "relief"].contains($0.key) && ($0.key != "glow" || model.look.scene == .nave) })
+                if model.look.scene != .zenith { GroupLabel(model.look.scene.isLit ? "Light" : "Surface") }
+                rows(model.look.scene == .zenith ? [] : model.look.scene.isReal ? Array(Schema.light[0...1]) : model.look.scene.isLit ? Schema.light : Schema.light.filter { ["glow", "ambient", "relief"].contains($0.key) && ($0.key != "glow" || model.look.scene == .nave) })
                 GroupLabel("Film")
                 rows(Schema.lens)
             }
@@ -400,6 +400,7 @@ private struct WordsTab: View {
         case .chord: "Chords"
         case .lyric: "Lyrics"
         case .bar: "Bar number"
+        case .counter: "Note counter"
         case .custom: "Your own"
         }
     }

@@ -79,6 +79,25 @@ enum Inspector {
                                        range: start...(start + (Double(value) ?? 3)), settings: settings, url: url))
         case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
         case "undo": model.undo()
+        case "listen": // level of the synth every 4 seconds for so many seconds, with the number of notes that should be sounding
+            let lock = NSLock()
+            nonisolated(unsafe) var sum = 0.0, count = 0
+            model.player.dry.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, _ in
+                lock.lock(); defer { lock.unlock() }
+                for i in stride(from: 0, to: Int(buffer.frameLength), by: 4) { let v = Double(buffer.floatChannelData![0][i]); sum += v * v; count += 1 }
+            }
+            let began = Date()
+            while Date().timeIntervalSince(began) < (Double(value) ?? 20) {
+                let from = model.player.position
+                try? await Task.sleep(for: .seconds(4))
+                let to = model.player.position
+                lock.lock()
+                let level = (sum / Double(max(1, count))).squareRoot()
+                sum = 0; count = 0
+                lock.unlock()
+                print("listen \(String(format: "%6.1f", to)): level \(String(format: "%.4f", level)), \(model.player.samplerState.map { "voices \($0.voices), late \($0.missed), " } ?? "")notes struck \(model.song.notes.filter { $0.start >= from && $0.start < to }.count)")
+            }
+            model.player.dry.removeTap(onBus: 0)
         case "bank": if let bank = model.banks.first(where: { $0.name.hasPrefix(value) }) { model.choose(bank) }
         case "sound": // loudness and brightness of one note, enough to tell instruments apart
             var peak: Float = 0, crossings = 0, count = 0, last: Float = 0

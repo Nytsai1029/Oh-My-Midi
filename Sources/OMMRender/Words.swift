@@ -111,6 +111,9 @@ final class WordPress {
         case .bar:
             guard c.field.duration > 0 else { return [] }
             return [Line(text: "\(max(0, Int(c.frame.bar)) + 1)", opacity: 0.8)]
+        case .counter:
+            guard let tally = c.field.tally(at: time) else { return [] }
+            return [Line(text: "\(tally.struck.formatted()) / \(tally.total.formatted())   \(tally.perSecond.formatted()) per second   \(tally.sounding.formatted()) sounding", opacity: 0.92)]
         }
     }
 

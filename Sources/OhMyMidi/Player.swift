@@ -27,7 +27,7 @@ final class Player {
     var onFinish: (() -> Void)?
 
     init() {
-        synth.load(bank, in: engine)
+        try? synth.load(bank, in: engine)
         engine.attach(reverb)
         engine.attach(tape)
         engine.attach(varispeed)
@@ -109,10 +109,13 @@ final class Player {
 
     var recordingURL: URL? { recording?.url }
 
-    func use(_ bank: SoundBank) {
+    func use(_ bank: SoundBank) throws {
         lock.lock(); defer { lock.unlock() }
         self.bank = bank
-        reload()
+        do { try reload() } catch {
+            self.bank = .system
+            throw error
+        }
     }
 
     /// Gives every part to the chosen font, even parts it has no instrument for.
@@ -121,22 +124,25 @@ final class Player {
         set {
             lock.lock(); defer { lock.unlock() }
             synth.fontForAll = newValue
-            reload()
+            try? reload()
         }
     }
 
     func usesFont(_ track: Track) -> Bool { synth.fontProgram(for: track.program, channel: track.channel) != nil }
 
-    private func reload() {
+    private func reload() throws {
         let resumesAt = position, wasRunning = engine.isRunning
         synth.silence()
         engine.stop()
-        synth.load(bank, in: engine)
-        guard wasRunning else { return }
-        startEngine()
-        anchorSong = resumesAt
-        anchorHost = host
-        if isPlaying { restart() }
+        defer {
+            if wasRunning {
+                startEngine()
+                anchorSong = resumesAt
+                anchorHost = host
+                if isPlaying { restart() }
+            }
+        }
+        try synth.load(bank, in: engine)
     }
 
     private func startEngine() {
@@ -219,9 +225,9 @@ final class Player {
         for event in held.values where time - event.time < 8 { emit(event) }
     }
 
-    private func emit(_ event: PlayEvent, offset: UInt32 = 0) {
+    private func emit(_ event: PlayEvent, delay: Double = 0) {
         if event.isNoteOn, recording != nil || mutedTracks.contains(event.track) { return }
-        synth.send(event.status, event.data1, event.data2, offset: offset)
+        synth.send(event.status, event.data1, event.data2, delay: delay)
     }
 
     private func tick() {
@@ -239,11 +245,9 @@ final class Player {
             return
         }
         let limit = min(now + Self.lookahead * rate, loop?.upperBound ?? .infinity)
-        let sampleRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
         while cursor < events.count, events[cursor].time < limit {
             let event = events[cursor]
-            let delay = max(0, (event.time - now) / rate)
-            emit(event, offset: UInt32(delay * sampleRate))
+            emit(event, delay: max(0, (event.time - now) / rate))
             cursor += 1
         }
     }
@@ -260,7 +264,7 @@ final class Player {
     private func recover() {
         lock.lock(); defer { lock.unlock() }
         // Plugging in headphones stops the engine, and the synth comes back without its instruments.
-        reload()
+        try? reload()
         guard isPlaying, !engine.isRunning else { return }
         startEngine()
         restart()
@@ -270,6 +274,7 @@ final class Player {
 
     /// Before reverb and volume, so it can be measured while muted.
     var dry: AVAudioNode { synth.output }
+    var samplerState: (missed: Int, voices: Int)? { synth.samplerState }
 
     func livePrepare() {
         startEngine()
@@ -284,7 +289,7 @@ enum OfflineAudio {
     static func render(_ song: Song, bank: SoundBank, fontForAll: Bool = false, muted: Set<Int>, recording: URL? = nil, from start: Double, to end: Double,
                        sink: (AVAudioPCMBuffer) throws -> Bool) throws {
         let engine = AVAudioEngine()
-        let synth = Synth()
+        let synth = Synth(isOffline: true)
         let reverb = AVAudioUnitReverb()
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         engine.attach(reverb)
@@ -293,7 +298,7 @@ enum OfflineAudio {
         let block: AVAudioFrameCount = 512
         try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: block)
         synth.fontForAll = fontForAll
-        synth.load(bank, in: engine, format: format)
+        try synth.load(bank, in: engine, format: format)
         engine.connect(synth.output, to: reverb, format: format)
         engine.connect(reverb, to: engine.mainMixerNode, format: format)
         let tape = AVAudioPlayerNode()
@@ -332,7 +337,7 @@ enum OfflineAudio {
                 let event = events[cursor]
                 cursor += 1
                 if event.isNoteOn, muted.contains(event.track) { continue }
-                synth.send(event.status, event.data1, event.data2, offset: UInt32(max(0, (event.time - start) * 48_000 - Double(frame))))
+                synth.send(event.status, event.data1, event.data2, delay: (event.time - start) - Double(frame) / 48_000)
             }
             guard try engine.renderOffline(count, to: buffer) == .success else { throw CocoaError(.fileWriteUnknown) }
             if try !sink(buffer) { return }

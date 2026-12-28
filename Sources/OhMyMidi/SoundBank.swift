@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFoundation
 import OMMCore
+import OMMSound
 
 struct SoundBank: Hashable, Identifiable {
     var name: String
@@ -20,36 +21,22 @@ struct SoundBank: Hashable, Identifiable {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
             .map { SoundBank(name: $0.deletingPathExtension().lastPathComponent, url: $0) }
     }
-
-    struct Contents { var programs: Set<UInt8> = [], hasDrums = false }
-
-    /// What a SoundFont offers. Nil means "assume everything", as for the system bank.
-    func contents() -> Contents? {
-        guard url.pathExtension.lowercased() == "sf2", let data = try? Data(contentsOf: url, options: .alwaysMapped),
-              let header = data.range(of: Data("phdr".utf8), options: .backwards) else { return nil }
-        func u16(_ at: Int) -> Int { Int(data[at]) | Int(data[at + 1]) << 8 }
-        let start = header.upperBound + 4
-        let length = u16(header.upperBound) | u16(header.upperBound + 2) << 16
-        var contents = Contents()
-        // The last record is a terminator.
-        for record in 0..<max(0, length / 38 - 1) {
-            let at = start + record * 38
-            guard at + 24 <= data.count else { break }
-            if u16(at + 22) == 128 { contents.hasDrums = true } else { contents.programs.insert(UInt8(min(127, u16(at + 20)))) }
-        }
-        return contents.programs.isEmpty && !contents.hasDrums ? nil : contents
-    }
 }
 
 /// Plays through the chosen bank, and through Apple's General MIDI bank for any part the chosen one lacks.
+///
+/// SoundFonts go to `Sampler`. Apple's sampler cannot stream fonts of several gigabytes: its readers stall and notes go silent.
 final class Synth {
     private var general = Synth.makeUnit()
-    private var font: AVAudioUnitMIDIInstrument?
-    private var contents: SoundBank.Contents?
+    private var fontUnit: AVAudioUnitMIDIInstrument?
+    private var sampler: Sampler?, samplerURL: URL?, samplerNode: AVAudioSourceNode?
     private var usesFont = [Bool](repeating: false, count: 16)
     let output = AVAudioMixerNode()
     /// Gives every part to the chosen font, even parts it has no instrument for.
     var fontForAll = false
+    private let isOffline: Bool
+
+    init(isOffline: Bool = false) { self.isOffline = isOffline }
 
     private static func makeUnit() -> AVAudioUnitMIDIInstrument {
         AVAudioUnitMIDIInstrument(audioComponentDescription: AudioComponentDescription(
@@ -63,9 +50,9 @@ final class Synth {
                              &url, UInt32(MemoryLayout<CFURL>.size))
     }
 
-    /// Builds fresh units with the engine stopped. A running unit accepts a new bank but goes on playing the old one,
-    /// and a unit whose engine has been restarted forgets its bank.
-    func load(_ bank: SoundBank, in engine: AVAudioEngine, format: AVAudioFormat? = nil) {
+    /// Builds fresh units with the engine stopped. A running Apple unit accepts a new bank but goes on playing the old one,
+    /// and one whose engine has been restarted forgets its bank. Throws when the bank cannot be read; the General MIDI bank then plays alone.
+    func load(_ bank: SoundBank, in engine: AVAudioEngine, format: AVAudioFormat? = nil) throws {
         precondition(!engine.isRunning)
         if output.engine == nil { engine.attach(output) }
         if general.engine != nil { engine.detach(general) }
@@ -73,34 +60,57 @@ final class Synth {
         engine.attach(general)
         engine.connect(general, to: output, fromBus: 0, toBus: 0, format: format)
         Self.set(SoundBank.system.url, on: general)
-        if let font { engine.detach(font) }
-        font = nil
-        contents = nil
+
+        if let fontUnit { engine.detach(fontUnit) }
+        if let samplerNode { engine.detach(samplerNode) }
+        fontUnit = nil
+        samplerNode = nil
+        if samplerURL != bank.url { sampler = nil; samplerURL = nil }
         guard bank != .system else { return }
-        let unit = Self.makeUnit()
-        engine.attach(unit)
-        engine.connect(unit, to: output, fromBus: 0, toBus: 1, format: format)
-        Self.set(bank.url, on: unit)
-        contents = bank.contents()
-        font = unit
+
+        if bank.url.pathExtension.lowercased() == "sf2" {
+            // Kept when only the engine changes, since a big font takes a moment to read.
+            let sampler = try sampler ?? Sampler(SoundFont(url: bank.url), isOffline: isOffline)
+            self.sampler = sampler
+            samplerURL = bank.url
+            let stereo = AVAudioFormat(standardFormatWithSampleRate: Sampler.sampleRate, channels: 2)!
+            let node = AVAudioSourceNode(format: stereo) { _, _, frames, list in
+                let buffers = UnsafeMutableAudioBufferListPointer(list)
+                sampler.render(Int(frames), buffers[0].mData!.assumingMemoryBound(to: Float.self), buffers[1].mData!.assumingMemoryBound(to: Float.self))
+                return noErr
+            }
+            engine.attach(node)
+            engine.connect(node, to: output, fromBus: 0, toBus: 1, format: stereo)
+            samplerNode = node
+        } else {
+            let unit = Self.makeUnit()
+            engine.attach(unit)
+            engine.connect(unit, to: output, fromBus: 0, toBus: 1, format: format)
+            Self.set(bank.url, on: unit)
+            fontUnit = unit
+        }
     }
 
     /// The program the font should use for a part, or nil when the part belongs to the General MIDI bank.
     func fontProgram(for wanted: UInt8, channel: UInt8) -> UInt8? {
-        guard font != nil else { return nil }
-        guard let contents else { return wanted }
-        if channel == 9 { return contents.hasDrums ? 0 : nil }
-        if contents.programs.contains(wanted) { return wanted }
+        if fontUnit != nil { return wanted }
+        guard let presets = sampler?.font.presets else { return nil }
+        if channel == 9 { return presets.contains { $0.bank == 128 } ? 0 : nil }
+        let programs = presets.filter { $0.bank != 128 }.map { UInt8(clamping: $0.program) }
+        if programs.contains(wanted) { return wanted }
         // A font with one piano stands in for the whole piano family.
-        if wanted < 8, let piano = contents.programs.filter({ $0 < 8 }).min() { return piano }
-        return fontForAll ? contents.programs.min() : nil
+        if wanted < 8, let piano = programs.filter({ $0 < 8 }).min() { return piano }
+        return fontForAll ? programs.min() : nil
     }
 
-    /// Samples load only for programs announced while preloading is on. Call with the engine running.
+    /// Frames that came too late from the disk, and voices sounding now.
+    var samplerState: (missed: Int, voices: Int)? { sampler.map { ($0.missedFrames, $0.activeVoices) } }
+
+    /// Apple's units load samples only for programs announced while preloading is on. Call with the engine running.
     func preload(_ programs: [(channel: UInt8, program: UInt8)]) {
         func setPreload(_ on: UInt32) {
             var on = on
-            for unit in [general, font].compactMap({ $0 }) {
+            for unit in [general, fontUnit].compactMap({ $0 }) {
                 AudioUnitSetProperty(unit.audioUnit, AudioUnitPropertyID(kAUMIDISynthProperty_EnablePreload), AudioUnitScope(kAudioUnitScope_Global), 0, &on, 4)
             }
         }
@@ -110,28 +120,35 @@ final class Synth {
         for item in programs { send(0xC0 | item.channel, item.program, 0) }
     }
 
-    func send(_ status: UInt8, _ data1: UInt8, _ data2: UInt8, offset: UInt32 = 0) {
+    /// `delay` is in seconds from the audio rendered so far.
+    func send(_ status: UInt8, _ data1: UInt8, _ data2: UInt8, delay: Double = 0) {
         let channel = status & 0x0F
-        func post(_ unit: AVAudioUnitMIDIInstrument?, _ data1: UInt8) {
-            if let unit { MusicDeviceMIDIEvent(unit.audioUnit, UInt32(status), UInt32(data1), UInt32(data2), offset) }
+        func post(_ unit: AVAudioUnitMIDIInstrument, _ data1: UInt8) {
+            // Counted in the unit's own frames, which need not be the engine's.
+            MusicDeviceMIDIEvent(unit.audioUnit, UInt32(status), UInt32(data1), UInt32(data2), UInt32(max(0, delay) * unit.outputFormat(forBus: 0).sampleRate))
+        }
+        func toFont(_ data1: UInt8) {
+            if let sampler { sampler.send(status, data1, data2, delay: delay) } else if let fontUnit { post(fontUnit, data1) }
         }
         switch status & 0xF0 {
         case 0xC0:
             if let program = fontProgram(for: data1, channel: channel) {
                 usesFont[Int(channel)] = true
-                post(font, program)
+                toFont(program)
             } else {
                 usesFont[Int(channel)] = false
                 post(general, channel == 9 ? 0 : data1)
             }
-        case 0x90 where data2 > 0: post(usesFont[Int(channel)] ? font : general, data1)
+        case 0x90 where data2 > 0:
+            if usesFont[Int(channel)] { toFont(data1) } else { post(general, data1) }
         default: // Releases and controllers reach both, so nothing hangs when a part changes hands.
             post(general, data1)
-            post(font, data1)
+            toFont(data1)
         }
     }
 
     func silence() {
+        sampler?.silence()
         for channel in UInt8(0)..<16 {
             send(0xB0 | channel, 64, 0)
             send(0xB0 | channel, 123, 0)

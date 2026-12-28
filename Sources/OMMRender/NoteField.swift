@@ -25,6 +25,8 @@ public class NoteField {
     func keys(at time: Double) -> [GPUKey] { Array(repeating: GPUKey(), count: 128) }
     func beats(from: Double, to: Double) -> [GPUBeat] { [] }
     func chord(at time: Double) -> Chord? { nil }
+    /// Notes struck so far, in all, during the last second, and sounding now.
+    func tally(at time: Double) -> (struck: Int, total: Int, perSecond: Int, sounding: Int)? { nil }
     /// How far the sustain pedal is down.
     func pedal(at time: Double) -> Float { 0 }
     /// When a note released at `end` is damped.
@@ -148,6 +150,11 @@ public final class SongField: NoteField {
     override var key: OMMCore.Key { song.analysis.key }
     override func window(from: Double, to: Double) -> Range<Int> { song.window(from: from, to: to) }
     override func chord(at time: Double) -> Chord? { song.analysis.chord(at: time) }
+    override func tally(at time: Double) -> (struck: Int, total: Int, perSecond: Int, sounding: Int)? {
+        func struck(_ t: Double) -> Int { partitionPoint(song.notes.count) { song.notes[$0].start <= t } }
+        let now = struck(time)
+        return (now, song.notes.count, now - struck(time - 1), window(from: time, to: time).reduce(0) { $0 + (song.notes[$1].start <= time && song.notes[$1].end > time ? 1 : 0) })
+    }
     private func pedalSpan(at time: Double) -> TimeSpan? {
         let next = partitionPoint(song.pedal.count) { song.pedal[$0].start <= time }
         return next > 0 && time < song.pedal[next - 1].end ? song.pedal[next - 1] : nil

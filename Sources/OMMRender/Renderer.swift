@@ -47,6 +47,7 @@ public final class Renderer {
         case .roll: RollScene.self
         case .keys: GrandRollScene.self
         case .grand: GrandScene.self
+        case .zenith: ZenithScene.self
         case .line: LineScene.self
         case .ink: InkScene.self
         case .strings: StringsScene.self
@@ -203,8 +204,8 @@ public final class Renderer {
         let range = input.field.pitchRange
         frame.lowPitch = Float(range.lowerBound)
         frame.highPitch = Float(range.upperBound)
-        let wantsAll = look.scene == .roll && params[8] >= 0.5
-        let (low, high) = Self.keySpan(range, all: wantsAll)
+        let choice = look.scene == .roll ? params[8] : look.scene == .zenith ? params[5] : 0
+        let (low, high) = choice >= 1.5 ? (0, 75) : Self.keySpan(range, all: choice >= 0.5)
         let follow = lowUnit == nil ? 1 : min(1, Float(input.dt) * 7)
         lowUnit = (lowUnit ?? low) + (low - (lowUnit ?? low)) * follow
         highUnit = (highUnit ?? high) + (high - (highUnit ?? high)) * follow

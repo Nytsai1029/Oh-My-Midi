@@ -2,9 +2,9 @@ import Foundation
 import OMMCore
 
 public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case roll, keys, grand, line, ink, strings, record, lattice, nave, garden, lab
+    case roll, keys, zenith, grand, line, ink, strings, record, lattice, nave, garden, lab
     public var id: String { rawValue }
-    public static let rolls: [SceneKind] = [.roll, .keys]
+    public static let rolls: [SceneKind] = [.roll, .keys, .zenith]
     public static let stage: [SceneKind] = allCases.filter { !rolls.contains($0) }
     public var isRoll: Bool { Self.rolls.contains(self) }
     /// Scenes built from pictures of a real instrument.
@@ -14,6 +14,7 @@ public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
         switch self {
         case .roll: "Drawn"
         case .keys: "Real Piano"
+        case .zenith: "Zenith"
         case .grand: "Concert Grand"
         case .line: "Line"
         case .ink: "Ink"
@@ -92,7 +93,7 @@ public struct Patch: Codable, Hashable, Sendable, Identifiable {
 }
 
 public struct WordItem: Codable, Hashable, Sendable, Identifiable {
-    public enum Kind: String, Codable, CaseIterable, Sendable { case title, composer, chord, lyric, bar, custom }
+    public enum Kind: String, Codable, CaseIterable, Sendable { case title, composer, chord, lyric, bar, counter, custom }
     public enum Face: String, Codable, CaseIterable, Sendable { case sans, wide, serif, rounded, condensed }
 
     public var kind: Kind
@@ -125,6 +126,7 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
         WordItem(.chord, face: .sans, weight: 0.42, size: 0.072, x: 0.95, y: 0.115),
         WordItem(.lyric, face: .serif, weight: 0.42, size: 0.045, x: 0.05, y: 0.86),
         WordItem(.bar, face: .sans, weight: 0.42, size: 0.018, x: 0.95, y: 0.95),
+        WordItem(.counter, face: .condensed, weight: 0.6, size: 0.022, x: 0.98, y: 0.12),
         WordItem(.custom, face: .sans, weight: 0.5, size: 0.018, x: 0.05, y: 0.95),
     ]
 }
@@ -201,6 +203,16 @@ public enum Schema {
             .init("width", "Note width", 0.2...1.1, 0.78),
             .init("round", "Corners", 0...1, 0.35),
         ] + studio(softbox: 0.42, lamps: 0.55, room: 0.6, strings: 0.5, keys: 1)
+        case .zenith: [
+            .init("seconds", "Look-ahead", 0.25...8, 2.4),
+            .init("keyboard", "Keyboard", 0...1.6, 1),
+            .init("border", "Outline", 0...3, 1),
+            .init("shade", "Shading", 0...1, 0.8),
+            .init("lanes", "Note width", options: ["As the keys", "All equal"]),
+            .init("range", "Keys", options: ["Fit song", "All 88", "All 128"], 1),
+            .init("flash", "Flash", 0...1, 0.8),
+            .init("grid", "Bar lines", 0...1, 0),
+        ]
         case .grand: [
             .init("zoom", "Zoom", 1...2.5, 1),
             .init("position", "Position", 0...1, 0.5),
@@ -306,7 +318,13 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
         mapping = try c.decodeIfPresent(ColorMapping.self, forKey: .mapping) ?? .lead
         values = try c.decodeIfPresent([String: Float].self, forKey: .values) ?? [:]
         patches = try c.decodeIfPresent([Patch].self, forKey: .patches) ?? []
-        words = try c.decodeIfPresent([WordItem].self, forKey: .words) ?? WordItem.defaults
+        // Looks saved before a kind of text existed get it switched off.
+        let saved = try c.decodeIfPresent([WordItem].self, forKey: .words) ?? []
+        words = saved + WordItem.defaults.filter { item in !saved.contains { $0.kind == item.kind } }.map { item in
+            var item = item
+            if !saved.isEmpty { item.isOn = false }
+            return item
+        }
         shader = try c.decodeIfPresent(String.self, forKey: .shader) ?? ""
         trackColors = try c.decodeIfPresent([Int: String].self, forKey: .trackColors) ?? [:]
     }

@@ -26,9 +26,20 @@ public enum LookLibrary {
                 [(0.80, 0.090, 190), (0.74, 0.130, 45), (0.92, 0.025, 110), (0.72, 0.100, 330), (0.74, 0.130, 145)]),
         palette("Graphite", ground: (0.905, 0.002, 90), (0.885, 0.002, 90), ink: (0.250, 0.003, 90), accent: (0.250, 0.003, 90),
                 [(0.48, 0.003, 90), (0.62, 0.003, 90), (0.36, 0.003, 90), (0.72, 0.003, 90), (0.55, 0.003, 90)]),
+        neon,
     ]
 
+    /// Pure black and full-strength colours, for the Zenith looks.
+    static let neon = Palette("Neon", ground: "#000000", ground2: "#000000", ink: "#F4F4F6", accent: "#FF3B30",
+                              colors: ["#3D7BFF", "#FF7A2E", "#2FE36A", "#FF3D86", "#27D7F2", "#C94BFF", "#A6F22E", "#FFD02E"])
+
     public static func palette(_ name: String) -> Palette { palettes.first { $0.name == name } ?? palettes[0] }
+
+    private static let zenith: Look = {
+        var look = Look("Zenith", .zenith, neon, .track, ["bloom": 0, "grain": 0])
+        for i in look.words.indices { look.words[i].isOn = look.words[i].kind == .counter }
+        return look
+    }()
 
     /// What a camera adds.
     private static let film: [String: Float] = ["vignette": 0.4, "grain": 0.14, "bloom": 0.05, "saturation": -0.12]
@@ -38,6 +49,7 @@ public enum LookLibrary {
         Look("Lamplight", .roll, palette("Lamplight"), .track, ["glow": 1.1]),
         Look("Cyanotype", .roll, palette("Cyanotype"), .track, ["direction": 2, "keyboard": 0.6, "wall": 4, "relief": 0.2]),
         Look("Real Piano", .keys, palette("Lamplight"), .track, film),
+        zenith,
         Look("Concert Grand", .grand, palette("Lamplight"), .track, film),
         Look("Grand by Night", .grand, palette("Lamplight"), .track, film.merging(["softbox": 0.03, "lamps": 0.16, "room": 0.16, "stringLight": 1.1, "keyLight": 1, "glow": 1.7]) { $1 }),
         Look("Line Drawing", .line, palette("Daylight")),

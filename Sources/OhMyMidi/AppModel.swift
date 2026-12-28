@@ -189,8 +189,14 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     private static let remembers = ProcessInfo.processInfo.environment["OMM_INSPECT"] == nil
 
     func choose(_ bank: SoundBank) {
-        self.bank = bank
-        player.use(bank)
+        do {
+            try player.use(bank)
+            self.bank = bank
+        } catch {
+            self.bank = .system
+            say(error.localizedDescription)
+            return
+        }
         if Self.remembers { UserDefaults.standard.set(bank.url.path, forKey: "bank") }
     }
 
