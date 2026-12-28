@@ -101,16 +101,16 @@ final class WordPress {
             return [Line(text: shown, opacity: enter * (1 - leave), blur: (1 - enter) + leave, drift: (1 - enter) * 0.012 - leave * 0.012)]
         case .chord:
             let recent = c.field.chords(before: time, count: 2)
-            let flats = c.field.key.usesFlats
+            let key = c.field.key
             var lines: [Line] = []
             if recent.count == 2 {
                 let out = ease(recent[1].start, recent[1].start + 0.22)
-                lines.append(Line(text: recent[0].name(flats: flats), opacity: 1 - out, blur: out, drift: -out * 0.01, isCurrent: false))
+                lines.append(Line(text: recent[0].name(in: key), opacity: 1 - out, blur: out, drift: -out * 0.01, isCurrent: false))
             }
             if let chord = recent.last {
                 let enter = ease(chord.start, chord.start + 0.3)
                 let leave = ease(chord.end, chord.end + 0.8)
-                lines.append(Line(text: chord.name(flats: flats), opacity: enter * (1 - leave), blur: 1 - enter, drift: (1 - enter) * 0.01))
+                lines.append(Line(text: chord.name(in: key), opacity: enter * (1 - leave), blur: 1 - enter, drift: (1 - enter) * 0.01))
             }
             return lines
         case .lyric:

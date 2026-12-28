@@ -166,7 +166,7 @@ final class LatticeScene: LitScene {
     private var placed: [Placed] = []
     private var owner: ObjectIdentifier?
     private var chordCount = 0
-    private var names: (flats: Bool, texture: MTLTexture)?
+    private var names: (key: OMMCore.Key, texture: MTLTexture)?
 
     private static func node(_ fifths: Int, _ thirds: Int) -> SIMD2<Float> { SIMD2(Float(fifths) + 0.5 * Float(thirds), 0.8660 * Float(thirds)) }
 
@@ -230,8 +230,8 @@ final class LatticeScene: LitScene {
         }
         info.dotFrom = spot(c.frame.dot.from, at: c.frame.dotFromTime)
         info.dotTo = spot(c.frame.dot.to, at: c.frame.dotToTime)
-        let flats = c.field.key.usesFlats
-        if names?.flats != flats { names = (flats, makeNames(flats: flats)) }
+        let key = c.field.key
+        if names?.key != key { names = (key, makeNames(in: key)) }
     }
 
     private func bind(_ encoder: MTLRenderCommandEncoder) {
@@ -261,13 +261,13 @@ final class LatticeScene: LitScene {
         drawDot(encoder, "Lattice", "latticeDotVertex")
     }
 
-    private func makeNames(flats: Bool) -> MTLTexture {
+    private func makeNames(in key: OMMCore.Key) -> MTLTexture {
         let cell = 192
         let context = CGContext(data: nil, width: cell * 12, height: cell, bitsPerComponent: 8, bytesPerRow: cell * 12, space: CGColorSpaceCreateDeviceGray(),
                                 bitmapInfo: CGImageAlphaInfo.none.rawValue)!
         let font = NSFont.systemFont(ofSize: 84, weight: .medium)
         for pitchClass in 0..<12 {
-            let text = NSAttributedString(string: PitchName.pitchClass(pitchClass, flats: flats), attributes: [.font: font, .foregroundColor: NSColor.white])
+            let text = NSAttributedString(string: key.name(of: pitchClass), attributes: [.font: font, .foregroundColor: NSColor.white])
             let line = CTLineCreateWithAttributedString(text)
             let width = CTLineGetTypographicBounds(line, nil, nil, nil)
             context.textPosition = CGPoint(x: Double(cell * pitchClass) + (Double(cell) - width) / 2, y: (Double(cell) - font.capHeight) / 2)

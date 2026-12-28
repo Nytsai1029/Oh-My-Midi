@@ -305,8 +305,10 @@ public enum GeneralMIDI {
 }
 
 public enum PitchName {
-    static let sharps = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-    static let flats = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"]
-    public static func pitchClass(_ pc: Int, flats useFlats: Bool = false) -> String { (useFlats ? flats : sharps)[(pc % 12 + 12) % 12] }
-    public static func full(_ pitch: Int, flats: Bool = false) -> String { "\(pitchClass(pitch, flats: flats))\(pitch / 12 - 1)" }
+    /// The note at a place on the line of fifths, where C is 0. Anything that would need a double accidental, or is B♯ or F♭, takes its simpler name.
+    static func name(fifths: Int) -> String {
+        let place = fifths > 11 ? fifths - 12 : fifths < -7 ? fifths + 12 : fifths
+        let letter = ["F", "C", "G", "D", "A", "E", "B"][(place + 8) % 7]
+        return letter + (place > 5 ? "♯" : place < -1 ? "♭" : "")
+    }
 }

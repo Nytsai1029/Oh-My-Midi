@@ -211,9 +211,9 @@ import OMMGrand
 
 @Suite struct LiveTests {
     @Test func namesWhatIsHeld() {
-        #expect(SongAnalysis.chord(of: [48, 60, 64, 67], at: 0)?.name(flats: false) == "C")
-        #expect(SongAnalysis.chord(of: [57, 60, 64], at: 0)?.name(flats: false) == "Am")
-        #expect(SongAnalysis.chord(of: [59, 62, 65, 67], at: 0)?.name(flats: false) == "G7/B")
+        #expect(SongAnalysis.chord(of: [48, 60, 64, 67], at: 0)?.name(in: Key(tonic: 0, isMinor: false)) == "C")
+        #expect(SongAnalysis.chord(of: [57, 60, 64], at: 0)?.name(in: Key(tonic: 0, isMinor: false)) == "Am")
+        #expect(SongAnalysis.chord(of: [59, 62, 65, 67], at: 0)?.name(in: Key(tonic: 0, isMinor: false)) == "G7/B")
         #expect(SongAnalysis.chord(of: [60, 67], at: 0) == nil)
     }
 
@@ -221,7 +221,7 @@ import OMMGrand
         let field = LiveField(device: RenderContext.shared.device)
         for (index, pitch) in [UInt8(60), 64, 67].enumerated() { field.noteOn(pitch, velocity: 90, channel: 0, at: Double(index) * 0.5) }
         #expect(field.dot(at: 1.4).from == 67)
-        #expect(field.chord(at: 1.4)?.name(flats: false) == "C")
+        #expect(field.chord(at: 1.4)?.name(in: Key(tonic: 0, isMinor: false)) == "C")
         #expect(field.melody(from: 0, to: 2).count == 3)
         #expect(field.keys(at: 1.4)[64].held == 1)
         field.noteOff(64, channel: 0, at: 1.5)

@@ -192,7 +192,7 @@ struct ScoreStrip: View {
     private func played(_ time: Double) -> Double { min(1, max(0, time / max(1, model.song.duration))) }
 
     private func caption(at time: Double) -> String {
-        let chord = model.song.analysis.chord(at: time)?.name(flats: model.song.analysis.key.usesFlats)
+        let chord = model.song.analysis.chord(at: time)?.name(in: model.song.analysis.key)
         let bar = model.song.tempo.position(at: time).bar + 1
         return [tr("Bar %@", "\(bar)"), chord].compactMap { $0 }.joined(separator: "  ")
     }

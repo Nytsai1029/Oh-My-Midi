@@ -133,12 +133,46 @@ private func smf(_ track: [UInt8], division: UInt16 = 480) -> Data {
     @Test func namesChordsInThePrelude() {
         let song = Composer.preludeInC()
         let bar = song.tempo.seconds(atTick: 960 * 4)
-        func name(_ index: Int) -> String? { song.analysis.chord(at: (Double(index) + 0.5) * bar)?.name(flats: false) }
+        func name(_ index: Int) -> String? { song.analysis.chord(at: (Double(index) + 0.5) * bar)?.name(in: song.analysis.key) }
         #expect(name(0) == "C")
         #expect(name(1) == "Dm7/C")
         #expect(name(2) == "G7/B")
         #expect(name(4) == "Am/C")
         #expect(name(5) == "D7/C")
+    }
+
+    /// A lone bass note stands for the chord the key has on it.
+    @Test func hearsBareNotesInTheirKey() {
+        let song = Composer.canonInD(), bar = song.tempo.beats(until: 60).filter(\.isBar).map(\.time)
+        func name(_ time: Double) -> String? { song.analysis.chord(at: time)?.name(in: song.analysis.key) }
+        #expect(name(bar[0] + 0.1) == "D")
+        #expect(name((bar[0] + bar[1]) / 2 + 0.1) == "Bm" || name(bar[1] + 0.1) == "Bm")
+        #expect(!song.analysis.chords.contains { $0.root == 11 && $0.quality == .major })
+    }
+
+    @Test func spellsChordsLikeAMusician() {
+        func name(_ root: Int, _ quality: ChordQuality, _ tonic: Int, _ isMinor: Bool = false, bass: Int? = nil) -> String {
+            Chord(start: 0, end: 1, root: root, bass: bass ?? root, quality: quality).name(in: Key(tonic: tonic, isMinor: isMinor))
+        }
+        // Borrowed chords are flat even in sharp keys.
+        #expect(name(10, .major7, 2) == "B♭maj7")
+        #expect(name(10, .major, 9, true) == "B♭")
+        #expect(name(0, .major, 4) == "C")
+        // Leading tones are sharp even in flat keys.
+        #expect(name(1, .diminished7, 2, true) == "C♯dim7")
+        #expect(name(8, .diminished, 9, true) == "G♯dim")
+        #expect(name(8, .dominant7, 1, true) == "G♯7")
+        #expect(name(1, .minor, 0) == "C♯m")
+        #expect(name(1, .minor, 8) == "D♭m")
+        #expect(name(11, .major, 3, true) == "C♭")
+        #expect(name(0, .diminished7, 0) == "Cdim7")
+        #expect(name(11, .minor, 1) == "Bm" && name(5, .minor, 11) == "Fm" && name(5, .diminished, 6) == "E♯dim")
+        #expect(name(4, .major, 3, true, bass: 11) == "E/B" && name(5, .minor, 4) == "Fm")
+        // The bass is spelled as part of the chord.
+        #expect(name(2, .dominant7, 0, bass: 6) == "D7/F♯")
+        #expect(name(0, .minor, 7, bass: 3) == "Cm/E♭")
+        #expect(name(4, .major, 9, true, bass: 8) == "E/G♯")
+        #expect(Key(tonic: 8, isMinor: true).name == "G♯ minor" && Key(tonic: 10, isMinor: false).name == "B♭ major")
     }
 
     @Test(arguments: Mood.allCases) func signalsStayInRange(mood: Mood) {

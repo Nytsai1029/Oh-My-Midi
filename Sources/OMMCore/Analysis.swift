@@ -71,9 +71,20 @@ public struct Chord: Hashable, Sendable {
     public var bass: Int
     public var quality: ChordQuality
 
-    public func name(flats: Bool) -> String {
-        let base = PitchName.pitchClass(root, flats: flats) + quality.suffix
-        return bass == root ? base : base + "/" + PitchName.pitchClass(bass, flats: flats)
+    /// How far each interval lies from the root on the line of fifths.
+    private static let fifths = [0, -5, 2, -3, 4, -1, -6, 1, 8, -9, -2, 5]
+
+    public func name(in key: Key) -> String {
+        var place = key.fifths(of: root)
+        let triad = quality.intervals.prefix(3).map { Self.fifths[$0] }, low = triad.min()!, high = triad.max()!
+        // Borrowed roots are flat, unless that would put the third or fifth out of reach: C♯m in C major, not D♭m.
+        if place < -1, place - key.fifths <= -2, place + low < key.fifths - 7 { place += 12 }
+        // No chord with double flats, and C♭ or E♯ only where the rest of the chord is no stranger: Bm and Fm, but E♯dim.
+        else if place + low < (place <= -7 ? -7 : -8) { place += 12 }
+        else if place + high > (place == 11 ? 11 : 13) { place -= 12 }
+        let base = PitchName.name(fifths: place) + quality.suffix, step = (bass - root + 12) % 12
+        guard step != 0 else { return base }
+        return base + "/" + PitchName.name(fifths: quality.intervals.contains(step) ? place + Self.fifths[step] : key.fifths(of: bass))
     }
     public var pitchClasses: [Int] { quality.intervals.map { ($0 + root) % 12 } }
 }
@@ -82,10 +93,20 @@ public struct Key: Hashable, Sendable {
     public var tonic: Int
     public var isMinor: Bool
     public init(tonic: Int, isMinor: Bool) { self.tonic = tonic; self.isMinor = isMinor }
-    public var usesFlats: Bool {
-        (isMinor ? [2, 7, 0, 5, 10, 3] : [5, 10, 3, 8, 1]).contains(tonic)
+    /// Place of the tonic on the line of fifths, where C is 0, G is 1 and F is −1. From D♭ to F♯ major, and from E♭ to G♯ minor.
+    var fifths: Int {
+        let place = tonic * 7 % 12
+        return place > (isMinor ? 8 : 6) ? place - 12 : place
     }
-    public var name: String { PitchName.pitchClass(tonic, flats: usesFlats) + (isMinor ? " minor" : " major") }
+    /// The usual spelling of a note in this key, from the lowered second to the raised fourth.
+    public func fifths(of pitchClass: Int) -> Int {
+        let step = ((pitchClass * 7 - fifths) % 12 + 12) % 12
+        return fifths + (step > 6 ? step - 12 : step)
+    }
+    public func name(of pitchClass: Int) -> String { PitchName.name(fifths: fifths(of: pitchClass)) }
+    /// Natural and raised sevenths both belong to minor.
+    var scale: Set<Int> { Set((isMinor ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]).map { ($0 + tonic) % 12 }) }
+    public var name: String { name(of: tonic) + (isMinor ? " minor" : " major") }
 }
 
 public enum Signal: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -132,7 +153,7 @@ public struct SongAnalysis: Sendable {
     public init(notes: [Note], tempo: TempoMap, duration: Double, drumTracks: Set<Int>, pedal: [TimeSpan] = []) {
         let melodic = notes.filter { !drumTracks.contains($0.track) }
         key = Self.findKey(melodic)
-        chords = Self.findChords(Self.ringing(melodic, under: pedal), tempo: tempo, duration: duration)
+        chords = Self.findChords(Self.ringing(melodic, under: pedal), key: key, tempo: tempo, duration: duration)
         curves = Self.makeCurves(notes, chords: chords, key: key, duration: duration)
     }
 
@@ -227,7 +248,7 @@ public struct SongAnalysis: Sendable {
     private static let maxChordWindows = 24_000
 
     /// Viterbi over beat-sized windows: template match per window, with a cost for changing chord.
-    private static func findChords(_ notes: [Note], tempo: TempoMap, duration: Double) -> [Chord] {
+    private static func findChords(_ notes: [Note], key: Key, tempo: TempoMap, duration: Double) -> [Chord] {
         guard !notes.isEmpty else { return [] }
         // Corrupt files can claim beats of a few milliseconds; windows that short carry no harmony.
         var edges: [Double] = []
@@ -238,6 +259,7 @@ public struct SongAnalysis: Sendable {
         let states: [(root: Int, quality: ChordQuality)] = (0..<12).flatMap { root in ChordQuality.allCases.map { (root, $0) } }
         let templates = states.map { state in Set(state.quality.intervals.map { ($0 + state.root) % 12 }).sorted() }
         let sizes = templates.map { Double($0.count).squareRoot() }
+        let scale = (0..<12).map(key.scale.contains)
 
         var profiles = [[Double]](repeating: [Double](repeating: 0, count: 12), count: edges.count - 1)
         var basses = [(pitch: Int, weight: Double)](repeating: (200, 0), count: edges.count - 1)
@@ -271,9 +293,12 @@ public struct SongAnalysis: Sendable {
                 var match = 0.0
                 if total > 0 {
                     var shared = 0.0
-                    for tone in templates[s] { shared += profile[tone] }
-                    match = shared / (norm * sizes[s])
-                    match -= states[s].quality.penalty
+                    for tone in templates[s] {
+                        shared += profile[tone]
+                        // The key settles what nobody plays, such as the third over a bare bass note.
+                        if profile[tone] == 0, !scale[tone] { match -= 0.012 }
+                    }
+                    match += shared / (norm * sizes[s]) - states[s].quality.penalty
                     if basses[w].pitch % 12 == states[s].root, basses[w].pitch < 200 {
                         match += states[s].quality.roughness > 0.5 ? 0.02 : 0.09
                     }
