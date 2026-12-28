@@ -13,4 +13,6 @@ paths:
 - `GPUFrame` in Swift mirrors `Frame` in `Common.metal`. Change both together, field by field.
 - A new `SceneKind` case also needs: a renderer in `Renderer.scene`, a `.metal` file named after it, a look in `LookLibrary`, and its name in every language.
 - Colours in shaders are linear Display P3. `finalFragment` in `Post.metal` converts them.
+- While the music stands still the renderer draws a scene once and keeps the picture. A scene that moves by itself, or whose picture is still loading, must say `isStill` is false. Anything else a picture depends on belongs in `Renderer.Subject`.
+- `Lumen` skips the tint map unless `isTinted` is true, and steps over blocks without matter. Whatever a scene draws into the light must have a density above 0 in `emission.a`.
 - The film stage and text come after the scene. A scene should not add its own grain, vignette or tone curve.
