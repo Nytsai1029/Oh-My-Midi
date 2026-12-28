@@ -33,6 +33,8 @@ struct MenuCommands: Commands {
             Button(tr("Export Movie…"), systemImage: "square.and.arrow.up") { model.panel = .export }.keyboardShortcut("e")
             Button(tr("Save Frame…"), systemImage: "photo") { model.saveFrame() }.keyboardShortcut("e", modifiers: [.command, .shift])
         }
+        // There is no help book to open.
+        CommandGroup(replacing: .help) {}
         CommandGroup(replacing: .undoRedo) {
             Button(tr("Undo"), systemImage: "arrow.uturn.backward") { model.undo() }.keyboardShortcut("z").disabled(!model.canUndo)
             Button(tr("Redo"), systemImage: "arrow.uturn.forward") { model.redo() }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo)

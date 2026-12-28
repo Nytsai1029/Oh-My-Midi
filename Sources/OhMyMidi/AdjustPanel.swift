@@ -592,6 +592,8 @@ private struct TrackRow: View {
     @Environment(\.theme) private var theme
     @State private var hovers = false
     private var isHidden: Bool { model.hiddenTracks.contains(track.id) }
+    /// Drums are heard but not drawn, unless there is nothing else.
+    private var isOnlyHeard: Bool { track.isDrums && !model.song.isOnlyDrums }
     private var sound: String? {
         if model.player.usesFont(track) { return model.bank.name }
         let name = GeneralMIDI.name(track.program)
@@ -603,7 +605,8 @@ private struct TrackRow: View {
             Swatch(name: tr("Colour of %@", trName(track.name, in: "instrument")), hex: model.trackColor(track.id)) { model.setTrackColor(track.id, $0) }
                 .frame(width: 28, height: 28)
                 .padding(.trailing, 10)
-                .opacity(isHidden || model.look.mapping != .track ? 0.45 : 1)
+                .opacity(isOnlyHeard ? 0 : isHidden || model.look.mapping != .track ? 0.45 : 1)
+                .disabled(isOnlyHeard).accessibilityHidden(isOnlyHeard)
             VStack(alignment: .leading, spacing: 1) {
                 Text(trName(track.name, in: "instrument")).font(.body13).foregroundStyle(theme.ink).lineLimit(1)
                 if let sound {
@@ -613,9 +616,9 @@ private struct TrackRow: View {
             .opacity(isHidden ? 0.45 : 1)
             Spacer(minLength: 8)
             Button(tr("Solo")) { model.solo(track.id) }.buttonStyle(.word(isOn: false)).opacity(hovers ? 1 : 0)
-            Button { model.toggleTrack(track.id) } label: { Image(systemName: isHidden ? "eye.slash" : "eye").font(.system(size: 12)).frame(width: 16) }
+            Button { model.toggleTrack(track.id) } label: { Image(systemName: isOnlyHeard ? isHidden ? "speaker.slash" : "speaker.wave.2" : isHidden ? "eye.slash" : "eye").font(.system(size: 12)).frame(width: 16) }
                 .buttonStyle(.word(isOn: !isHidden))
-                .accessibilityLabel(tr(isHidden ? "Show %@" : "Hide %@", trName(track.name, in: "instrument")))
+                .accessibilityLabel(isOnlyHeard ? tr(isHidden ? "Unmute %@" : "Mute %@", trName(track.name, in: "instrument")) : tr(isHidden ? "Show %@" : "Hide %@", trName(track.name, in: "instrument")))
         }
         .padding(.leading, 8)
         .frame(height: 40)
