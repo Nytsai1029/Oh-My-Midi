@@ -69,7 +69,7 @@ struct ExportPanel: View {
     }
 
     private var range: ClosedRange<Double> {
-        let whole = -0.8...(model.song.duration + 1.8)
+        let whole = -0.8...(model.song.duration + max(1.8, model.ending))
         return settings.usesLoop ? model.loop ?? whole : whole
     }
 

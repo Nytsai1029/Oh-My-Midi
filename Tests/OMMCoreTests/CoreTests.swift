@@ -240,6 +240,20 @@ private struct SplitMix: RandomNumberGenerator {
         #expect(abs(found.seconds - start) < 0.012 && found.likeness > Alignment.match)
     }
 
+    @Test func hearsWhenASoundHasDiedAway() {
+        let rate = 8000.0
+        // Falls by 20 dB a second, so it passes -55 dB after 2.6 s. The second one is struck again before it has been quiet for long.
+        func ringing(_ again: Double?) -> [Float] {
+            (0..<48_000).map { i in
+                let t = Double(i) / rate, since = again.map { t >= $0 ? t - $0 : t } ?? t
+                return Float(sin(t * 2600) * pow(10, -since))
+            }
+        }
+        #expect(abs((Alignment.silence(in: ringing(nil), sampleRate: rate) ?? 0) - 2.6) < 0.1)
+        #expect(abs((Alignment.silence(in: ringing(2.8), sampleRate: rate) ?? 0) - 5.4) < 0.1)
+        #expect(Alignment.silence(in: [Float](repeating: 0.1, count: 48_000), sampleRate: rate) == nil)
+    }
+
     @Test func knowsWhenARecordingIsOfSomethingElse() {
         let song = Composer.compose(seed: 7, mood: .voyage), other = Composer.preludeInC()
         #expect(Alignment.start(of: recording(of: other, from: 0), in: song.notes, duration: song.duration).map { $0.likeness < Alignment.match } ?? true)

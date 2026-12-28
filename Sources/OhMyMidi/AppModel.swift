@@ -67,7 +67,11 @@ enum AdjustTab: String, CaseIterable {
     private(set) var banks = SoundBank.installed()
     private(set) var bank = SoundBank.system
     private(set) var recordingName: String?
-    var recordingStart = 0.0 { didSet { player.recordingStart = recordingStart } }
+    var recordingStart = 0.0 { didSet { player.recordingStart = recordingStart; player.ending = ending } }
+    /// When the recording falls silent, in its own time.
+    private var soundEnds: Double? { didSet { player.ending = ending } }
+    /// Seconds that go on sounding after the last note. A quarter of a minute is enough for any chord, but not for applause.
+    var ending: Double { min(15, max(1.5, soundEnds.map { $0 + recordingStart - song.duration } ?? 0)) }
     /// Where the recording was found to begin, or nil when it does not seem to belong to the piece.
     private(set) var foundStart: Double?
     var fontForAll = false { didSet { player.fontForAll = fontForAll } }
@@ -230,6 +234,7 @@ enum AdjustTab: String, CaseIterable {
         leadTrack = nil
         loop = nil
         recordingName = nil
+        soundEnds = nil
         field = SongField(device: device, song: song)
         field.recolor(look, hidden: [])
         player.load(song)
@@ -242,13 +247,19 @@ enum AdjustTab: String, CaseIterable {
     /// Finds where in the piece a recording begins.
     private func lineUp(_ url: URL) {
         recordingStart = 0
+        soundEnds = nil
         foundStart = nil
         let song = song, name = url.deletingPathExtension().lastPathComponent
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let found = Alignment.onsets(in: url).flatMap { Alignment.start(of: $0, in: song.notes, duration: song.duration) }
+            let found = Alignment.samples(of: url, seconds: 660)
+                .flatMap { Alignment.start(of: Alignment.onsets(in: $0, sampleRate: Alignment.sampleRate), in: song.notes, duration: song.duration) }
+                .flatMap { $0.likeness > Alignment.match ? $0 : nil }
+            let last = song.duration - (found?.seconds ?? 0)
+            let ends = Alignment.samples(of: url, from: last, seconds: 17).map { last + (Alignment.silence(in: $0, sampleRate: Alignment.sampleRate) ?? Double($0.count) / Alignment.sampleRate) }
             DispatchQueue.main.async {
                 guard let self, self.song.id == song.id, self.recording == url else { return }
-                guard let found, found.likeness > Alignment.match else { return self.say(tr("“%@” does not seem to match the notes. Set where it starts under Sound.", name)) }
+                self.soundEnds = ends
+                guard let found else { return self.say(tr("“%@” does not seem to match the notes. Set where it starts under Sound.", name)) }
                 self.foundStart = found.seconds
                 self.recordingStart = found.seconds
                 self.say(tr("“%@” now plays in time with the notes.", name))
@@ -259,6 +270,7 @@ enum AdjustTab: String, CaseIterable {
     func detachRecording() {
         try? player.attach(recording: nil)
         recordingName = nil
+        soundEnds = nil
     }
 
     /// Self-tests must not change what the app remembers.

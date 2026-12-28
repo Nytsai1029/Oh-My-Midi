@@ -152,6 +152,20 @@ enum Inspector {
             model.pause()
             print("tape at \(model.speed)×, starts at \(String(format: "%.3f", model.recordingStart)): late by", late.map { String(format: "%+.0f", $0) }.joined(separator: " "), "ms")
         case "speed": model.speed = Double(value) ?? 1
+        case "finish": // plays the last seconds before the final note's end, and tells how the sound goes out
+            let lock = NSLock(), began = Date()
+            nonisolated(unsafe) var level: [Double] = []
+            model.seek(model.song.duration - (Double(value) ?? 2))
+            model.player.tapeOutput.installTap(onBus: 0, bufferSize: 24_000, format: nil) { buffer, _ in
+                let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+                lock.lock(); level.append(10 * log10(samples.reduce(0) { $0 + Double($1 * $1) } / Double(max(1, samples.count)) + 1e-12)); lock.unlock()
+            }
+            model.play()
+            while model.isPlaying, Date().timeIntervalSince(began) < 30 { try? await Task.sleep(for: .milliseconds(50)) }
+            model.player.tapeOutput.removeTap(onBus: 0)
+            lock.lock()
+            print("finish: ending \(String(format: "%.1f", model.ending)) s, played \(String(format: "%.1f", Date().timeIntervalSince(began))) s, level", level.map { String(format: "%.0f", $0) }.joined(separator: " "))
+            lock.unlock()
         case "bank": if let bank = model.banks.first(where: { $0.name.hasPrefix(value) }) { model.choose(bank) }
         case "sound": // loudness and brightness of one note, enough to tell instruments apart
             var peak: Float = 0, crossings = 0, count = 0, last: Float = 0

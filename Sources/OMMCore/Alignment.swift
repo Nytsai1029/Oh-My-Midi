@@ -38,6 +38,20 @@ public enum Alignment {
         return curve.map { $0.squareRoot() }
     }
 
+    /// Seconds until the sound has died away, or nil when it never does.
+    public static func silence(in samples: [Float], sampleRate: Double) -> Double? {
+        let step = Int(sampleRate / 20)
+        var quiet = 0
+        for k in 0..<samples.count / step {
+            var power: Float = 0
+            samples.withUnsafeBufferPointer { vDSP_measqv($0.baseAddress! + k * step, 1, &power, vDSP_Length(step)) }
+            // 55 dB below full scale, and for more than half a second.
+            quiet = power < 3.2e-6 ? quiet + 1 : 0
+            if quiet == 12 { return Double(k - 11) / 20 }
+        }
+        return nil
+    }
+
     /// Seconds into the piece at which the recording begins, or nil when the two do not match.
     public static func start(of recording: [Float], in notes: [Note], duration: Double) -> (seconds: Double, likeness: Double)? {
         let limit = Int(600 * rate), lags = Int(reach * rate)

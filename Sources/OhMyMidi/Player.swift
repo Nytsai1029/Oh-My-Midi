@@ -99,6 +99,7 @@ final class Player {
         duration = song.duration
         recording = nil
         recordingStart = 0
+        ending = 1.5
         mutedTracks = []
         loop = nil
         anchorSong = -1.2
@@ -114,6 +115,7 @@ final class Player {
         lock.lock()
         recording = file
         recordingStart = 0
+        ending = 1.5
         if let format = file?.processingFormat {
             for node in [tape, slowTape, stretch] { engine.disconnectNodeOutput(node) }
             engine.connect(tape, to: deck, format: format)
@@ -132,6 +134,9 @@ final class Player {
             if isPlaying, recording != nil, recordingStart != oldValue { rollTape() }
         }
     }
+
+    /// Seconds that go on sounding after the last note.
+    var ending = 1.5
 
     func use(_ bank: SoundBank) throws {
         lock.lock(); defer { lock.unlock() }
@@ -182,7 +187,7 @@ final class Player {
         lock.lock(); defer { lock.unlock() }
         guard !isPlaying else { return }
         startEngine()
-        if anchorSong >= duration - 0.05 { anchorSong = -0.6 }
+        if anchorSong >= duration + ending - 1.55 { anchorSong = -0.6 }
         isPlaying = true
         anchorHost = host + 0.05
         restart()
@@ -280,7 +285,9 @@ final class Player {
             restart()
             return
         }
-        if now > duration + 1.5 {
+        // What still sounds at the end goes out softly.
+        if recording != nil { deck.outputVolume = Float(min(1, max(0, duration + ending - now))) }
+        if now > duration + ending {
             DispatchQueue.main.async { self.pause(); self.onFinish?() }
             return
         }
@@ -368,7 +375,7 @@ enum OfflineAudio {
             if events[cursor].status & 0xF0 >= 0xB0 { synth.send(events[cursor].status, events[cursor].data1, events[cursor].data2) }
             cursor += 1
         }
-        let total = AVAudioFramePosition((end - start) * 48_000)
+        let total = AVAudioFramePosition((end - start) * 48_000), fades = file != nil && end > song.duration
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: block)!
         var frame: AVAudioFramePosition = 0
         while frame < total {
@@ -381,6 +388,9 @@ enum OfflineAudio {
                 synth.send(event.status, event.data1, event.data2, delay: (event.time - start) - Double(frame) / 48_000)
             }
             guard try engine.renderOffline(count, to: buffer) == .success else { throw CocoaError(.fileWriteUnknown) }
+            if fades, frame + AVAudioFramePosition(count) > total - 48_000 {
+                for channel in 0..<2 { for i in 0..<Int(count) { buffer.floatChannelData![channel][i] *= min(1, Float(total - frame - AVAudioFramePosition(i)) / 48_000) } }
+            }
             if try !sink(buffer) { return }
             frame += AVAudioFramePosition(count)
         }
@@ -388,14 +398,18 @@ enum OfflineAudio {
 }
 
 extension Alignment {
-    /// The onsets in an audio file, or in its first eleven minutes.
-    static func onsets(in url: URL) -> [Float]? {
-        // Attacks are well heard at a quarter of the usual rate.
-        guard let file = try? AVAudioFile(forReading: url), let small = AVAudioFormat(standardFormatWithSampleRate: 11_025, channels: 1),
+    /// Enough of the sound to hear attacks and silence.
+    static let sampleRate = 11_025.0
+    /// Part of an audio file as one channel.
+    static func samples(of url: URL, from start: Double = 0, seconds: Double) -> [Float]? {
+        guard let file = try? AVAudioFile(forReading: url), let small = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
               let converter = AVAudioConverter(from: file.processingFormat, to: small),
               let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65_536), let output = AVAudioPCMBuffer(pcmFormat: small, frameCapacity: 65_536) else { return nil }
+        let first = AVAudioFramePosition(start * file.processingFormat.sampleRate)
+        guard first >= 0, first < file.length else { return nil }
+        file.framePosition = first
         var samples: [Float] = []
-        while samples.count < 11_025 * 660 {
+        while Double(samples.count) < sampleRate * seconds {
             let status = converter.convert(to: output, error: nil) { _, state in
                 guard file.framePosition < file.length, (try? file.read(into: input)) != nil, input.frameLength > 0 else { state.pointee = .endOfStream; return nil }
                 state.pointee = .haveData
@@ -404,6 +418,6 @@ extension Alignment {
             samples += UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))
             if status != .haveData { break }
         }
-        return onsets(in: samples, sampleRate: 11_025)
+        return samples
     }
 }
