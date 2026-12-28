@@ -27,36 +27,36 @@ struct LibraryPanel: View {
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Row(title: "Open a file") { model.openPanel() }
-                Row(title: "Play live", isOn: model.isLive) { model.goLive(); model.showsLibrary = false }
+                Row(title: tr("Open a file")) { model.openPanel() }
+                Row(title: tr("Play live"), isOn: model.isLive) { model.goLive(); model.showsLibrary = false }
 
-                GroupLabel("Pieces")
-                Row(title: "Prelude in C major", detail: "J. S. Bach") { pick(Composer.preludeInC()) }
-                Row(title: "Canon in D", detail: "J. Pachelbel") { pick(Composer.canonInD()) }
+                GroupLabel(tr("Pieces"))
+                Row(title: tr("Prelude in C major"), detail: "J. S. Bach") { pick(Composer.preludeInC()) }
+                Row(title: tr("Canon in D"), detail: "J. Pachelbel") { pick(Composer.canonInD()) }
 
-                GroupLabel("Compose a new one")
+                GroupLabel(tr("Compose a new one"))
                 ForEach(Mood.allCases) { mood in
-                    Row(title: mood.name) { model.compose(mood); model.showsLibrary = false }
+                    Row(title: tr(mood.name)) { model.compose(mood); model.showsLibrary = false }
                 }
 
                 if !model.recents.isEmpty {
-                    GroupLabel("Recent")
+                    GroupLabel(tr("Recent"))
                     ForEach(model.recents, id: \.self) { url in
                         Row(title: url.deletingPathExtension().lastPathComponent) { model.open(url); model.showsLibrary = false }
                     }
                 }
 
-                GroupLabel("Sound")
+                GroupLabel(tr("Sound"))
                 if let name = model.recordingName {
                     Row(title: name, isOn: true) {}
-                    Row(title: "Use the synth instead") { model.detachRecording() }
+                    Row(title: tr("Use the synth instead")) { model.detachRecording() }
                 } else {
                     ForEach(model.banks) { bank in
                         Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
                     }
                     if model.bank != .system {
                         @Bindable var model = model
-                        SwitchRow(name: "Use it for every part", isOn: $model.fontForAll)
+                        SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll)
                     }
                 }
             }

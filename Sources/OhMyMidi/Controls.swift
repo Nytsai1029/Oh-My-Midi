@@ -184,7 +184,7 @@ struct SwitchRow: View {
         .buttonStyle(.plain)
         .onHover { hovers = $0 }
         .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityValue(tr(isOn ? "On" : "Off"))
     }
 }
 

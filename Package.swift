@@ -7,7 +7,7 @@ let package = Package(
     name: "OhMyMidi",
     platforms: [.macOS(.v26)],
     targets: [
-        .target(name: "OMMCore", swiftSettings: v5),
+        .target(name: "OMMCore", resources: [.copy("Languages")], swiftSettings: v5),
         // The model of the concert grand and its path tracer. Optimised even in debug builds, which would take minutes to build it.
         .target(name: "OMMGrand", swiftSettings: v5 + [.unsafeFlags(["-O"])]),
         .target(

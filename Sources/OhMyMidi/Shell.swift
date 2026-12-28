@@ -54,6 +54,8 @@ struct Shell: View {
         .animation(.settle, value: model.showsShaderEditor)
         .animation(.settle, value: model.notice)
         .animation(.settle, value: chromeIsAwake)
+        // Chinese, Japanese and Korean share characters that each draws in its own way.
+        .typesettingLanguage(Locale.Language(identifier: Language.shared.code))
         .onContinuousHover { _ in if model.isPresenting { wake() } }
         .onChange(of: model.isPresenting) { wake() }
         .onDrop(of: [.fileURL], isTargeted: $model.isDropTarget) { providers in
@@ -98,18 +100,18 @@ private struct TopBar: View {
                 }
             }
             .buttonStyle(.word)
-            .accessibilityLabel("Library, \(model.displayTitle)")
+            .accessibilityLabel(tr("Library, %@", model.displayTitle))
 
             Spacer().frame(width: 24)
             if !model.showsLibrary {
                 ForEach(Mode.allCases, id: \.self) { mode in
-                    Button(mode.rawValue) { model.set(mode) }.buttonStyle(.word(isOn: model.mode == mode))
+                    Button(tr(mode.rawValue)) { model.set(mode) }.buttonStyle(.word(isOn: model.mode == mode))
                         .accessibilityAddTraits(model.mode == mode ? .isSelected : [])
                 }
             }
             Spacer(minLength: 24)
-            Button("Export") { model.panel = model.panel == .export ? nil : .export }.buttonStyle(.word(isOn: model.panel == .export))
-            Button("Adjust") { model.panel = model.panel == .adjust ? nil : .adjust }.buttonStyle(.word(isOn: model.panel == .adjust))
+            Button(tr("Export")) { model.panel = model.panel == .export ? nil : .export }.buttonStyle(.word(isOn: model.panel == .export))
+            Button(tr("Adjust")) { model.panel = model.panel == .adjust ? nil : .adjust }.buttonStyle(.word(isOn: model.panel == .adjust))
         }
         .padding(.leading, model.isPresenting ? 14 : 84)
         .padding(.trailing, 14)
@@ -139,7 +141,7 @@ private struct DropCurtain: View {
             theme.ground.opacity(0.94)
             HStack(alignment: .lastTextBaseline, spacing: 16) {
                 Circle().fill(theme.accent).frame(width: 40, height: 40)
-                Text("Drop it").font(.system(size: 72, weight: .bold)).foregroundStyle(theme.ink)
+                Text(tr("Drop it")).font(.system(size: 72, weight: .bold)).foregroundStyle(theme.ink)
             }
             .padding(48)
         }

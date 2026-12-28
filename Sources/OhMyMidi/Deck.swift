@@ -23,27 +23,27 @@ struct Deck: View {
             Button { model.toggleLoop() } label: { Image(systemName: "repeat").font(.system(size: 12, weight: .semibold)) }
                 .buttonStyle(.word(isOn: model.loop != nil))
                 .opacity(model.loop == nil ? 0.7 : 1)
-                .accessibilityLabel("Loop")
-                .help("Loop four bars from here")
+                .accessibilityLabel(tr("Loop"))
+                .help(tr("Loop four bars from here"))
             Menu {
                 ForEach([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { speed in
                     Button(Self.label(speed)) { model.speed = speed }
                 }
             } label: { Text(Self.label(model.speed)).monospacedDigit() }
                 .menuStyle(.button).buttonStyle(.word(isOn: model.speed != 1)).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Speed")
+                .accessibilityLabel(tr("Speed"))
         }
     }
 
     @ViewBuilder private var liveBody: some View {
-        PlayDot(isPlaying: true, name: "Stop and keep") { model.keepLiveTake() }
+        PlayDot(isPlaying: true, name: tr("Stop and keep")) { model.keepLiveTake() }
         VStack(alignment: .leading, spacing: 4) {
-            Text(model.liveSources.isEmpty ? "Play with A to ; on this keyboard" : model.liveSources.joined(separator: ", "))
+            Text(model.liveSources.isEmpty ? tr("Play with A to ; on this keyboard") : model.liveSources.joined(separator: ", "))
                 .font(.lead).foregroundStyle(theme.ink)
-            Text("Other apps can send notes to “Oh My Midi”.").font(.body13).foregroundStyle(theme.quiet)
+            Text(tr("Other apps can send notes to “Oh My Midi”.")).font(.body13).foregroundStyle(theme.quiet)
         }
         Spacer()
-        Button("Keep this take") { model.keepLiveTake() }.buttonStyle(.word)
+        Button(tr("Keep this take")) { model.keepLiveTake() }.buttonStyle(.word)
     }
 
     static func label(_ speed: Double) -> String { speed.formatted(.number.precision(.fractionLength(0...2))) + "×" }
@@ -76,7 +76,7 @@ struct PlayDot: View {
             landing = 0.80
             withAnimation(.spring(response: 0.42, dampingFraction: 0.42)) { landing = 1 }
         }
-        .accessibilityLabel(name ?? (isPlaying ? "Pause" : "Play"))
+        .accessibilityLabel(name ?? tr(isPlaying ? "Pause" : "Play"))
     }
 }
 
@@ -182,14 +182,14 @@ struct ScoreStrip: View {
             .onChange(of: model.leadTrack) { redraw(size) }
         }
         .accessibilityElement()
-        .accessibilityLabel("Position")
+        .accessibilityLabel(tr("Playback position"))
         .accessibilityAdjustableAction { model.nudge($0 == .increment ? 5 : -5) }
     }
 
     private func caption(at time: Double) -> String {
         let chord = model.song.analysis.chord(at: time)?.name(flats: model.song.analysis.key.usesFlats)
         let bar = model.song.tempo.position(at: time).bar + 1
-        return ["Bar \(bar)", chord].compactMap { $0 }.joined(separator: "  ")
+        return [tr("Bar %@", "\(bar)"), chord].compactMap { $0 }.joined(separator: "  ")
     }
 
     private func redraw(_ size: CGSize) {

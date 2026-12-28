@@ -82,7 +82,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     }
 
     var mode: Mode { look.scene.isRoll ? .roll : .stage }
-    var displayTitle: String { isLive ? "Live" : song.title }
+    var displayTitle: String { isLive ? tr("Live") : song.shownTitle }
     var looks: [Look] { (LookLibrary.builtIn + savedLooks).filter { $0.scene.isRoll == (mode == .roll) } }
     var recording: URL? { player.recordingURL }
 
@@ -139,12 +139,12 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
                 load(try MIDIFile.load(url))
                 recents = ([url] + recents.filter { $0 != url }).prefix(8).map { $0 }
                 if Self.remembers { UserDefaults.standard.set(recents.map(\.path), forKey: "recents") }
-            } catch { say(error.localizedDescription) }
+            } catch { say(trName(error.localizedDescription)) }
         case "mp3", "wav", "m4a", "aif", "aiff", "flac", "caf":
             do {
                 try player.attach(recording: url)
                 recordingName = url.deletingPathExtension().lastPathComponent
-            } catch { say("That recording could not be read.") }
+            } catch { say(tr("That recording could not be read.")) }
         case "sf2", "dls":
             let added = SoundBank(name: url.deletingPathExtension().lastPathComponent, url: url)
             if !banks.contains(added) { banks.append(added) }
@@ -156,12 +156,12 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
                 savedLooks.append(imported)
                 LookStore.save(savedLooks)
                 apply(imported)
-            } catch { say("That look could not be read.") }
+            } catch { say(tr("That look could not be read.")) }
         case "png", "jpg", "jpeg", "heic", "tiff", "webp":
-            guard let palette = Palette.from(image: url) else { say("No usable colours in that picture."); return }
+            guard let palette = Palette.from(image: url) else { say(tr("No usable colours in that picture.")); return }
             edit { $0.palette = palette }
         default:
-            say("Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks.")
+            say(tr("Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks."))
         }
     }
 
@@ -197,7 +197,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
             self.bank = bank
         } catch {
             self.bank = .system
-            say(error.localizedDescription)
+            say(trName(error.localizedDescription))
             return
         }
         if Self.remembers { UserDefaults.standard.set(bank.url.path, forKey: "bank") }
@@ -268,9 +268,9 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
             note.track = 0
             return note
         }
-        let track = Track(id: 0, name: "Take", channel: 0, program: 0)
+        let track = Track(id: 0, name: tr("Take"), channel: 0, program: 0)
         let tempo = TempoMap(ticksPerQuarter: 960, tempoEvents: [], meterEvents: [])
-        load(Song(title: "Take \(Date.now.formatted(date: .omitted, time: .shortened))", notes: notes, tracks: [track], tempo: tempo))
+        load(Song(title: tr("Take %@", Date.now.formatted(date: .omitted, time: .shortened)), notes: notes, tracks: [track], tempo: tempo))
     }
 
     // MARK: Looks
@@ -353,9 +353,9 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
 
     func shareLook() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = look.name + ".ommlook"
+        panel.nameFieldStringValue = trName(look.name, in: "look") + ".ommlook"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try LookStore.write(look, to: url) } catch { say("The look could not be saved there.") }
+        do { try LookStore.write(look, to: url) } catch { say(tr("The look could not be saved there.")) }
     }
 
     private func lookDidChange(from old: Look) {
@@ -417,8 +417,8 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         input.titleBar = Float(Metric.topBar)
         input.titleShade = titleShade
         input.headroom = look.palette.isLight ? 1 : min(headroom, 2.5)
-        input.title = isLive ? "" : song.title
-        input.composer = isLive ? "" : song.composer
+        input.title = isLive ? "" : song.shownTitle
+        input.composer = isLive ? "" : song.shownComposer
         if !song.lyrics.isEmpty, !isLive { input.lyric = lyrics.last { $0.start <= time && time < $0.end } }
         clock.time = time
         clock.signals = field.signals(at: time)

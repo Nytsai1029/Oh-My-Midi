@@ -115,39 +115,50 @@ private final class Keyboard {
 
 private struct MenuCommands: Commands {
     let model: AppModel
+    private let language = Language.shared
 
     var body: some Commands {
+        CommandGroup(after: .appSettings) {
+            // Named in English as well, for anyone who has landed in a language they cannot read.
+            Menu(language.code == "en" ? "Language" : "\(tr("Language")) (Language)") {
+                Toggle(tr("Same as the Mac"), isOn: Binding(get: { language.choice == nil }, set: { _ in language.choose(nil) }))
+                Divider()
+                ForEach(Language.all, id: \.code) { item in
+                    Toggle(item.name, isOn: Binding(get: { language.choice == item.code }, set: { _ in language.choose(item.code) }))
+                }
+            }
+        }
         CommandGroup(replacing: .newItem) {
-            Button("Open…") { model.openPanel() }.keyboardShortcut("o")
-            Menu("Compose") { ForEach(Mood.allCases) { mood in Button(mood.name) { model.compose(mood) } } }
-            Button("Play Live") { model.goLive() }.keyboardShortcut("l")
+            Button(tr("Open…")) { model.openPanel() }.keyboardShortcut("o")
+            Menu(tr("Compose")) { ForEach(Mood.allCases) { mood in Button(tr(mood.name)) { model.compose(mood) } } }
+            Button(tr("Play Live")) { model.goLive() }.keyboardShortcut("l")
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Save Look") { model.saveLook() }.keyboardShortcut("s")
-            Button("Share Look…") { model.shareLook() }
+            Button(tr("Save Look")) { model.saveLook() }.keyboardShortcut("s")
+            Button(tr("Share Look…")) { model.shareLook() }
             Divider()
-            Button("Export…") { model.panel = .export }.keyboardShortcut("e")
+            Button(tr("Export…")) { model.panel = .export }.keyboardShortcut("e")
         }
         CommandGroup(replacing: .undoRedo) {
-            Button("Undo") { model.undo() }.keyboardShortcut("z").disabled(!model.canUndo)
-            Button("Redo") { model.redo() }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo)
+            Button(tr("Undo")) { model.undo() }.keyboardShortcut("z").disabled(!model.canUndo)
+            Button(tr("Redo")) { model.redo() }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.canRedo)
         }
-        CommandMenu("Playback") {
-            Button("Play or Pause") { model.togglePlay() }.keyboardShortcut("p")
-            Button("From the Start") { model.restart() }.keyboardShortcut("r")
-            Button("Loop Four Bars") { model.toggleLoop() }.keyboardShortcut("l", modifiers: [.command, .shift])
+        CommandMenu(tr("Playback")) {
+            Button(tr("Play or Pause")) { model.togglePlay() }.keyboardShortcut("p")
+            Button(tr("From the Start")) { model.restart() }.keyboardShortcut("r")
+            Button(tr("Loop Four Bars")) { model.toggleLoop() }.keyboardShortcut("l", modifiers: [.command, .shift])
         }
-        CommandMenu("Look") {
-            Button("Piano Roll") { model.set(.roll) }.keyboardShortcut("1")
-            Button("Stage") { model.set(.stage) }.keyboardShortcut("2")
+        CommandMenu(tr("Look")) {
+            Button(tr("Piano Roll")) { model.set(.roll) }.keyboardShortcut("1")
+            Button(tr("Stage")) { model.set(.stage) }.keyboardShortcut("2")
             Divider()
-            Button("Next") { model.step(1) }.keyboardShortcut("]")
-            Button("Previous") { model.step(-1) }.keyboardShortcut("[")
-            Button("Surprise Me") { model.surprise() }.keyboardShortcut("d")
+            Button(tr("Next")) { model.step(1) }.keyboardShortcut("]")
+            Button(tr("Previous")) { model.step(-1) }.keyboardShortcut("[")
+            Button(tr("Surprise Me")) { model.surprise() }.keyboardShortcut("d")
             Divider()
-            Menu("Camera") { ForEach(AppModel.cameraPlaces.indices, id: \.self) { place in Button(AppModel.cameraPlaces[place]) { model.setCamera(place) } } }
+            Menu(tr("Camera")) { ForEach(AppModel.cameraPlaces.indices, id: \.self) { place in Button(tr(AppModel.cameraPlaces[place], in: "camera")) { model.setCamera(place) } } }
                 .disabled(!model.look.scene.isReal)
-            Button("Adjust") { model.panel = model.panel == .adjust ? nil : .adjust }.keyboardShortcut("i")
+            Button(tr("Adjust")) { model.panel = model.panel == .adjust ? nil : .adjust }.keyboardShortcut("i")
         }
     }
 }

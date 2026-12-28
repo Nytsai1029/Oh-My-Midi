@@ -1,3 +1,4 @@
+import OMMCore
 import AppKit
 import OMMRender
 import SwiftUI
@@ -12,12 +13,12 @@ struct ExportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                choice("Shape", ExportSettings.Shape.allCases.map(\.rawValue), ExportSettings.Shape.allCases.firstIndex(of: settings.shape)!) { settings.shape = ExportSettings.Shape.allCases[$0] }
-                choice("Size", ["1080p", "1440p", "4K"], Self.lines.firstIndex(of: settings.lines)!) { settings.lines = Self.lines[$0] }
-                choice("Frames per second", ["30", "60", "120"], [30, 60, 120].firstIndex(of: settings.fps)!) { settings.fps = [30, 60, 120][$0] }
-                choice("Format", ExportSettings.Codec.allCases.map(\.rawValue), ExportSettings.Codec.allCases.firstIndex(of: settings.codec)!) { settings.codec = ExportSettings.Codec.allCases[$0] }
-                if settings.codec == .prores { SwitchRow(name: "Transparent background", isOn: $settings.isTransparent) }
-                if model.loop != nil { SwitchRow(name: "Only the loop", isOn: $settings.usesLoop) }
+                choice(tr("Shape", in: "export"), ExportSettings.Shape.allCases.map(\.rawValue), ExportSettings.Shape.allCases.firstIndex(of: settings.shape)!) { settings.shape = ExportSettings.Shape.allCases[$0] }
+                choice(tr("Size", in: "export"), ["1080p", "1440p", "4K"], Self.lines.firstIndex(of: settings.lines)!) { settings.lines = Self.lines[$0] }
+                choice(tr("Frames per second"), ["30", "60", "120"], [30, 60, 120].firstIndex(of: settings.fps)!) { settings.fps = [30, 60, 120][$0] }
+                choice(tr("Format"), ExportSettings.Codec.allCases.map(\.rawValue), ExportSettings.Codec.allCases.firstIndex(of: settings.codec)!) { settings.codec = ExportSettings.Codec.allCases[$0] }
+                if settings.codec == .prores { SwitchRow(name: tr("Transparent background"), isOn: $settings.isTransparent) }
+                if model.loop != nil { SwitchRow(name: tr("Only the loop"), isOn: $settings.usesLoop) }
             }
             .padding(.horizontal, 16)
             .padding(.top, Metric.topBar)
@@ -39,17 +40,17 @@ struct ExportPanel: View {
                     }
                 }
                 .frame(height: 12)
-                Button("Stop") { model.exporter.cancel() }.buttonStyle(.word).padding(.leading, -10)
+                Button(tr("Stop")) { model.exporter.cancel() }.buttonStyle(.word).padding(.leading, -10)
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 if let failure = model.exporter.failure { Text(failure).font(.body13).foregroundStyle(theme.ink) }
                 if let url = model.exporter.finished {
-                    Button("Show \(url.lastPathComponent)") { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.word).padding(.leading, -10).lineLimit(1)
+                    Button(tr("Show %@", url.lastPathComponent)) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.word).padding(.leading, -10).lineLimit(1)
                 }
-                Button { exportStill() } label: { Text("Save this frame as PNG") }.buttonStyle(.word(isOn: false)).padding(.leading, -10)
+                Button { exportStill() } label: { Text(tr("Save this frame as PNG")) }.buttonStyle(.word(isOn: false)).padding(.leading, -10)
                 Button { exportMovie() } label: {
-                    Text("Export movie").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.ground)
+                    Text(tr("Export movie")).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.ground)
                         .frame(maxWidth: .infinity).frame(height: 40).background(theme.ink, in: .rect(cornerRadius: Metric.corner))
                 }
                 .buttonStyle(.plain)
@@ -64,7 +65,7 @@ struct ExportPanel: View {
     private func destination(_ type: UTType) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [type]
-        panel.nameFieldStringValue = "\(model.song.title) – \(model.look.name)"
+        panel.nameFieldStringValue = "\(model.song.shownTitle) – \(trName(model.look.name, in: "look"))"
         return panel.runModal() == .OK ? panel.url : nil
     }
 
@@ -82,6 +83,6 @@ struct ExportPanel: View {
         var input = model.frame(at: CACurrentMediaTime(), dt: 1.0 / 60, scale: Float(min(width, height)) / 900, headroom: 1)
         input.transparent = settings.isTransparent && settings.codec == .prores
         input.titleShade = 0
-        do { try StillRenderer.writePNG(StillRenderer(width: width, height: height).image(input), to: url) } catch { model.say("The picture could not be saved there.") }
+        do { try StillRenderer.writePNG(StillRenderer(width: width, height: height).image(input), to: url) } catch { model.say(tr("The picture could not be saved there.")) }
     }
 }

@@ -113,7 +113,7 @@ final class WordPress {
             return [Line(text: "\(max(0, Int(c.frame.bar)) + 1)", opacity: 0.8)]
         case .counter:
             guard let tally = c.field.tally(at: time) else { return [] }
-            return [Line(text: "\(tally.struck.formatted()) / \(tally.total.formatted())   \(tally.perSecond.formatted()) per second   \(tally.sounding.formatted()) sounding", opacity: 0.92)]
+            return [Line(text: "\(tally.struck.formatted()) / \(tally.total.formatted())   \(tr("%@ per second", tally.perSecond.formatted()))   \(tr("%@ sounding", tally.sounding.formatted()))", opacity: 0.92)]
         }
     }
 

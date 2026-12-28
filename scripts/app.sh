@@ -12,6 +12,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/OhMyMidi" "$APP/Contents/MacOS/OhMyMidi"
 cp -R "$BIN/OhMyMidi_OMMRender.bundle" "$APP/Contents/Resources/"
+cp -R "$ROOT"/Sources/OMMCore/Languages/*.lproj "$APP/Contents/Resources/"
 cp -R "$ROOT/.build/denoiser" "$APP/Contents/Resources/Denoiser"
 
 ICONSET="$ROOT/.build/AppIcon.iconset"
@@ -27,6 +28,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>io.github.nytsai1029.ohmymidi</string>
   <key>CFBundleExecutable</key><string>OhMyMidi</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION:-1.0}</string>
   <key>CFBundleVersion</key><string>$(git rev-list --count HEAD 2>/dev/null || echo 1)</string>

@@ -68,6 +68,15 @@ enum Inspector {
                 let point = NSPoint(x: parts[0], y: frame.bounds.height - parts[1])
                 print("hit \(value):", frame.hitTest(point).map { String(describing: type(of: $0)) } ?? "nothing")
             }
+        case "language": Language.shared.use(value)
+        case "missing": print("missing in \(Language.shared.code):", Language.shared.missing.sorted())
+        case "menus": // every menu's title and items
+            func list(_ menu: NSMenu, _ depth: Int) {
+                // Their items are filled in when they open.
+                menu.delegate?.menuNeedsUpdate?(menu); menu.update()
+                for item in menu.items where !item.isSeparatorItem { print(String(repeating: "  ", count: depth) + item.title); if let sub = item.submenu { list(sub, depth + 1) } }
+            }
+            if let menu = NSApp.mainMenu { list(menu, 0) }
         case "code": model.edit { $0.shader = value.replacingOccurrences(of: "+", with: " ") }
         case "export": // seconds from the current position, into the inspection folder; "stop" cancels
             if value == "stop" { model.exporter.cancel(); return }

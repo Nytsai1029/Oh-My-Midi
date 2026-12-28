@@ -49,6 +49,14 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 - Composes short original pieces on request.
 - Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, with an optional transparent background.
 
+## Languages
+
+![The Shape panel in six languages](docs/images/languages.jpg)
+
+English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français and Deutsch. The app follows the Mac's language; choose another under **Oh My Midi → Language**.
+
+The texts are in `Sources/OMMCore/Languages`, one folder per language. No native speaker has checked the translations yet, so corrections are welcome. To add a language, copy a folder, translate the right-hand side, and list it in `Language.swift`. The tests report any text that is missing.
+
 ## Build
 
 Needs macOS 26 or later. Xcode is not required; the Command Line Tools are enough.

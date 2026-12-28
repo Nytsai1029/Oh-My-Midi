@@ -161,8 +161,8 @@ struct ExportSettings: Equatable {
                 var frame = FrameInput(field: field, look: job.look, time: time, dt: 1 / Double(fps), wall: Double(index) / Double(fps))
                 frame.scale = Float(min(width, height)) / 900
                 frame.transparent = job.settings.isTransparent && job.settings.codec == .prores
-                frame.title = job.song.title
-                frame.composer = job.song.composer
+                frame.title = job.song.shownTitle
+                frame.composer = job.song.shownComposer
                 frame.lyric = lyrics.last { $0.start <= time && time < $0.end }
                 renderer.draw(frame, to: texture, commands: commands, output: .file)
                 commands.commit()
