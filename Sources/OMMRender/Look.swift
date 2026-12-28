@@ -1,5 +1,7 @@
 import Foundation
 import OMMCore
+import OMMGrand
+import simd
 
 public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
     case roll, keys, zenith, grand, line, ink, strings, record, lattice, nave, garden, lab
@@ -129,6 +131,54 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
         WordItem(.counter, face: .condensed, weight: 0.6, size: 0.022, x: 0.98, y: 0.12),
         WordItem(.custom, face: .sans, weight: 0.5, size: 0.018, x: 0.05, y: 0.95),
     ]
+}
+
+/// Where a free camera stands, seen from the point it looks at. Angles in degrees, lengths in metres.
+public struct PianoCamera: Codable, Hashable, Sendable {
+    /// 0 is the player's side, 90 the treble side, 180 the tail.
+    public var turn: Float
+    /// 90 looks straight down.
+    public var tilt: Float
+    public var distance: Float
+    /// The point it looks at: from bass to treble, from the player to the tail, and up from the key tops.
+    public var x: Float, y: Float, z: Float
+
+    public init(turn: Float, tilt: Float, distance: Float, x: Float = 0, y: Float, z: Float = 0) {
+        self.turn = turn; self.tilt = tilt; self.distance = distance; self.x = x; self.y = y; self.z = z
+    }
+
+    public static let turns: ClosedRange<Float> = -180...180, tilts: ClosedRange<Float> = 4...90, distances: ClosedRange<Float> = 0.6...6
+
+    public static let places: [(name: String, camera: PianoCamera)] = [
+        ("Pianist", PianoCamera(turn: 0, tilt: 40, distance: 1.6, y: 0.50, z: 0.05)),
+        ("Keyboard", PianoCamera(turn: -34, tilt: 24, distance: 1.15, x: 0.02, y: 0.20)),
+        ("Audience", PianoCamera(turn: 62, tilt: 20, distance: 3.9, y: 1.15, z: -0.12)),
+        ("Strings", PianoCamera(turn: 35, tilt: 30, distance: 1.25, x: 0, y: 0.92, z: 0.13)),
+        ("Tail", PianoCamera(turn: -158, tilt: 32, distance: 3.4, y: 1.25)),
+    ]
+
+    /// The free camera closest to the fixed one above the keys or above the whole instrument.
+    public static func above(_ scene: SceneKind) -> PianoCamera {
+        scene == .keys ? PianoCamera(turn: 0, tilt: 90, distance: 1.62, y: 0.405, z: 0.1) : PianoCamera(turn: 90, tilt: 90, distance: 3.3, y: 1.335, z: 0.1)
+    }
+
+    /// Moves round the point it looks at.
+    public mutating func orbit(_ across: Float, _ down: Float) {
+        turn = (turn + across + 540).truncatingRemainder(dividingBy: 360) - 180
+        tilt = min(Self.tilts.upperBound, max(Self.tilts.lowerBound, tilt + down))
+    }
+    public mutating func zoom(_ factor: Float) { distance = min(Self.distances.upperBound, max(Self.distances.lowerBound, distance * factor)) }
+    /// Slides sideways and up in the picture, by shares of its height. The point it looks at stays on the instrument.
+    public mutating func slide(_ across: Float, _ up: Float) {
+        let view = view(aspect: 1.5), step = distance * view.spread.y * 2, move = view.right * across * step + view.up * up * step
+        x = min(0.9, max(-0.9, x + move.x)); y = min(2.7, max(-0.4, y + move.y)); z = min(0.5, max(-0.6, z + move.z))
+    }
+
+    /// Rounded, so that cameras no one could tell apart share their pictures.
+    func view(aspect: Float) -> View {
+        func round_(_ v: Float, _ step: Float) -> Float { (v / step).rounded() * step }
+        return .around(SIMD3(round_(x, 0.005), round_(y, 0.005), round_(z, 0.005)), turn: round_(turn, 0.25), tilt: round_(tilt, 0.25), distance: round_(distance, 0.01), aspect: aspect)
+    }
 }
 
 public struct ParameterSpec: Hashable, Sendable, Identifiable {
@@ -297,6 +347,8 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
     public var shader: String = ""
     /// Colours chosen by hand, by track order with the melody's track first.
     public var trackColors: [Int: String] = [:]
+    /// The real piano's camera, or nil for the fixed one above it.
+    public var camera: PianoCamera?
 
     public init(_ name: String, _ scene: SceneKind, _ palette: Palette, _ mapping: ColorMapping = .lead,
                 _ values: [String: Float] = [:], patches: [Patch] = []) {
@@ -327,6 +379,7 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
         }
         shader = try c.decodeIfPresent(String.self, forKey: .shader) ?? ""
         trackColors = try c.decodeIfPresent([Int: String].self, forKey: .trackColors) ?? [:]
+        camera = try c.decodeIfPresent(PianoCamera.self, forKey: .camera)
     }
 
     /// Past the end of the palette, colours repeat with a shifted lightness so neighbours stay distinct.

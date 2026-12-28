@@ -104,6 +104,7 @@ private final class Keyboard {
             case "l": model.toggleLoop()
             case "r": model.restart()
             case "x": model.surprise()
+            case "c" where model.look.scene.isReal: model.setCamera(((model.cameraPlace ?? 0) + 1) % AppModel.cameraPlaces.count)
             case "a": model.panel = model.panel == .adjust ? nil : .adjust
             default: return false
             }
@@ -144,6 +145,8 @@ private struct MenuCommands: Commands {
             Button("Previous") { model.step(-1) }.keyboardShortcut("[")
             Button("Surprise Me") { model.surprise() }.keyboardShortcut("d")
             Divider()
+            Menu("Camera") { ForEach(AppModel.cameraPlaces.indices, id: \.self) { place in Button(AppModel.cameraPlaces[place]) { model.setCamera(place) } } }
+                .disabled(!model.look.scene.isReal)
             Button("Adjust") { model.panel = model.panel == .adjust ? nil : .adjust }.keyboardShortcut("i")
         }
     }

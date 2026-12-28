@@ -180,7 +180,10 @@ inline Surface surface(uint id, float3 p, float3 n) {
         float seam = min(min(fract(p.y / width), 1 - fract(p.y / width)) * width, min(fract(along / length_), 1 - fract(along / length_)) * length_);
         s.base *= mix(0.12, 1.0, smoothstep(0.0004, 0.0015, seam));
         float2 scuff = float2(fbm(p.xy * 5 + 30, 4), fbm(p.xy * float2(80, 14), 3));
-        s.coat = 0.9; s.coatRough = 0.27 + 0.10 * scuff.x + 0.06 * scuff.y;
+        // The stage falls away into the dark.
+        float pool = smoothstep(6.4, 1.9, length((p.xy - float2(0.0, 1.2)) * float2(1.0, 0.85)));
+        s.base *= pool;
+        s.coat = 0.9 * pool; s.coatRough = 0.27 + 0.10 * scuff.x + 0.06 * scuff.y;
         s.coatNormal = bend(n, 0.006 * (float2(noise(p.xy * 40), noise(p.xy * 40 + 9)) - 0.5) + float2(0, 0.010 * (fract(p.y / width) - 0.5) + 0.004 * (key - 0.5)));
         break; }
     case DarkWood: s.base = float3(0.045, 0.028, 0.017); s.coat = 0.3; s.coatRough = 0.4; break;
@@ -262,15 +265,17 @@ inline float3 sampleSurface(thread const Surface &s, float3 v, float pick, float
 
 // MARK: Light
 
-// A dim hall: slatted ceiling, darker walls.
-inline float3 hall(float3 d) {
+// A dim hall: slatted ceiling, darker walls, tall lamps along them that only reflections see.
+inline float3 hall(float3 d, bool isSeen) {
+    if (isSeen) return float3(0.0042, 0.0036, 0.0032) * (1 + 2.0 * smoothstep(-0.1, 0.5, d.z));
     if (d.z <= 0) return float3(0.020, 0.016, 0.012);
     float2 q = d.xy / max(d.z, 0.05) * 6.0;
     float slat = smoothstep(0.06, 0.12, abs(fract(q.y * 0.55) - 0.5)), bay = 0.75 + 0.25 * smoothstep(0.02, 0.05, abs(fract(q.x * 0.16) - 0.5));
     float3 ceiling = float3(0.250, 0.228, 0.205) * (0.55 + 0.45 * slat) * bay * (0.8 + 0.4 * noise(q * 0.35));
     float2 c = d.xy / max(d.z, 0.05), e = abs(fract(c * float2(0.62, 0.86) + float2(0.5, 0.22)) - 0.5);
     ceiling += float3(1.00, 0.92, 0.80) * 1.5 * smoothstep(0.30, 0.24, e.x) * smoothstep(0.13, 0.09, e.y);
-    return mix(float3(0.075, 0.062, 0.050), ceiling, smoothstep(0.10, 0.45, d.z));
+    float turn = fract(atan2(d.y, d.x) / (2 * M_PI_F) * 7.0 + 0.18), column = smoothstep(0.085, 0.060, abs(turn - 0.5)) * smoothstep(0.03, 0.07, d.z) * smoothstep(0.46, 0.34, d.z);
+    return mix(float3(0.075, 0.062, 0.050), ceiling, smoothstep(0.10, 0.45, d.z)) + float3(1.0, 0.84, 0.64) * 2.2 * column;
 }
 inline float hitLight(constant Light &light, float3 o, float3 d, thread float &cosine) {
     float3 n = normalize(cross(light.u.xyz, light.v.xyz));
@@ -336,7 +341,7 @@ kernel void trace(texture2d<float, access::read_write> group0 [[texture(0)]], te
                     sum[g] += min(through * emission(lights[i], r.origin + r.direction * t) * weight, limit);
                 }
             }
-            if (missed) { if (bounce > 0) sum[2] += min(through * hall(r.direction), limit); break; }
+            if (missed) { sum[2] += min(through * hall(r.direction, bounce == 0), limit); break; }
 
             uint3 tri = indices[hit.primitive_id];
             float2 bary = hit.triangle_barycentric_coord;
@@ -398,14 +403,62 @@ kernel void trace(texture2d<float, access::read_write> group0 [[texture(0)]], te
     normalOut.write(mix(normalOut.read(gid), float4(normalSum * w, 1), k), gid);
 }
 
-// Which key each pixel shows: note number, 255 for parts that hide every string, 254 for bass strings, which hide the tenor ones below, or 0.
-kernel void keyMap(texture2d<float, access::write> out [[texture(0)]], constant Camera &camera [[buffer(0)]],
-                   const device uint *materials [[buffer(5)]], primitive_acceleration_structure world [[buffer(7)]], uint2 gid [[thread_position_in_grid]]) {
+inline ray sight(constant Camera &camera, uint2 gid) {
     float2 ndc = (float2(gid + camera.offset) + 0.5) / float2(camera.width, camera.height) * 2 - 1;
+    return ray(camera.origin.xyz, normalize(camera.forward.xyz + camera.right.xyz * ndc.x - camera.up.xyz * ndc.y), 0.0, 100.0);
+}
+
+// Which key each pixel shows: note number, 255 for parts that hide every string, 254 for bass strings, which hide the tenor ones below, or 0.
+kernel void keyMap(texture2d<uint, access::write> out [[texture(0)]], constant Camera &camera [[buffer(0)]],
+                   const device uint *materials [[buffer(5)]], primitive_acceleration_structure world [[buffer(7)]], uint2 gid [[thread_position_in_grid]]) {
+    ray r = sight(camera, gid);
     intersector<triangle_data> tracer;
-    auto hit = tracer.intersect(ray(camera.origin.xyz, normalize(camera.forward.xyz + camera.right.xyz * ndc.x - camera.up.xyz * ndc.y), 0.0, 100.0), world);
-    uint id = hit.type == intersection_type::none ? 0 : materials[hit.primitive_id], material = id & 0xFF;
-    float z = camera.origin.z - hit.distance * dot(normalize(camera.forward.xyz + camera.right.xyz * ndc.x - camera.up.xyz * ndc.y), float3(0, 0, -1));
-    bool hides = z > 0.125 && (material == Damper || material == WhiteFelt || (material == Plate && z > 0.140) || (material == Nickel && z > 0.150) || material == Lacquer);
-    out.write(material == WhiteKey || material == BlackKey ? float((id >> 8) & 0xFF) / 255.0 : hides ? 1.0 : material == Copper && (id >> 8) < 900 ? 254.0 / 255.0 : 0.0, gid);
+    auto hit = tracer.intersect(r, world);
+    bool missed = hit.type == intersection_type::none;
+    uint id = missed ? 0xFF : materials[hit.primitive_id], material = id & 0xFF;
+    // How far the line of sight goes before it meets the level of the strings.
+    float level = r.direction.z < -1e-4 ? (0.130 - r.origin.z) / r.direction.z : 1e9;
+    bool isWire = material == Steel || (material == Copper && (id >> 8) < 900);
+    bool hides = !isWire && (missed || hit.distance < level - 0.010 / max(0.05, -r.direction.z) || ((material == Damper || material == WhiteFelt) && r.origin.z + r.direction.z * hit.distance > 0.125));
+    uint value = material == WhiteKey || material == BlackKey ? (id >> 8) & 0xFF : hides ? 255 : material == Copper && isWire ? 254 : 0;
+    out.write(uint4(value), gid);
+}
+
+// The note whose key, hammer or damper shows at each pixel, or 0. The top bit marks dampers. Strings in front are looked through.
+kernel void ownerMap(texture2d<uint, access::write> out [[texture(0)]], constant Camera &camera [[buffer(0)]],
+                     const device uint *materials [[buffer(5)]], primitive_acceleration_structure world [[buffer(7)]], uint2 gid [[thread_position_in_grid]]) {
+    ray r = sight(camera, gid);
+    intersector<triangle_data> tracer;
+    uint value = 0;
+    for (int layer = 0; layer < 12; layer++) {
+        auto hit = tracer.intersect(r, world);
+        if (hit.type == intersection_type::none) break;
+        uint id = materials[hit.primitive_id], material = id & 0xFF, part = id >> 8;
+        if (material == Steel || material == Copper) { r.min_distance = hit.distance + 1e-4; continue; }
+        if (material == WhiteKey || material == BlackKey || material == KeyWood) value = part;
+        else if ((material == WhiteFelt || material == Maple) && part > 300) value = part - 300;
+        else if (material == Damper || (material == WhiteFelt && part > 0)) value = part | 128;
+        break;
+    }
+    out.write(uint4(value), gid);
+}
+
+struct NoteLine { float4 line; float4 key; }; // front end and direction of the strings; x of the key
+kernel void nearMap(texture2d<uint, access::write> out [[texture(0)]], constant Camera &camera [[buffer(0)]], constant NoteLine *notes [[buffer(1)]],
+                    primitive_acceleration_structure world [[buffer(7)]], uint2 gid [[thread_position_in_grid]]) {
+    ray r = sight(camera, gid);
+    intersector<triangle_data> tracer;
+    auto hit = tracer.intersect(r, world);
+    if (hit.type == intersection_type::none) { out.write(uint4(0), gid); return; }
+    float3 p = r.origin + r.direction * hit.distance;
+    bool onKeys = p.y < 0.3;
+    float4 best = 1e9;
+    uint4 found = 0;
+    for (uint n = 1; n <= 88; n++) {
+        constant NoteLine &note = notes[n - 1];
+        float d = onKeys ? abs(p.x - note.key.x) : abs((p.x - note.line.x) * note.line.w - (p.y - note.line.y) * note.line.z);
+        uint state = n % 4;
+        if (d < best[state]) { best[state] = d; found[state] = n; }
+    }
+    out.write(found + (onKeys ? 0u : 128u), gid);
 }

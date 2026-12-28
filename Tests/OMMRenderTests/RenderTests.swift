@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 @testable import OMMCore
 import Testing
+import OMMGrand
 @testable import OMMRender
 
 @Suite struct PaletteTests {
@@ -46,6 +47,27 @@ import Testing
         for kind in SceneKind.allCases { #expect(Schema.scene(kind).count <= 16) }
         #expect(Schema.shared.count <= 16)
         #expect(Set(LookLibrary.builtIn.map(\.name)).count == LookLibrary.builtIn.count)
+    }
+}
+
+@Suite struct CounterTests {
+    @Test func countsWhatHasBeenPlayed() {
+        let song = Composer.compose(seed: 3, mood: .voyage), field = SongField(device: RenderContext.shared.device, song: song), time = song.duration / 2
+        let tally = field.tally(at: time)!
+        #expect(tally.total == song.notes.count)
+        #expect(tally.struck == song.notes.filter { $0.start <= time }.count)
+        #expect(tally.perSecond == song.notes.filter { $0.start <= time && $0.start > time - 1 }.count)
+        #expect(tally.sounding == song.notes.filter { $0.start <= time && $0.end > time }.count)
+        #expect(field.tally(at: -1)!.struck == 0 && field.tally(at: song.duration + 5)!.struck == song.notes.count)
+    }
+
+    /// Looks from before the counter existed must open with it switched off.
+    @Test func isOffInOlderLooks() throws {
+        var old = LookLibrary.builtIn[0]
+        old.words.removeAll { $0.kind == .counter }
+        let read = try JSONDecoder().decode(Look.self, from: JSONEncoder().encode(old))
+        #expect(read.words.count == WordItem.Kind.allCases.count)
+        #expect(read.words.first { $0.kind == .counter }?.isOn == false)
     }
 }
 
@@ -140,15 +162,14 @@ import Testing
     }
 
     @Test(arguments: ["overhead", "keys"]) func isAWholeInstrument(view: String) {
-        let plan = GrandPictures.load(view, small: true, gpu: Self.gpu).plan
-        #expect(plan.strings.count == 243)
-        #expect(Set(plan.strings.map(\.note)) == Set(1...88))
-        #expect(plan.keys.map(\.note) == Array(1...88))
+        let sheet = GrandPictures.load(view, small: true, gpu: Self.gpu).sheet
+        #expect(sheet.wires.count == 243)
+        #expect(Set(sheet.wires.map(\.note)) == Set(1...88))
     }
 
-    /// Pressing one key must change that key and its own strings, and leave the far side of the piano alone.
-    @Test(arguments: [UInt8(28), 60, 61, 96]) func playsTheRightKey(pitch: UInt8) {
-        let look = LookLibrary.builtIn.first { $0.scene == .grand }!
+    /// Where the picture changes when one key goes down: the middle of the change, among pixels that `counts` accepts, as shares of the picture.
+    private func change(_ look: Look, _ pitch: UInt8, counts: (Double, Double) -> Bool) -> (x: Double, y: Double, total: Double) {
+        let still = StillRenderer(width: 600, height: 400)
         func picture(_ time: Double) -> [UInt8] {
             let field = SongField(device: Self.gpu.device, song: song([pitch]))
             var look = look
@@ -156,21 +177,55 @@ import Testing
             look.set(Schema.shared[6], 0)
             look.set(Schema.shared[0], 0)
             field.recolor(look, hidden: [])
-            return [UInt8](StillRenderer(width: 640, height: 400).image(FrameInput(field: field, look: look, time: time, dt: 0, wall: 0)).dataProvider!.data! as Data)
+            return [UInt8](still.image(FrameInput(field: field, look: look, time: time, dt: 0, wall: 0)).dataProvider!.data! as Data)
         }
         let rest = picture(0.5), held = picture(1.2)
-        let plan = GrandPictures.load("overhead", small: true, gpu: Self.gpu).plan, key = plan.keys[Int(pitch) - 21].rect
-        var weight = 0.0, total = 0.0
-        // The picture is cropped evenly above and below: 3:2 shown at 16:10.
-        for y in 0..<400 { for x in 0..<Int(plan.keyBack * 640) {
-            let i = (y * 640 + x) * 4, d = Double(abs(Int(rest[i]) - Int(held[i])) + abs(Int(rest[i + 1]) - Int(held[i + 1])) + abs(Int(rest[i + 2]) - Int(held[i + 2])))
+        #expect(picture(0.5) == rest)
+        var x = 0.0, y = 0.0, total = 0.0
+        for v in 0..<400 { for u in 0..<600 where counts((Double(u) + 0.5) / 600, (Double(v) + 0.5) / 400) {
+            let i = (v * 600 + u) * 4, d = Double(abs(Int(rest[i]) - Int(held[i])) + abs(Int(rest[i + 1]) - Int(held[i + 1])) + abs(Int(rest[i + 2]) - Int(held[i + 2])))
             guard d > 12 else { continue }
             total += d
-            weight += d * (((Double(y) + 0.5) / 400 - 0.5) * 0.9375 + 0.5)
+            x += d * (Double(u) + 0.5) / 600
+            y += d * (Double(v) + 0.5) / 400
         } }
-        #expect(total > 200)
-        #expect(abs(weight / total - Double(key[1] + key[3]) / 2) < 0.012)
-        #expect(picture(0.5) == rest)
+        return (x / total, y / total, total)
+    }
+
+    /// Pressing one key must change that key, and leave the others alone.
+    @Test(arguments: [UInt8(28), 60, 61, 96]) func playsTheRightKey(pitch: UInt8) {
+        let key = View.overhead.project(SIMD3(Keys.x(Int(pitch) - 20), Keys.front, 0)).uv, back = View.overhead.project(SIMD3(0, Keys.back, 0)).uv
+        let found = change(LookLibrary.builtIn.first { $0.scene == .grand }!, pitch) { x, _ in x < Double(back.x) }
+        #expect(found.total > 200)
+        #expect(abs(found.y - Double(key.y)) < 0.012)
+    }
+
+    /// The same through a camera that has no prepared pictures, where notes, keys and strings all go through its perspective.
+    @Test(arguments: [("Pianist", UInt8(40)), ("Keyboard", 76)]) func playsTheRightKeyFromAnywhere(place: String, pitch: UInt8) {
+        var look = LookLibrary.builtIn.first { $0.scene == .keys }!
+        look.camera = PianoCamera.places.first { $0.name == place }!.camera
+        let view = look.camera!.view(aspect: 1.5), x = Keys.x(Int(pitch) - 20)
+        let front = view.project(SIMD3(x, Keys.front, -0.005)).uv
+        let found = change(look, pitch) { u, v in hypot(u - Double(front.x), v - Double(front.y)) < 0.12 && v > Double(front.y) - 0.03 }
+        #expect(found.total > 200)
+        #expect(abs(found.x - Double(front.x)) < 0.02)
+        #expect(abs(found.y - Double(front.y)) < 0.03)
+    }
+
+    @Test func cameraStaysInTheRoom() throws {
+        var camera = PianoCamera.above(.keys)
+        camera.orbit(200, 40)
+        #expect(camera.turn == -160 && camera.tilt == 90)
+        camera.orbit(0, -200); camera.zoom(100)
+        #expect(camera.tilt == PianoCamera.tilts.lowerBound && camera.distance == PianoCamera.distances.upperBound)
+        for _ in 0..<50 { camera.slide(1, 1) }
+        #expect(abs(camera.x) <= 0.9 && abs(camera.z) <= 0.6)
+        var look = LookLibrary.builtIn[0]
+        look.camera = camera
+        #expect(try JSONDecoder().decode(Look.self, from: JSONEncoder().encode(look)).camera == camera)
+        // What the camera aims at is in the middle of its picture.
+        let place = PianoCamera.places[2].camera, middle = place.view(aspect: 1.5).project(SIMD3(place.x, place.y, place.z)).uv
+        #expect(abs(middle.x - 0.5) < 0.01 && abs(middle.y - 0.5) < 0.01)
     }
 
     @Test func dampersFollowThePedal() {

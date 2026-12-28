@@ -39,6 +39,11 @@ enum CommandLineTool {
             let parts = pair.split(separator: "=").map(String.init)
             if parts.count == 2, let spec = Schema.all(for: look.scene).first(where: { $0.key == parts[0] }), let value = Float(parts[1]) { look.set(spec, value) }
         }
+        // turn,tilt,distance,x,y,z, or the name of a place
+        if let camera = options["camera"] {
+            let v = camera.split(separator: ",").compactMap { Float($0) }
+            look.camera = v.count == 6 ? PianoCamera(turn: v[0], tilt: v[1], distance: v[2], x: v[3], y: v[4], z: v[5]) : PianoCamera.places.first { $0.name.lowercased() == camera.lowercased() }?.camera
+        }
         if options["words"] == nil { for i in look.words.indices { look.words[i].isOn = false } }
         if options["words"] != nil { for i in look.words.indices where [.title, .composer, .chord].contains(look.words[i].kind) { look.words[i].isOn = true } }
 

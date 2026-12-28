@@ -20,6 +20,8 @@ final class MetalCanvas: NSView {
     private var cost = 0.004
     private var isSlow = false
     private var draggedWord: WordItem.Kind?
+    /// Where the mouse was last while it moves the piano's camera, and how far it has gone.
+    private var grip: (point: CGPoint, travel: CGFloat)?
 
     init(model: AppModel) {
         self.model = model
@@ -42,6 +44,8 @@ final class MetalCanvas: NSView {
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+    /// The harness never makes the window active.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { Inspector.isActive }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -123,10 +127,11 @@ final class MetalCanvas: NSView {
         draggedWord = word(at: event)
         if draggedWord != nil { model.panel = .adjust; model.tab = .words }
         if draggedWord == nil, event.clickCount == 2 { window?.toggleFullScreen(nil) }
+        grip = draggedWord == nil && model.look.scene.isReal ? (event.locationInWindow, 0) : nil
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let kind = draggedWord else { return }
+        guard let kind = draggedWord else { return moveCamera(with: event) }
         model.edit { look in
             guard let index = look.words.firstIndex(where: { $0.kind == kind }) else { return }
             look.words[index].x = min(0.98, max(0.02, look.words[index].x + Float(event.deltaX / bounds.width)))
@@ -134,5 +139,42 @@ final class MetalCanvas: NSView {
         }
     }
 
-    override func mouseUp(with event: NSEvent) { draggedWord = nil }
+    override func mouseUp(with event: NSEvent) {
+        draggedWord = nil
+        if let grip, grip.travel > 4 { NSCursor.arrow.set() }
+        grip = nil
+    }
+
+    // MARK: Moving the piano's camera by hand
+
+    private func moveCamera(with event: NSEvent) {
+        guard let last = grip else { return }
+        let point = event.locationInWindow, across = Float(point.x - last.point.x), down = Float(last.point.y - point.y)
+        let travel = last.travel + CGFloat(hypot(across, down))
+        grip = (point, travel)
+        // A click that slips should not move anything.
+        guard travel > 4 else { return }
+        if last.travel <= 4 { Darkroom.shared.warm(); NSCursor.closedHand.set() }
+        if event.modifierFlags.contains(.option) { camera { $0.slide(-across / Float(self.bounds.height), down / Float(self.bounds.height)) } }
+        else { camera { $0.orbit(-across * 0.3, down * 0.3) } }
+    }
+
+    private func camera(_ move: (inout PianoCamera) -> Void) {
+        model.edit { look in
+            var camera = look.camera ?? .above(look.scene)
+            move(&camera)
+            look.camera = camera
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard model.look.scene.isReal, event.scrollingDeltaY != 0 else { return super.scrollWheel(with: event) }
+        let step = Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.004 : 0.06)
+        camera { $0.zoom(exp(-step)) }
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard model.look.scene.isReal else { return super.magnify(with: event) }
+        camera { $0.zoom(exp(-Float(event.magnification))) }
+    }
 }

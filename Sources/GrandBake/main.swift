@@ -1,10 +1,11 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import OMMGrand
 import UniformTypeIdentifiers
 import simd
 
-// Renders the concert grand. Usage: GrandBake still --view overhead --size 1500x1000 --samples 64 --out picture.png [--region x,y,w,h] [--mix 1,1,1]
+// Renders the concert grand. Run without arguments for help.
 
 func option(_ name: String) -> String? {
     let a = CommandLine.arguments
@@ -13,18 +14,18 @@ func option(_ name: String) -> String? {
 }
 func numbers(_ text: String, _ separator: Character) -> [Double] { text.split(separator: separator).compactMap { Double($0) } }
 
-/// A camera's response: a soft toe, a long shoulder, and highlights that lose colour as they clip.
-func develop(_ c: V3) -> V3 {
+/// The same curve as `grandDevelop` in Grand.metal.
+func develop(_ c: SIMD3<Float>) -> SIMD3<Float> {
     let m = max(c.x, max(c.y, c.z), 1e-6)
     func curve(_ x: Float) -> Float { (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14) }
-    let each = V3(curve(c.x), curve(c.y), curve(c.z)), whole = c * (curve(m) / m)
-    return simd_clamp(each * 0.65 + whole * 0.35, V3(repeating: 0), V3(repeating: 1))
+    let each = SIMD3(curve(c.x), curve(c.y), curve(c.z)), whole = c * (curve(m) / m)
+    return simd_clamp(each * 0.65 + whole * 0.35, SIMD3(repeating: 0), SIMD3(repeating: 1))
 }
 
 func writePNG(_ plane: Plane, exposure: Float, to path: String) {
     var bytes = [UInt8](repeating: 255, count: plane.width * plane.height * 4)
     for k in 0..<(plane.width * plane.height) {
-        let c = develop(V3(plane.values[k * 3], plane.values[k * 3 + 1], plane.values[k * 3 + 2]) * exposure)
+        let c = develop(SIMD3(plane.values[k * 3], plane.values[k * 3 + 1], plane.values[k * 3 + 2]) * exposure)
         for i in 0..<3 { bytes[k * 4 + i] = UInt8(min(255, max(0, (c[i] <= 0.0031308 ? c[i] * 12.92 : 1.055 * pow(c[i], 1 / 2.4) - 0.055) * 255 + 0.5))) }
     }
     let image = CGImage(width: plane.width, height: plane.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: plane.width * 4,
@@ -43,31 +44,38 @@ func timed<T>(_ label: String, _ work: () throws -> T) rethrows -> T {
     return result
 }
 
+let assets = URL(fileURLWithPath: option("assets") ?? "Sources/OMMRender/Grand")
+let studio = Studio(shader: assets.appending(path: "Trace.metal"), denoiser: option("denoiser").map { URL(fileURLWithPath: $0) })
+if option("denoiser") != nil, !studio.hasDenoiser { print("The denoiser could not be loaded; pictures will keep some grain.") }
+let views: [(name: String, view: View)] = [("overhead", .overhead), ("keys", .keyboard)]
+
 switch CommandLine.arguments.dropFirst().first {
 case "still":
-    let view = View.all.first { $0.name == option("view") } ?? .overhead
     let size = numbers(option("size") ?? "1500x1000", "x").map { Int($0) }
+    var view = views.first { $0.name == option("view") }?.view ?? .overhead
+    if let around = option("around") { // turn,tilt,distance,x,y,z
+        let v = numbers(around, ",").map { Float($0) }
+        view = .around(SIMD3(v[3], v[4], v[5]), turn: v[0], tilt: v[1], distance: v[2], aspect: Float(size[0]) / Float(size[1]))
+    }
     let region = option("region").map { numbers($0, ",").map { Int($0) } }.map { (x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
-    let tracer = try timed("shader") { try Tracer() }
-    let pressed = Set((option("press") ?? "").split(separator: ",").compactMap { Int($0) })
-    let still = timed("model") { Grand.still() }, moving = Grand.moving(Pose(pressed: pressed, pedal: CommandLine.arguments.contains("--pedal"), hasStrings: !CommandLine.arguments.contains("--bare")))
-    print("triangles", still.indices.count / 3, moving.indices.count / 3)
-    timed("tree") { tracer.load([still, moving]) }
-    let planes = timed("light") { tracer.render(view, width: size[0], height: size[1], region: region, samples: Int(option("samples") ?? "64")!) }
-    let weights = numbers(option("mix") ?? "1,1,1", ",").map { Float($0) }
-    var sum = planes[0]
-    for k in sum.values.indices { sum.values[k] = planes[0].values[k] * weights[0] + planes[1].values[k] * weights[1] + planes[2].values[k] * weights[2] }
-    writePNG(sum, exposure: Float(option("exposure") ?? "1")!, to: option("out") ?? "grand.png")
+    let pressed = Set((option("press") ?? "").split(separator: ",").compactMap { Int($0) }), mix = numbers(option("mix") ?? "1,1,1", ",").map { Float($0) }
+    let picture = try timed("still") {
+        try studio.proof(view, width: size[0], height: size[1], region: region, samples: Int(option("samples") ?? "64")!, pressed: pressed, mix: SIMD3(mix[0], mix[1], mix[2]))
+    }
+    writePNG(picture, exposure: Float(option("exposure") ?? "0.66")!, to: option("out") ?? "grand.png")
 case "bake":
-    let size = numbers(option("size") ?? "3840x2560", "x").map { Int($0) }
-    let out = URL(fileURLWithPath: option("out") ?? "Sources/OMMRender/Grand")
-    for view in View.all where option("view") == nil || option("view") == view.name {
-        try timed(view.name) {
-            try Bake(view: view, width: size[0], height: size[1], samples: Int(option("samples") ?? "768")!, folder: out.appending(path: view.name),
-                     denoiser: option("denoiser").map { URL(fileURLWithPath: $0) }).run()
+    let size = numbers(option("size") ?? "3840x2560", "x").map { Int($0) }, samples = Int(option("samples") ?? "384")!
+    for (name, view) in views where option("view") == nil || option("view") == name {
+        let folder = (option("out").map { URL(fileURLWithPath: $0) } ?? assets).appending(path: name)
+        try timed(name) {
+            if samples == 0 { try studio.maps(view, width: size[0], height: size[1]).writeMaps(to: folder) }
+            else { try studio.develop(view, width: size[0], height: size[1], samples: samples)?.write(to: folder) }
         }
     }
 default:
-    print("GrandBake bake [--view overhead|keys] [--size WxH] [--samples N] [--denoiser PATH] [--out DIR]")
-    print("GrandBake still --view overhead|keys --size WxH --samples N --out FILE")
+    print("""
+    GrandBake still [--view overhead|keys | --around TURN,TILT,DISTANCE,X,Y,Z] [--size WxH] [--samples N] [--region X,Y,W,H] [--press NOTES] [--mix A,B,C] [--exposure E] [--out FILE]
+    GrandBake bake [--view overhead|keys] [--size WxH] [--samples N] [--out DIR]     0 samples rewrites only the maps
+    Both take --denoiser DIR, a folder with the libraries of Open Image Denoise, and --assets DIR.
+    """)
 }

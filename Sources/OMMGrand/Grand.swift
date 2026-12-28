@@ -20,6 +20,7 @@ enum Grand {
         lettering(&m)
         pins(&m)
         bridges(&m)
+        stand(&m)
         ground(&m)
         return m
     }
@@ -42,7 +43,7 @@ enum Grand {
     private static func body(_ m: inout Mesh) {
         let top = Plan.rimTop, w = Plan.rimWidth, r: Float = 0.0032
         // Offsets are to the left of the path, which runs clockwise, so the inside of the case is negative.
-        var profile = [V2(0, -0.16), V2(0, top - r)]
+        var profile = [V2(-0.030, -0.128), V2(-0.003, -0.128), V2(0, -0.125), V2(0, top - r)]
         profile += arc(V2(-r, top - r), r, 0, 90)
         profile += arc(V2(-w + r, top - r), r, 90, 180)
         profile += [V2(-w, top - 0.030)]
@@ -52,7 +53,7 @@ enum Grand {
         // Arms: low at the keys, sweeping up to the rim.
         for s in [Float(-1), 1] {
             let x0 = Plan.halfWidth - 0.092, x1 = Plan.halfWidth
-            m.relief(V2(s < 0 ? -x1 : x0, -0.012) - 0.004, V2(s < 0 ? -x0 : x1, Plan.archY) + 0.004, step: 0.0015, skirt: 0.3, .lacquer, part: 3) { p in
+            m.relief(V2(s < 0 ? -x1 : x0, -0.012) - 0.004, V2(s < 0 ? -x0 : x1, Plan.archY) + 0.004, step: 0.0015, skirt: 0, foot: -0.128, .lacquer, part: 3) { p in
                 let q = V2(abs(p.x), p.y), c = V2((x0 + x1) / 2, (Plan.archY - 0.012) / 2), h = V2((x1 - x0) / 2, (Plan.archY + 0.012) / 2)
                 let e = simd_abs(q - c) - h + 0.010
                 let d = length(simd_max(e, .zero)) + min(max(e.x, e.y), 0) - 0.010
@@ -307,7 +308,7 @@ enum Grand {
             let k = (p.z - top + 0.048) / 0.048
             return V3(p.x, y + (p.y - y) * mix(0.45, 1, (max(0, 1 - pow(max(0, k - 0.35) / 0.65, 2.4))).squareRoot()) , p.z)
         }
-        m.tube([V3(x, y, top - 0.050), V3(x, y - 0.115, top - 0.058)], radius: 0.0028, sides: 10, .maple, part: n)
+        m.tube([V3(x, y, top - 0.050), V3(x, y - 0.115, top - 0.058)], radius: 0.0028, sides: 10, .maple, part: n + 300)
     }
 
     private static func strings(_ m: inout Mesh) {
@@ -321,11 +322,69 @@ enum Grand {
         }
     }
 
+    // MARK: Below the case
+
+    private static func stand(_ m: inout Mesh) {
+        m.box(V3(-0.783, -0.006, -0.172), V3(0.783, Plan.archY + 0.02, -0.122), round: 0.004, .lacquer, part: 20)
+        for (k, at) in [V2(-0.655, 0.150), V2(0.655, 0.150), V2(-0.345, 2.330)].enumerated() {
+            let top: Float = k < 2 ? -0.172 : -0.128
+            func block(_ half: Float, _ a: Float, _ b: Float, _ foot: Float? = nil, _ r: Float = 0.005) {
+                m.box(V3(at.x - half, at.y - half, a), V3(at.x + half, at.y + half, b), round: r, steps: 4, .lacquer, part: 21 + k) { p in
+                    guard let foot else { return p }
+                    let t = (b - p.z) / (b - a)
+                    return V3(at.x + (p.x - at.x) * mix(1, foot, t), at.y + (p.y - at.y) * mix(1, foot, t), p.z)
+                }
+            }
+            block(0.084, top - 0.052, top)
+            block(0.072, top - 0.080, top - 0.050, 0.90)
+            block(0.062, -0.610, top - 0.078, 0.64)
+            block(0.048, -0.640, -0.606)
+            // Double brass wheels under a brass cup.
+            m.lathe([V2(0, 0.034), V2(0.030, 0.034), V2(0.032, 0.030), V2(0.027, 0.006), V2(0.016, 0), V2(0, 0)], at: V3(at, -0.672), .brass, part: 30 + k)
+            for s in [Float(-1), 1] {
+                m.lathe([V2(0, 0), V2(0.026, 0), V2(0.0365, 0.004), V2(0.0385, 0.008), V2(0.0385, 0.019), V2(0.0365, 0.023), V2(0.024, 0.024), V2(0.021, 0.019), V2(0.009, 0.019), V2(0.008, 0.026), V2(0, 0.026)],
+                        at: V3(at.x + s * 0.009, at.y + 0.018, -0.6965), axis: V3(s, 0, 0), sides: 40, .brass, part: 33 + k)
+            }
+        }
+        // Lyre and pedals.
+        let y: Float = 0.315
+        for s in [Float(-1), 1] {
+            m.box(V3(s * 0.068 - 0.018, y - 0.022, -0.610), V3(s * 0.068 + 0.018, y + 0.022, -0.170), round: 0.004, .lacquer, part: 40)
+            m.tube([V3(s * 0.070, y + 0.020, -0.600), V3(s * 0.085, y + 0.420, -0.125)], radius: 0.0065, .lacquer, part: 41)
+        }
+        m.box(V3(-0.155, y - 0.062, -0.662), V3(0.155, y + 0.062, -0.600), round: 0.006, .lacquer, part: 42)
+        for (k, x) in [Float(-0.078), 0, 0.078].enumerated() {
+            m.box(V3(x - 0.0165, y - 0.200, -0.644), V3(x + 0.0165, y - 0.050, -0.633), round: 0.0045, steps: 5, .brass, part: 43 + k) { p in
+                // Broader and lower where the foot rests.
+                let t = min(1, max(0, (y - 0.062 - p.y) / 0.13))
+                return V3(x + (p.x - x) * mix(0.62, 1.12, smoothstep(0.1, 0.9, t)), p.y, p.z - 0.012 * t * t + 0.010 * sin(.pi * t))
+            }
+            m.tube([V3(x * 0.5, y, -0.605), V3(x * 0.5, y, -0.165)], radius: 0.0022, sides: 8, .brass, part: 46 + k)
+        }
+        // Name inlaid in the fallboard.
+        let size = V2(0.200, 0.030), scale: Float = 5000, w = Int(size.x * scale), h = Int(size.y * scale)
+        var ink = [UInt8](repeating: 0, count: w * h)
+        ink.withUnsafeMutableBytes { raw in
+            let g = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+            let font = CTFontCreateWithName("Copperplate" as CFString, 92, nil)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: "OH MY MIDI", attributes: [.init(kCTFontAttributeName as String): font, .init(kCTKernAttributeName as String): 14,
+                                                                                                        .init(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1)]))
+            g.textPosition = CGPoint(x: (CGFloat(w) - CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) + 14) / 2, y: 44)
+            CTLineDraw(line, g)
+        }
+        let letters = ink
+        m.relief(-size / 2, size / 2, step: 0.00032, skirt: 0, .brass, part: 50, place: { p in V3(p.x, 0.2015 + (0.092 + p.y - 0.01) * 0.17 - 0.0003, 0.092 + p.y) }) { p in
+            let u = Int((p.x + size.x / 2) * scale), v = Int((size.y / 2 - p.y) * scale)
+            guard u >= 0, v >= 0, u < w, v < h else { return V2(1, 0) }
+            return V2(0.5 - Float(letters[v * w + u]) / 255, 0)
+        }
+    }
+
     // MARK: Room
 
     private static func ground(_ m: inout Mesh) {
         let z: Float = -0.735
-        m.append([V3(-6, -5, z), V3(6, -5, z), V3(6, 8, z), V3(-6, 8, z)], [V3](repeating: V3(0, 0, 1), count: 4), [0, 1, 2, 0, 2, 3], .floor)
+        m.append([V3(-40, -40, z), V3(40, -40, z), V3(40, 40, z), V3(-40, 40, z)], [V3](repeating: V3(0, 0, 1), count: 4), [0, 1, 2, 0, 2, 3], .floor)
         // Underside, so no light comes up through the instrument.
         let bottom = Outline(Plan.inset(Plan.rim, 0.010))
         m.relief(V2(-0.79, -0.01), V2(0.79, 2.74), step: 0.02, skirt: 0, .darkWood, part: 9) { p in V2(p.y < Plan.archY + 0.01 ? max(abs(p.x) - 0.78, -p.y) : bottom(p), -0.12) }
@@ -342,6 +401,9 @@ enum Grand {
             return V2(d, -0.212 - 0.016 * exp(-pow(r / 0.16, 2)) - 0.004 * exp(-fold * 26) - (0.030 - max(0, 0.0009 - k * k).squareRoot()) * 0.8)
         }
         m.box(V3(c.x - 0.385, c.y - 0.185, -0.345), V3(c.x + 0.385, c.y + 0.185, -0.292), round: 0.004, .lacquer, part: 12)
+        for sx in [Float(-1), 1] { for sy in [Float(-1), 1] {
+            m.box(V3(c.x + sx * 0.345 - 0.021, c.y + sy * 0.150 - 0.021, -0.735), V3(c.x + sx * 0.345 + 0.021, c.y + sy * 0.150 + 0.021, -0.343), round: 0.003, .lacquer, part: 14)
+        } }
         for s in [Float(-1), 1] {
             m.tube([V3(c.x + s * 0.385, c.y, -0.320), V3(c.x + s * 0.412, c.y, -0.320)], radius: 0.006, .nickel, part: 3)
             m.lathe([V2(0.024, 0), V2(0.026, 0.004), V2(0.026, 0.018), V2(0.022, 0.022), V2(0, 0.022)], at: V3(c.x + s * 0.410, c.y, -0.320), axis: V3(s, 0, 0), .lacquer, part: 13)

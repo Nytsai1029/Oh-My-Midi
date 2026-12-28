@@ -3,27 +3,38 @@ import Foundation
 import ImageIO
 import Metal
 import OMMCore
+import OMMGrand
 import simd
 
-/// The prepared pictures of the concert grand from one camera. The files are made by GrandBake; docs/GRAND.md describes them.
+/// The prepared pictures of the concert grand from one camera. docs/GRAND.md describes them.
 final class GrandPictures {
-    struct Plan: Decodable {
-        struct Wire: Decodable { var note: Int; var from: [Float]; var to: [Float]; var radius: Float; var wound: Bool }
-        struct Key: Decodable { var note: Int; var rect: [Float] }
-        var width: Int, height: Int, range: Float, gain: Float, keyFront: Float, keyBack: Float
-        var strings: [Wire], keys: [Key]
+    /// Mirrors GrandString in Grand.metal.
+    struct Wire {
+        var from: SIMD2<Float>, to: SIMD2<Float>
+        var radii: SIMD2<Float>, depths: SIMD2<Float>
+        var length: Float, wound: Float, note: Int32, unused: Float = 0
     }
-    struct Wire { var from: SIMD2<Float>, to: SIMD2<Float>, radius: Float, note: Int32, wound: Float, unused: Float = 0 }
 
-    let plan: Plan
+    let sheet: Sheet
     let wires: MTLBuffer
-    let lights: [MTLTexture], bare: MTLTexture, albedo: MTLTexture, down: [MTLTexture]
-    let near: MTLTexture, keys: MTLTexture
+    let lights: [MTLTexture], albedo: MTLTexture
+    /// Missing while a picture is still developing.
+    let bare: MTLTexture?, down: [MTLTexture]?
+    let near: MTLTexture, keys: MTLTexture, pressed: MTLTexture?
 
-    private init(_ folder: URL, small: Bool, gpu: RenderContext) throws {
-        plan = try JSONDecoder().decode(Plan.self, from: Data(contentsOf: folder.appending(path: "plan.json")))
-        let list = plan.strings.map { Wire(from: SIMD2($0.from[0], $0.from[1]), to: SIMD2($0.to[0], $0.to[1]), radius: $0.radius, note: Int32($0.note), wound: $0.wound ? 1 : 0) }
-        wires = list.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
+    static let assets = RenderContext.shaderDirectory.deletingLastPathComponent().appending(path: "Grand")
+
+    private static func wires(_ sheet: Sheet, _ gpu: RenderContext) -> MTLBuffer {
+        let list = sheet.wires.map {
+            Wire(from: SIMD2($0.from[0], $0.from[1]), to: SIMD2($0.to[0], $0.to[1]), radii: SIMD2($0.radii[0], $0.radii[1]), depths: SIMD2($0.depths[0], $0.depths[1]),
+                 length: $0.length, wound: $0.wound ? 1 : 0, note: Int32($0.note))
+        }
+        return list.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: max(48, $0.count))! }
+    }
+
+    init(folder: URL, small: Bool, gpu: RenderContext) throws {
+        sheet = try JSONDecoder().decode(Sheet.self, from: Data(contentsOf: folder.appending(path: "plan.json")))
+        wires = Self.wires(sheet, gpu)
         let names = ["light0", "light1", "light2", "bare", "albedo", "down0", "down1", "down2", "down3"]
         var loaded = [MTLTexture?](repeating: nil, count: names.count)
         let lock = NSLock()
@@ -39,17 +50,54 @@ final class GrandPictures {
         guard !loaded.contains(where: { $0 == nil }) else { throw CocoaError(.fileReadCorruptFile) }
         let all = loaded.map { $0! }
         lights = Array(all[0..<3]); bare = all[3]; albedo = all[4]; down = Array(all[5...])
-        near = try Self.map(folder.appending(path: "near.bin"), plan.width / 4, plan.height / 4, .rgba8Uint, 4, gpu)
-        keys = try Self.map(folder.appending(path: "keys.bin"), plan.width, plan.height, .r8Uint, 1, gpu)
+        func bytes(_ name: String) throws -> [UInt8] { try [UInt8]((Data(contentsOf: folder.appending(path: name)) as NSData).decompressed(using: .lzfse) as Data) }
+        near = try Self.map(bytes("near.bin"), sheet.width / 4, sheet.height / 4, .rgba8Uint, 4, gpu)
+        keys = try Self.map(bytes("keys.bin"), sheet.width, sheet.height, .r8Uint, 1, gpu)
+        pressed = try Self.map(bytes("pressed.bin"), sheet.width, sheet.height, .rgba8Uint, 4, gpu)
     }
 
-    private static func map(_ url: URL, _ width: Int, _ height: Int, _ format: MTLPixelFormat, _ bytes: Int, _ gpu: RenderContext) throws -> MTLTexture {
-        let data = try (Data(contentsOf: url) as NSData).decompressed(using: .lzfse) as Data
+    /// Straight from the studio, without a detour over files.
+    init(_ negative: Negative, gpu: RenderContext) throws {
+        sheet = negative.sheet
+        wires = Self.wires(sheet, gpu)
+        var made: [String: MTLTexture] = [:]
+        for (name, plane, code) in negative.pictures {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgb10a2Unorm, width: plane.width, height: plane.height, mipmapped: false)
+            let flat = gpu.device.makeTexture(descriptor: descriptor)!
+            Negative.packed(plane, code).withUnsafeBytes { flat.replace(region: MTLRegionMake2D(0, 0, plane.width, plane.height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: plane.width * 4) }
+            made[name] = Self.finished(flat, gpu)
+        }
+        lights = (0..<3).map { made["light\($0)"]! }
+        albedo = made["albedo"]!
+        bare = made["bare"]
+        down = negative.down == nil ? nil : (0..<Studio.states).map { made["down\($0)"]! }
+        near = try Self.map(negative.near, sheet.width / 4, sheet.height / 4, .rgba8Uint, 4, gpu)
+        keys = try Self.map(negative.keys, sheet.width, sheet.height, .r8Uint, 1, gpu)
+        pressed = try negative.pressed.map { try Self.map($0, negative.sheet.width, negative.sheet.height, .rgba8Uint, 4, gpu) }
+    }
+
+    private static func map(_ data: [UInt8], _ width: Int, _ height: Int, _ format: MTLPixelFormat, _ bytes: Int, _ gpu: RenderContext) throws -> MTLTexture {
         guard data.count == width * height * bytes else { throw CocoaError(.fileReadCorruptFile) }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width, height: height, mipmapped: false)
         let texture = gpu.device.makeTexture(descriptor: descriptor)!
         data.withUnsafeBytes { texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: width * bytes) }
         return texture
+    }
+
+    /// Copies a picture into the form the GPU samples fastest, with smaller versions of itself. It compresses textures it may only read.
+    private static func finished(_ source: MTLTexture, _ gpu: RenderContext) -> MTLTexture {
+        let packed = gpu.texture(source.width, source.height, .rgb10a2Unorm, mips: true), readOnly = gpu.texture(source.width, source.height, .rgb10a2Unorm, mips: true, usage: .shaderRead)
+        let commands = gpu.queue.makeCommandBuffer()!, encoder = commands.makeComputeCommandEncoder()!
+        encoder.dispatch(gpu.compute("Grand", "grandPack"), textures: [packed, source])
+        encoder.endEncoding()
+        let blit = commands.makeBlitCommandEncoder()!
+        blit.generateMipmaps(for: packed)
+        blit.copy(from: packed, to: readOnly)
+        blit.optimizeContentsForGPUAccess(texture: readOnly)
+        blit.endEncoding()
+        commands.commit()
+        commands.waitUntilCompleted()
+        return readOnly
     }
 
     private static func picture(_ url: URL, small: Bool, gpu: RenderContext) throws -> MTLTexture {
@@ -65,20 +113,7 @@ final class GrandPictures {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Unorm, width: width, height: height, mipmapped: false)
         let wide = gpu.device.makeTexture(descriptor: descriptor)!
         wide.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: context.data!, bytesPerRow: width * 8)
-        let packed = gpu.texture(width, height, .rgb10a2Unorm, mips: true)
-        let commands = gpu.queue.makeCommandBuffer()!, encoder = commands.makeComputeCommandEncoder()!
-        encoder.dispatch(gpu.compute("Grand", "grandPack"), textures: [packed, wide])
-        encoder.endEncoding()
-        // The GPU compresses textures it may only read, which makes sampling them cheaper.
-        let readOnly = gpu.texture(width, height, .rgb10a2Unorm, mips: true, usage: .shaderRead)
-        let blit = commands.makeBlitCommandEncoder()!
-        blit.generateMipmaps(for: packed)
-        blit.copy(from: packed, to: readOnly)
-        blit.optimizeContentsForGPUAccess(texture: readOnly)
-        blit.endEncoding()
-        commands.commit()
-        commands.waitUntilCompleted()
-        return readOnly
+        return finished(wide, gpu)
     }
 
     // MARK: Shared copies. A full set takes about 480 MB, so only scenes in use keep one.
@@ -88,44 +123,52 @@ final class GrandPictures {
     nonisolated(unsafe) private static var cache: [String: Weak] = [:]
     private static let loader = DispatchQueue(label: "grand.pictures", qos: .userInitiated)
 
-    static func available(_ view: String, small: Bool) -> GrandPictures? {
-        lock.lock(); defer { lock.unlock() }
-        return cache["\(view).\(small)"]?.value
-    }
+    /// One of the two views that ship with the app.
     static func load(_ view: String, small: Bool, gpu: RenderContext) -> GrandPictures {
         loader.sync {
-            if let ready = available(view, small: small) { return ready }
-            let folder = RenderContext.shaderDirectory.deletingLastPathComponent().appending(path: "Grand/\(view)")
-            let pictures: GrandPictures
-            do { pictures = try GrandPictures(folder, small: small, gpu: gpu) } catch { fatalError("The pictures in \(folder.path) cannot be read: \(error)") }
+            let key = "\(view).\(small)"
+            lock.lock()
+            let ready = cache[key]?.value
+            lock.unlock()
+            if let ready { return ready }
+            let folder = assets.appending(path: view), pictures: GrandPictures
+            do { pictures = try GrandPictures(folder: folder, small: small, gpu: gpu) } catch { fatalError("The pictures in \(folder.path) cannot be read: \(error)") }
             lock.lock(); defer { lock.unlock() }
             let box = Weak()
             box.value = pictures
-            cache["\(view).\(small)"] = box
+            cache[key] = box
             return pictures
         }
     }
 }
 
-/// A real instrument from above. As a stage scene it shows the whole piano; as a roll it shows the keyboard, with notes coming in over the strings.
+/// A real instrument. As a stage scene it shows the whole piano; as a roll it looks at the keyboard, with notes coming in over the strings.
+/// From above it uses pictures that ship with the app. Any other camera goes to the darkroom.
 class GrandScene: SceneRenderer {
     private struct Info {
         var origin = SIMD2<Float>(), dx = SIMD2<Float>(), dy = SIMD2<Float>()
         var toX = SIMD2<Float>(), toY = SIMD2<Float>(), shift = SIMD2<Float>()
-        var along = SIMD2<Float>(), across = SIMD2<Float>(), picture = SIMD2<Float>()
-        var light = SIMD4<Float>(), play = SIMD4<Float>(), code = SIMD4<Float>(), bars = SIMD4<Float>(), scale = SIMD4<Float>()
+        var picture = SIMD2<Float>(), isFolded: Float = 0, fade: Float = 0
+        var light = SIMD4<Float>(), play = SIMD4<Float>(), code = SIMD4<Float>(), bars = SIMD4<Float>(), path = SIMD4<Float>()
+        var eye = SIMD4<Float>(), right = SIMD4<Float>(), up = SIMD4<Float>(), forward = SIMD4<Float>()
     }
     private struct KeyState { var color = SIMD4<Float>(), press: Float = 0, lift: Float = 0, swing: Float = 0, light: Float = 0 }
-    private struct Place { var back = SIMD2<Float>(), half: Float = 0, black: Float = -1 }
 
     private let gpu: RenderContext
     private let lumen: Lumen
-    private var pictures: GrandPictures?, viewName = ""
+    private var pictures: GrandPictures?, shown = ""
     private var linear: MTLTexture?
     private var readyAt: Double?
     private let gate = NSLock()
     private var arriving: GrandPictures?
-    private var isLoading = false
+    private var isLoading = false, usesDarkroom = false
+    private lazy var nothing: MTLTexture = {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 1, height: 1, mipmapped: false)
+        let texture = gpu.device.makeTexture(descriptor: descriptor)!
+        var half = SIMD4<Float16>(0.5, 0.5, 0.5, 1)
+        texture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &half, bytesPerRow: 8)
+        return texture
+    }()
 
     var isRoll: Bool { false }
 
@@ -133,41 +176,76 @@ class GrandScene: SceneRenderer {
         self.gpu = gpu
         lumen = Lumen(gpu)
     }
+    deinit { if usesDarkroom { Darkroom.shared.leave() } }
 
-    /// Stills wait for the pictures. On screen the lights come up once they have arrived.
-    private func prepare(_ view: String, _ c: SceneContext) -> Bool {
+    /// Finds the pictures for this frame. Stills wait for finished ones; on screen the lights come up once there is something to show.
+    private func prepare(_ c: SceneContext, isTall: Bool) -> Bool {
         let small = max(c.size.x, c.size.y) < 900
-        if viewName != view { pictures = nil; readyAt = nil; viewName = view }
-        if pictures != nil { return true }
-        if c.isStill { pictures = GrandPictures.load(view, small: small, gpu: gpu); readyAt = -100; return true }
+        if let camera = c.input.look.camera {
+            let aspect = c.size.x / c.size.y, shape: (Int, Int) = aspect > 1.2 ? (3, 2) : aspect > 0.83 ? (1, 1) : (2, 3)
+            let view = camera.view(aspect: Float(shape.0) / Float(shape.1))
+            // About as large as the window or the export, in steps, so that resizing seldom asks for a new one.
+            let need = max(c.size.x / Float(shape.0), c.size.y / Float(shape.1)) * (shape == (1, 1) ? 0.45 : 1) * 0.85
+            let unit = small ? 200 : [640, 800, 960].first { Float($0) >= need } ?? 1280, side = shape == (1, 1) ? unit * 9 / 4 : unit
+            let order = Darkroom.Order(view: view, width: shape.0 * side / 4 * 4, height: shape.1 * side / 4 * 4, samples: small ? 24 : 64)
+            if c.isStill {
+                if shown != order.name { pictures = try? Darkroom.shared.develop(order, gpu: gpu); shown = order.name }
+                readyAt = -100
+                return pictures != nil
+            }
+            usesDarkroom = true
+            if let latest = Darkroom.shared.show(order, gpu: gpu) {
+                if pictures == nil || readyAt == nil { readyAt = c.input.wall }
+                pictures = latest
+                shown = order.name
+            }
+            return pictures != nil
+        }
+        if usesDarkroom { Darkroom.shared.leave(); usesDarkroom = false }
+        // The keyboard close-up has no height to spare, so squarer pictures show the whole instrument instead, keys at the bottom.
+        let name = isRoll && !isTall ? "keys" : "overhead"
+        if shown == name, pictures != nil { return true }
+        if c.isStill { pictures = GrandPictures.load(name, small: small, gpu: gpu); shown = name; readyAt = -100; return true }
         gate.lock(); defer { gate.unlock() }
-        if let arriving { pictures = arriving; self.arriving = nil; isLoading = false; readyAt = c.input.wall; return true }
+        if let arriving {
+            pictures = arriving
+            self.arriving = nil
+            isLoading = false
+            shown = name
+            readyAt = readyAt ?? c.input.wall
+            return true
+        }
         if !isLoading {
             isLoading = true
             let gpu = gpu
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let loaded = GrandPictures.load(view, small: small, gpu: gpu)
+                let loaded = GrandPictures.load(name, small: small, gpu: gpu)
                 guard let self else { return }
                 self.gate.lock(); self.arriving = loaded; self.gate.unlock()
             }
         }
-        return false
+        return pictures != nil
     }
 
     func draw(_ c: SceneContext, into target: MTLTexture) {
-        // The keyboard close-up has no height to spare, so squarer pictures show the whole instrument instead, keys at the bottom.
         let isTall = c.size.x < c.size.y * (isRoll ? 1.25 : 1)
-        guard prepare(isRoll && !isTall ? "keys" : "overhead", c), let pictures else {
+        guard prepare(c, isTall: isTall), let pictures else {
             c.commands.pass([target], clear: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)) { _ in }
             return
         }
         if linear?.width != target.width || linear?.height != target.height { linear = gpu.texture(target.width, target.height) }
         let linear = linear!
-        var info = place(c, pictures, isTall: isTall)
-        info.scale.w = Float(min(1, max(0, (c.input.wall - (readyAt ?? 0)) / 0.7)))
+        var info = place(c, pictures)
+        info.fade = Float(min(1, max(0, (c.input.wall - (readyAt ?? 0)) / 0.7)))
         var hands = hands(c)
-        var places = keyPlaces(info, pictures)
-        let notes = isRoll ? c.field.window(from: info.bars.w > 0 ? c.time - Double(info.bars.x) * 1.1 : c.time, to: info.bars.w > 0 ? c.time : c.time + Double(info.bars.x) * 1.1) : 0..<0
+        // Until there are pictures of pressed keys, the keys stay up.
+        if pictures.pressed == nil { for k in hands.indices { hands[k].press = 0 } }
+        var places = (0..<128).map { pitch -> SIMD4<Float> in
+            let note = pitch - 20
+            return (1...88).contains(note) ? SIMD4(Keys.x(note), Keys.halfWidth(note), Keys.isBlack(note) ? 1 : 0, 0) : SIMD4(0, 0, -1, 0)
+        }
+        let look = Double(info.bars.x) * 1.1
+        let notes = isRoll ? c.field.window(from: info.bars.w > 0 ? c.time - look : c.time, to: info.bars.w > 0 ? c.time : c.time + look) : 0..<0
 
         func bind(_ encoder: MTLRenderCommandEncoder, _ extent: SIMD2<Float>) {
             var extent = extent
@@ -180,7 +258,8 @@ class GrandScene: SceneRenderer {
             encoder.setFragmentBytes(&hands, length: length, index: 5)
             encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
         }
-        func usePlaces(_ encoder: MTLRenderCommandEncoder) { encoder.setVertexBytes(&places, length: MemoryLayout<Place>.stride * places.count, index: 6) }
+        func usePlaces(_ encoder: MTLRenderCommandEncoder) { encoder.setVertexBytes(&places, length: 16 * places.count, index: 6) }
+        let wireCount = pictures.sheet.wires.count
 
         lumen.resize(c.size)
         c.frame.lightExtent = lumen.extent
@@ -188,7 +267,7 @@ class GrandScene: SceneRenderer {
             bind(encoder, lumen.extent)
             encoder.setRenderPipelineState(gpu.render("Grand", "grandWireLightVertex", "grandWireLight", formats: Lumen.formats))
             encoder.setVertexBuffer(pictures.wires, offset: 0, index: 0)
-            encoder.quads(pictures.plan.strings.count)
+            encoder.quads(wireCount)
             usePlaces(encoder)
             if !notes.isEmpty {
                 var every = Int32(-1)
@@ -208,8 +287,9 @@ class GrandScene: SceneRenderer {
             encoder.setFragmentTexture(pictures.albedo, index: 4)
             encoder.setFragmentTexture(pictures.near, index: 5)
             encoder.setFragmentTexture(pictures.keys, index: 6)
-            encoder.setFragmentTexture(pictures.bare, index: 7)
-            for k in 0..<4 { encoder.setFragmentTexture(pictures.down[k], index: 8 + k) }
+            encoder.setFragmentTexture(pictures.bare ?? nothing, index: 7)
+            for k in 0..<4 { encoder.setFragmentTexture(pictures.down?[k] ?? nothing, index: 8 + k) }
+            encoder.setFragmentTexture(pictures.pressed ?? pictures.near, index: 12)
             encoder.setRenderPipelineState(gpu.render("Grand", "fullscreenVertex", "grandBackdrop"))
             encoder.fullscreen()
 
@@ -217,12 +297,12 @@ class GrandScene: SceneRenderer {
             var margin: Float = 1.5
             encoder.setVertexBytes(&margin, length: 4, index: 6)
             encoder.setRenderPipelineState(gpu.render("Grand", "grandWireVertex", "grandWireFragment", blend: .add))
-            encoder.quads(pictures.plan.strings.count)
+            if pictures.bare != nil { encoder.quads(wireCount) }
             if info.play.y > 0 {
                 margin = 26 * c.frame.scale
                 encoder.setVertexBytes(&margin, length: 4, index: 6)
                 encoder.setRenderPipelineState(gpu.render("Grand", "grandWireVertex", "grandGlowFragment", blend: .add))
-                encoder.quads(pictures.plan.strings.count)
+                encoder.quads(wireCount)
             }
 
             usePlaces(encoder)
@@ -251,40 +331,49 @@ class GrandScene: SceneRenderer {
 
     // MARK: Framing
 
-    private func place(_ c: SceneContext, _ pictures: GrandPictures, isTall: Bool) -> Info {
-        let p = c.params, plan = pictures.plan, picture = SIMD2(Float(plan.width), Float(plan.height))
-        let isKeys = isRoll && !isTall
+    private func place(_ c: SceneContext, _ pictures: GrandPictures) -> Info {
+        let p = c.params, sheet = pictures.sheet, picture = SIMD2(Float(sheet.width), Float(sheet.height))
+        let isShipped = shown == "keys" || shown == "overhead", isKeys = shown == "keys"
+        // Only the overhead picture may have to stand on its keyboard; the darkroom makes tall ones to measure.
+        let isTurned = shown == "overhead" && c.size.x < c.size.y * (isRoll ? 1.25 : 1)
+        func three(_ v: [Float], _ w: Float = 0) -> SIMD4<Float> { SIMD4(v[0], v[1], v[2], w) }
         var info = Info()
         info.picture = picture
-        // How far the screen's axes run in the picture. Tall screens turn the instrument to stand on its keyboard.
-        let wide = isTall ? SIMD2(picture.y, picture.x) : picture
+        info.eye = three(sheet.eye); info.right = three(sheet.right, sheet.spread[0]); info.up = three(sheet.up, sheet.spread[1]); info.forward = three(sheet.forward)
+        info.isFolded = shown == "overhead" ? 1 : 0
+
+        let wide = isTurned ? SIMD2(picture.y, picture.x) : picture
         var zoom = max(c.size.x / wide.x, c.size.y / wide.y)
-        // Never cut into the keyboard, or into the piano. Beyond the picture's edge the floor goes on.
-        if isKeys { zoom = min(zoom, c.size.x / (wide.x * 0.83)) }
-        else if isTall { zoom = min(zoom, c.size.y / (wide.y * 0.93), c.size.x / (wide.x * 0.76)) }
-        else { zoom = min(zoom, c.size.x / (wide.x * 0.93), c.size.y / (wide.y * 0.76)) }
+        if isShipped {
+            // Never cut into the keyboard, or into the piano. Beyond the picture's edge the floor goes on.
+            if isKeys { zoom = min(zoom, c.size.x / (wide.x * 0.83)) }
+            else if isTurned { zoom = min(zoom, c.size.y / (wide.y * 0.93), c.size.x / (wide.x * 0.76)) }
+            else { zoom = min(zoom, c.size.x / (wide.x * 0.93), c.size.y / (wide.y * 0.76)) }
+        }
         var middle = wide / 2
-        if isRoll {
-            let visible = c.size / zoom
+        let wall = Float(c.input.wall)
+        let sway = SIMD2(sin(wall * 0.043) + 0.5 * sin(wall * 0.071 + 1), sin(wall * 0.057 + 2) + 0.5 * sin(wall * 0.031)) / 1.5
+        if isKeys {
+            let visible = c.size / zoom, front = 0.5 + 0.5 * (0.405 - Keys.front) / (sheet.spread[1] * 3.4)
             // Wide pictures lose height, so they come in closer to the keys.
-            if isKeys { middle.y = wide.y - visible.y / 2 - max(0, (1 - plan.keyFront) * wide.y - 0.055 * visible.y) * smoothstep(wide.y, wide.y * 0.6, visible.y) }
-        } else {
+            middle.y = wide.y - visible.y / 2 - max(0, (1 - front) * wide.y - 0.055 * visible.y) * smoothstep(wide.y, wide.y * 0.6, visible.y)
+        } else if !isShipped {
+            // Room to drift in, for scenes that do.
+            if !isRoll { zoom *= 1 + 0.035 * p[2]; middle += sway * p[2] * wide.x * 0.0085 }
+        } else if !isRoll {
             zoom *= p[0]
-            let visible = c.size / zoom, slack = simd_max((wide - visible) / 2, .zero)
-            let wall = Float(c.input.wall), drift = p[2]
-            let sway = SIMD2(sin(wall * 0.043) + 0.5 * sin(wall * 0.071 + 1), sin(wall * 0.057 + 2) + 0.5 * sin(wall * 0.031)) / 1.5
-            let along = SIMD2<Float>(isTall ? 0 : 1, isTall ? -1 : 0)
-            middle += along * slack * (p[1] * 2 - 1) + sway * drift * simd_min(slack, SIMD2(repeating: wide.x * 0.03))
+            let visible = c.size / zoom, slack = simd_max((wide - visible) / 2, .zero), along = SIMD2<Float>(isTurned ? 0 : 1, isTurned ? -1 : 0)
+            middle += along * slack * (p[1] * 2 - 1) + sway * p[2] * simd_min(slack, SIMD2(repeating: wide.x * 0.03))
             middle = simd_clamp(middle, wide / 2 - slack, wide / 2 + slack)
         }
         // The bench runs out of the picture on the player's side, so extra floor goes to the tail's side.
-        if !isKeys {
+        if shown == "overhead" {
             let visible = c.size / zoom
-            if !isTall, visible.x > wide.x { middle.x = visible.x / 2 }
-            if isTall, visible.y > wide.y { middle.y = wide.y - visible.y / 2 }
+            if !isTurned, visible.x > wide.x { middle.x = visible.x / 2 }
+            if isTurned, visible.y > wide.y { middle.y = wide.y - visible.y / 2 }
         }
         let corner = middle - c.size / zoom / 2
-        if isTall {
+        if isTurned {
             // Screen x runs from bass to treble, which is down the picture; screen y runs from tail to keys, which is towards its left.
             info.origin = SIMD2(1 - corner.y / picture.x, corner.x / picture.y)
             info.dx = SIMD2(0, 1 / zoom / picture.y)
@@ -292,7 +381,6 @@ class GrandScene: SceneRenderer {
             info.toX = SIMD2(0, -picture.x * zoom)
             info.toY = SIMD2(picture.y * zoom, 0)
             info.shift = SIMD2(-corner.x * zoom, (picture.x - corner.y) * zoom)
-            info.along = SIMD2(0, -1); info.across = SIMD2(1, 0)
         } else {
             info.origin = corner / picture
             info.dx = SIMD2(1 / zoom / picture.x, 0)
@@ -300,37 +388,35 @@ class GrandScene: SceneRenderer {
             info.toX = SIMD2(picture.x * zoom, 0)
             info.toY = SIMD2(0, picture.y * zoom)
             info.shift = -corner * zoom
-            info.along = isKeys ? SIMD2(0, -1) : SIMD2(1, 0)
-            info.across = isKeys ? SIMD2(1, 0) : SIMD2(0, 1)
         }
         let l = isRoll ? 4 : 3
         info.light = SIMD4(p[l], p[l + 1], p[l + 2], p[l + 3])
-        info.play = SIMD4(p[l + 4], p[l + 5], p[l + 6], c.frame.s.0.x)
-        // Halfway between the back of the keys and the hammers.
-        let end = isKeys ? 1 - plan.keyBack : plan.keyBack
-        info.code = SIMD4(log2(1 + plan.gain * plan.range), plan.gain, end + 0.05, isKeys ? 1 : 0)
+        info.play = SIMD4(pictures.bare == nil ? 0 : p[l + 4], p[l + 5], p[l + 6], c.frame.s.0.x)
+        info.code = SIMD4(log2(1 + Film.gain * Film.range), Film.gain, Keys.back, Keys.front)
         let isRising = isRoll && (p[0] > 0.5 || c.frame.isLive > 0)
         info.bars = isRoll ? SIMD4(p[1], p[2], p[3], isRising ? 1 : 0) : SIMD4(1, 1, 0, 0)
-        // Whole keyboard: 52 white keys of 23.57 mm.
-        let first = plan.keys[0].rect, last = plan.keys[87].rect
-        let span = isKeys ? (last[2] - first[0]) * picture.x * zoom : (last[3] - first[1]) * picture.y * zoom
-        info.scale.x = span / 1.2257
-        let back = isKeys ? SIMD2(0.5, plan.keyBack) : SIMD2(plan.keyBack, 0.5)
-        let strike = info.toX * back.x + info.toY * back.y + info.shift
-        info.scale.y = info.along.y < 0 ? max(strike.y, 1) : max(c.size.x - strike.x, 1)
-        return info
-    }
 
-    private func keyPlaces(_ info: Info, _ pictures: GrandPictures) -> [Place] {
-        var places = [Place](repeating: Place(), count: 128)
-        let isKeys = info.code.w > 0
-        for key in pictures.plan.keys {
-            let r = key.rect, black = [1, 3, 6, 8, 10].contains((key.note + 20) % 12)
-            let back = isKeys ? SIMD2((r[0] + r[2]) / 2, pictures.plan.keyBack) : SIMD2(pictures.plan.keyBack, (r[1] + r[3]) / 2)
-            let half = isKeys ? (r[2] - r[0]) / 2 * simd_length(info.toX) : (r[3] - r[1]) / 2 * simd_length(info.toY)
-            places[key.note + 20] = Place(back: info.toX * back.x + info.toY * back.y + info.shift, half: half, black: black ? 1 : 0)
+        // Notes travel on a plane that rises from the back of the keys and turns to face the camera.
+        let slope = max(0, min(.pi / 2, atan2(sheet.forward[1], -sheet.forward[2])))
+        let run = SIMD2(cos(slope), sin(slope))
+        func screen(_ x: Float, _ far: Float) -> SIMD2<Float> {
+            let q = SIMD3<Float>(x, Keys.back + run.x * far, 0.012 + run.y * far) - SIMD3(sheet.eye[0], sheet.eye[1], sheet.eye[2])
+            func dot3(_ v: [Float]) -> Float { q.x * v[0] + q.y * v[1] + q.z * v[2] }
+            let z = max(0.02, dot3(sheet.forward)), uv = SIMD2(0.5 + 0.5 * dot3(sheet.right) / z / sheet.spread[0], 0.5 - 0.5 * dot3(sheet.up) / z / sheet.spread[1])
+            return info.toX * uv.x + info.toY * uv.y + info.shift
         }
-        return places
+        // They start where they leave the picture, or fade in after two and a half metres.
+        var far: Float = 0.05
+        while far < 2.5 {
+            let isOut = [Float(-0.5), 0, 0.5].allSatisfy { x in
+                let q = screen(x, far)
+                return q.x < 0 || q.y < 0 || q.x > c.size.x || q.y > c.size.y
+            }
+            if isOut { break }
+            far += 0.02
+        }
+        info.path = SIMD4(run.x, run.y, far, far >= 2.5 ? 1 : 0)
+        return info
     }
 
     // MARK: Playing

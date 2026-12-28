@@ -21,6 +21,7 @@ enum Inspector {
             window.collectionBehavior = [.canJoinAllApplications, .auxiliary]
             window.orderBack(nil)
         }
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { drawUnseen(model) }
         Task { @MainActor in
             for step in steps {
                 let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
@@ -33,7 +34,7 @@ enum Inspector {
     @MainActor private static func run(_ name: String, _ value: String, _ model: AppModel, _ folder: URL) async {
         switch name {
         case "wait": try? await Task.sleep(for: .seconds(Double(value) ?? 1))
-        case "shot": capture(to: folder.appending(path: value + ".png"))
+        case "shot": capture(to: folder.appending(path: value + ".png"), isLight: model.look.palette.isLight)
         case "mode": model.set(value == "roll" ? .roll : .stage)
         case "look": if let look = LookLibrary.builtIn.first(where: { $0.name == value }) { model.apply(look) }
         case "panel": model.panel = value == "adjust" ? .adjust : value == "export" ? .export : nil
@@ -139,9 +140,25 @@ enum Inspector {
             getrusage(RUSAGE_SELF, &after)
             func seconds(_ r: rusage) -> Double { Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
             print("CPU \(value): \(Int((seconds(after) - seconds(before)) / 2 * 100))% of one core")
+        case "camera": model.setCamera(AppModel.cameraPlaces.firstIndex(of: value) ?? 0)
+        case "developed": // waits until the piano's picture is finished, and says how long that took
+            let started = Date.now
+            waits = []
+            while model.developing != nil || Date.now.timeIntervalSince(started) < 1, Date.now.timeIntervalSince(started) < 170 { try? await Task.sleep(for: .milliseconds(100)) }
+            print("developed \(value): \(String(format: "%.1f", Date.now.timeIntervalSince(started)))s, frames \(times(waits))")
+        case "frames":
+            waits = []
+            try? await Task.sleep(for: .seconds(3))
+            print("frames \(value): \(times(waits))")
         case "surprise": model.surprise()
         default: print("Unknown step \(name)")
         }
+    }
+
+    private static func times(_ list: [Double]) -> String {
+        let sorted = list.sorted()
+        guard !sorted.isEmpty else { return "none" }
+        return String(format: "%.0f ms, slowest tenth %.0f ms", sorted[sorted.count / 2], sorted[sorted.count * 9 / 10])
     }
 
     @MainActor private static func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ window: NSWindow) async {
@@ -152,7 +169,52 @@ enum Inspector {
     }
 
     /// An app may photograph its own windows without screen recording permission.
-    private static func capture(to url: URL) {
+    // MARK: Without a display
+
+    private static var unseen: (renderer: StillRenderer, picture: CGImage?)?
+    /// Milliseconds each of those frames took, its copy back from the GPU included.
+    private static var waits: [Double] = []
+
+    /// A sleeping display asks for no frames and shows no windows, so the picture is drawn aside, twenty times a second.
+    private static func drawUnseen(_ model: AppModel) {
+        var last = CACurrentMediaTime()
+        Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+            guard let size = canvas()?.bounds.size else { return }
+            let width = Int(size.width) * 2, height = Int(size.height) * 2
+            if unseen?.renderer.width != width || unseen?.renderer.height != height {
+                let renderer = StillRenderer(width: width, height: height)
+                renderer.renderer.transition = 0.6
+                unseen = (renderer, nil)
+            }
+            let now = CACurrentMediaTime()
+            let begin = CACurrentMediaTime(), picture = unseen?.renderer.image(model.frame(at: now, dt: min(0.1, now - last), scale: 2, headroom: 1))
+            unseen?.picture = picture
+            waits.append((CACurrentMediaTime() - begin) * 1000)
+            last = now
+        }
+    }
+
+    private static func canvas() -> NSView? {
+        func search(_ view: NSView) -> NSView? { view is MetalCanvas ? view : view.subviews.lazy.compactMap(search).first }
+        return NSApp.windows.first { $0.isVisible && $0.contentView != nil }?.contentView.flatMap(search)
+    }
+
+    private static func captureUnseen(to url: URL, isLight: Bool) {
+        guard let picture = unseen?.picture, let canvas = canvas(), let view = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })?.contentView,
+              let interface = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: interface)
+        let width = Int(view.bounds.width) * 2, height = Int(view.bounds.height) * 2, place = canvas.convert(canvas.bounds, to: nil)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let front = interface.cgImage else { return }
+        context.draw(front, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // The interface comes with an opaque ground, so controls over the picture show only where they stand out from it.
+        context.setBlendMode(isLight ? .darken : .lighten)
+        context.draw(picture, in: CGRect(x: place.minX * 2, y: place.minY * 2, width: place.width * 2, height: place.height * 2))
+        if let image = context.makeImage() { try? StillRenderer.writePNG(image, to: url) }
+    }
+
+    private static func capture(to url: URL, isLight: Bool = false) {
+        if unseen != nil { return captureUnseen(to: url, isLight: isLight) }
         typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
               let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { print("No window"); return }

@@ -133,8 +133,8 @@ struct Mesh {
     }
 
     /// A surface seen from above: `field` gives (signed distance to the outline, negative inside; height).
-    /// Its edge follows the outline exactly and drops by `skirt`.
-    mutating func relief(_ lo: V2, _ hi: V2, step: Float, skirt: Float, _ material: Material, part: Int = 0, field: @escaping @Sendable (V2) -> V2) {
+    /// Its edge follows the outline exactly and drops by `skirt`, or down to `foot`. `place` moves the finished surface.
+    mutating func relief(_ lo: V2, _ hi: V2, step: Float, skirt: Float, foot: Float? = nil, _ material: Material, part: Int = 0, place: (V3) -> V3 = { $0 }, field: @escaping @Sendable (V2) -> V2) {
         let nx = Int(((hi.x - lo.x) / step).rounded(.up)) + 1, ny = Int(((hi.y - lo.y) / step).rounded(.up)) + 1
         var values = [V2](repeating: .zero, count: nx * ny)
         values.withUnsafeMutableBufferPointer { buffer in
@@ -174,13 +174,15 @@ struct Mesh {
             for k in 1..<(loop.count - 1) { idx += [loop[0].0, loop[k].0, loop[k + 1].0] }
             for k in loop.indices where loop[k].1 && loop[(k + 1) % loop.count].1 { rims.append((loop[k].0, loop[(k + 1) % loop.count].0)) }
         } }
-        append(p, Self.smoothNormals(p, idx), idx, material, part: part)
-        guard skirt > 0 else { return }
+        let placed = p.map(place)
+        append(placed, Self.smoothNormals(placed, idx), idx, material, part: part)
+        guard skirt > 0 || foot != nil else { return }
         var q: [V3] = [], wall: [UInt32] = [], ids: [UInt32: UInt32] = [:]
         func pair(_ v: UInt32) -> UInt32 {
             if let id = ids[v] { return id }
             ids[v] = UInt32(q.count)
-            q += [p[Int(v)], p[Int(v)] - V3(0, 0, skirt)]
+            let top = p[Int(v)]
+            q += [place(top), place(V3(top.x, top.y, foot ?? top.z - skirt))]
             return ids[v]!
         }
         for (a, b) in rims { let i = pair(a), k = pair(b); wall += [i, i + 1, k + 1, i, k + 1, k] }

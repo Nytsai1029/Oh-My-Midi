@@ -201,7 +201,8 @@ private struct ShapeTab: View {
                 if model.look.scene == .lab {
                     Button("Edit the shader") { model.showsShaderEditor.toggle() }.buttonStyle(.word(isOn: model.showsShaderEditor)).padding(.top, 8)
                 }
-                rows(Schema.scene(model.look.scene))
+                if model.look.scene.isReal { CameraRows() }
+                rows(Schema.scene(model.look.scene).filter { model.look.camera == nil || !["zoom", "position"].contains($0.key) })
                 row(Schema.dot)
                 if model.look.scene != .zenith { GroupLabel(model.look.scene.isLit ? "Light" : "Surface") }
                 rows(model.look.scene == .zenith ? [] : model.look.scene.isReal ? Array(Schema.light[0...1]) : model.look.scene.isLit ? Schema.light : Schema.light.filter { ["glow", "ambient", "relief"].contains($0.key) && ($0.key != "glow" || model.look.scene == .nave) })
@@ -244,6 +245,46 @@ private struct ShapeTab: View {
                 ForEach(patches) { PatchRow(patch: $0) }
             }
         }
+    }
+}
+
+private struct CameraRows: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ChoiceRow(name: "Camera", options: AppModel.cameraPlaces, selection: Binding(get: { model.cameraPlace ?? -1 }, set: { model.setCamera($0) }))
+            .help("Drag the picture to turn it, scroll to move closer, hold Option to slide")
+            .overlay(alignment: .topTrailing) {
+                if let share = model.developing {
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(theme.faint)
+                        Capsule().fill(theme.accent).frame(width: 56 * share)
+                    }
+                    .frame(width: 56, height: 2)
+                    .padding(.trailing, 8)
+                    .padding(.top, 12)
+                    .transition(.opacity)
+                    .accessibilityLabel("Sharpening the picture")
+                    .accessibilityValue("\(Int(share * 100))%")
+                }
+            }
+            if let camera = model.look.camera {
+                row("Turn", camera, \.turn, PianoCamera.turns, "°")
+                row("Tilt", camera, \.tilt, PianoCamera.tilts, "°")
+                row("Distance", camera, \.distance, PianoCamera.distances, " m")
+            }
+        }
+        .animation(.settle, value: model.developing)
+        .animation(.settle, value: model.look.camera == nil)
+        .padding(.bottom, 16)
+    }
+
+    private func row(_ name: String, _ camera: PianoCamera, _ path: WritableKeyPath<PianoCamera, Float>, _ range: ClosedRange<Float>, _ unit: String) -> some View {
+        ValueRow(name: name, range: range, standard: PianoCamera.places[0].camera[keyPath: path],
+                 value: Binding(get: { camera[keyPath: path] }, set: { value in model.edit { $0.camera?[keyPath: path] = value } }),
+                 format: { unit == "°" ? "\(Int($0.rounded()))°" : String(format: "%.1f m", $0) })
     }
 }
 

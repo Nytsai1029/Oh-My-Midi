@@ -8,11 +8,12 @@ It finds the melody by itself. Give every track its own colour, or let the melod
 
 ## Two modes
 
-**Roll** is a piano roll with a keyboard. Sounding notes light the wall and the keys around them, and waiting notes filter that light like coloured glass. In **Real Piano** the keyboard belongs to a concert grand, seen from above.
+**Roll** is a piano roll with a keyboard. Sounding notes light the wall and the keys around them, and waiting notes filter that light like coloured glass. In **Real Piano** the keyboard belongs to a concert grand. **Zenith** is the classic look for dense files: saturated notes on black, a glossy keyboard and a note counter.
 
 | | |
 |---|---|
-| ![Piano roll](docs/images/roll.jpg) Drawn | ![Real Piano](docs/images/real-piano.jpg) Real Piano |
+| ![Piano roll](docs/images/roll.jpg) Drawn | ![Zenith](docs/images/zenith.jpg) Zenith |
+| ![Real Piano](docs/images/real-piano.jpg) Real Piano, from above | ![Real Piano from the side](docs/images/real-piano-side.jpg) Real Piano, camera moved |
 
 **Stage** has nine scenes for the same music.
 
@@ -32,16 +33,17 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 
 - Colour by track, melody, pitch, register, velocity or harmony, and pick any track's colour yourself.
 - Every scene has its own values, plus light, surface and film controls.
+- Move the real piano's camera: drag the picture to turn it, scroll or pinch to move closer, hold Option to slide. The app traces the new view in the background and sharpens it while you watch. **Adjust → Shape** has ready places such as Pianist, Audience and Strings.
 - **Melody ball** adds a ball that hops along the tune and lands exactly on each note.
 - Drag a signal such as Bass, Tension or Beat onto any value, and the music moves it. The coloured mark on the slider shows where the music is holding it.
 - Set ground, ink and accent, or drop a photo on the window to take its colours.
 - **Surprise me** makes a new look inside the same rules. Save it, or share it as a small `.ommlook` file.
-- Turn on titles, chord names or lyrics, then drag them in the picture.
+- Turn on titles, chord names, lyrics or a note counter, then drag them in the picture.
 
 ## Sound and files
 
 - Opens `.mid`, `.midi`, `.kar` and `.rmi`. Drop files anywhere on the window.
-- Plays through Apple's General MIDI bank or any SoundFont. Parts the font has no instrument for stay with Apple's bank. Fonts are found in `~/Library/Audio/Sounds/Banks`. Drop an audio recording to use that instead.
+- Plays through Apple's General MIDI bank or any SoundFont. Parts the font has no instrument for stay with Apple's bank. Large ones are streamed from disk. Fonts are found in `~/Library/Audio/Sounds/Banks`. Drop an audio recording to use that instead.
 - Finds the melody, chords and key by itself. In **Tracks** you can choose the melody yourself.
 - **Play live** listens to connected MIDI keyboards and to the Mac's own keys, names the chords you hold, and appears in other apps as a MIDI destination called "Oh My Midi". Keep a take to replay or export it.
 - Composes short original pieces on request.
@@ -55,7 +57,7 @@ Needs macOS 26 or later. Xcode is not required; the Command Line Tools are enoug
 scripts/app.sh install
 ```
 
-This builds `dist/Oh My Midi.app` and copies it to Applications. Leave out `install` to only build it.
+This builds `dist/Oh My Midi.app` and copies it to Applications. Leave out `install` to only build it. The first time, it downloads [Open Image Denoise](https://www.openimagedenoise.org) (Apache-2.0, 51 MB), which the app uses to clean up the piano's pictures.
 
 ```bash
 scripts/test.sh
@@ -73,14 +75,17 @@ scripts/test.sh
 | R | Back to the start |
 | X | Surprise me |
 | A | Adjust panel |
+| C | Next camera place, for the real piano |
 | Double-click | Full screen |
+| Drag, scroll | Move the real piano's camera |
 
 ## Inside
 
 - `OMMCore` reads MIDI, finds melody, chords and key, and turns the music into signals.
 - `OMMRender` draws. Flat scenes share a light solver based on radiance cascades. Shaders are compiled when the app starts.
+- `OMMSound` plays SoundFonts, streaming the samples from disk.
+- `OMMGrand` models the concert grand and path traces it. [docs/GRAND.md](docs/GRAND.md) explains how it works.
 - `OhMyMidi` is the app: player, live input, interface and export.
-
-- `GrandBake` models the concert grand and path traces the pictures the app plays. It is a tool for making them and is not part of the app. [docs/GRAND.md](docs/GRAND.md) explains how it works.
+- `GrandBake` is the tool that made the pictures of the piano that ship with the app.
 
 The design rules are in [docs/DESIGN.md](docs/DESIGN.md), and the tests enforce some of them, such as text contrast and keeping at least a third of every drawn picture empty.

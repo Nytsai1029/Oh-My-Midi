@@ -37,6 +37,8 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     var isDropTarget = false
     var notice: String?
     var labError: String?
+    /// Share of the piano's picture that is done, while one is being made.
+    private(set) var developing: Double?
     private(set) var recents: [URL] = []
     private(set) var banks = SoundBank.installed()
     private(set) var bank = SoundBank.system
@@ -72,6 +74,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         player.onFinish = { [weak self] in self?.finished() }
         midi.onMessage = { [weak self] status, a, b in self?.received(status, a, b) }
         midi.onSourcesChange = { [weak self] in self?.liveSources = $0 }
+        Darkroom.shared.onProgress = { [weak self] in self?.developing = $0 }
         savedLooks = LookStore.load()
         recents = (UserDefaults.standard.stringArray(forKey: "recents") ?? []).map(URL.init(fileURLWithPath:))
             .filter { FileManager.default.fileExists(atPath: $0.path) }
@@ -287,9 +290,9 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         undoStack.append(self.look)
         redoStack = []
         lastEdit = .distantPast
-        // Words belong to the piece being presented, so they survive a change of look.
+        // Words belong to the piece being presented, so they survive a change of look. The counter is part of the look itself.
         var next = look
-        next.words = self.look.words
+        next.words = self.look.words.map { word in word.kind == .counter ? look.words.first { $0.kind == .counter } ?? word : word }
         self.look = next
     }
 
@@ -322,6 +325,15 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     }
 
     func surprise() { apply(Look.surprise(mode: mode)) }
+
+    /// Ready places for the real piano's camera. The first is the fixed one above it.
+    static let cameraPlaces = ["Above"] + PianoCamera.places.map(\.name)
+    /// The place the camera is in, or nil after it was moved by hand.
+    var cameraPlace: Int? {
+        guard let camera = look.camera else { return 0 }
+        return PianoCamera.places.firstIndex { $0.camera == camera }.map { $0 + 1 }
+    }
+    func setCamera(_ place: Int) { edit { $0.camera = place == 0 ? nil : PianoCamera.places[place - 1].camera } }
 
     func saveLook() {
         var copy = look
@@ -460,7 +472,7 @@ enum LookStore {
     @ObservationIgnored private let queue = DispatchQueue(label: "thumbnails", qos: .utility)
     @ObservationIgnored private lazy var still = StillRenderer(width: 384, height: 240)
 
-    static func key(_ look: Look) -> String { "\(look.scene)|\(look.palette.hashValue)|\(look.mapping)|\(look.values.hashValue)|\(look.shader.hashValue)" }
+    static func key(_ look: Look) -> String { "\(look.scene)|\(look.palette.hashValue)|\(look.mapping)|\(look.values.hashValue)|\(look.shader.hashValue)|\(look.camera.hashValue)" }
 
     func invalidate() {
         generation += 1

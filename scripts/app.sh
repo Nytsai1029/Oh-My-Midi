@@ -4,6 +4,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 cd "$ROOT"
 "$ROOT/scripts/build.sh" release
+"$ROOT/scripts/denoiser.sh"
 BIN="$ROOT/.build/release"
 APP="$ROOT/dist/Oh My Midi.app"
 VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)"
@@ -11,6 +12,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/OhMyMidi" "$APP/Contents/MacOS/OhMyMidi"
 cp -R "$BIN/OhMyMidi_OMMRender.bundle" "$APP/Contents/Resources/"
+cp -R "$ROOT/.build/denoiser" "$APP/Contents/Resources/Denoiser"
 
 ICONSET="$ROOT/.build/AppIcon.iconset"
 "$BIN/OhMyMidi" icon "$ICONSET"

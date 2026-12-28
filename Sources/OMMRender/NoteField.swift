@@ -429,6 +429,8 @@ struct Painter {
     let pitchRange: ClosedRange<Int>
     let slots: [Int: Int]
     private let look: Look
+    /// The palette from end to end, and round in a circle, worked out once because files can hold a million notes.
+    private let ramp: [SIMD3<Float>], wheel: [SIMD3<Float>]
 
     init(_ look: Look, pitchRange: ClosedRange<Int>, trackIDs: [Int]) {
         self.look = look
@@ -439,6 +441,16 @@ struct Painter {
         mapping = look.mapping == .track && trackIDs.count == 1 && look.trackColors.isEmpty ? .register : look.mapping
         self.pitchRange = pitchRange
         slots = Dictionary(trackIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let colors = colors
+        func sample(_ steps: Int, _ span: Float) -> [SIMD3<Float>] {
+            guard !colors.isEmpty else { return [.zero] }
+            return (0..<steps).map { step in
+                let x = Float(step) * span, i = Int(x)
+                return Self.blend(colors[i % colors.count], colors[(i + 1) % colors.count], x - Float(i))
+            }
+        }
+        ramp = sample(241, Float(max(0, colors.count - 1)) / 240)
+        wheel = sample(240, Float(colors.count) / 240)
     }
 
     func color(_ note: Note, isLead: Bool, chord: Chord?, key: OMMCore.Key) -> SIMD4<Float> {
@@ -461,17 +473,14 @@ struct Painter {
         }
     }
 
-    private func along(_ t: Float) -> SIMD3<Float> {
-        guard colors.count > 1 else { return colors[0] }
-        let x = min(1, max(0, t)) * Float(colors.count - 1)
-        let i = min(Int(x), colors.count - 2)
-        return simd_mix(colors[i], colors[i + 1], SIMD3(repeating: x - Float(i)))
-    }
+    private func along(_ t: Float) -> SIMD3<Float> { ramp[Int(min(1, max(0, t)) * Float(ramp.count - 1) + 0.5)] }
+    private func around(_ t: Float) -> SIMD3<Float> { wheel[Int((t - floor(t)) * Float(wheel.count) + 0.5) % wheel.count] }
 
-    private func around(_ t: Float) -> SIMD3<Float> {
-        let x = (t - floor(t)) * Float(colors.count)
-        let i = Int(x) % colors.count
-        return simd_mix(colors[i], colors[(i + 1) % colors.count], SIMD3(repeating: x - floor(x)))
+    /// Between two colours, as strong as they are. A plain mix of far-apart hues turns grey halfway.
+    private static func blend(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ t: Float) -> SIMD3<Float> {
+        var lch = LCH(LinearColor(simd_mix(a, b, SIMD3(repeating: t))))
+        lch.c = LCH(LinearColor(a)).c * (1 - t) + LCH(LinearColor(b)).c * t
+        return t == 0 ? a : lch.color.rgb
     }
 }
 
