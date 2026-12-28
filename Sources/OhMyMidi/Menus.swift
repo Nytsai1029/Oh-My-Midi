@@ -102,7 +102,7 @@ private struct LooksMenu: View {
     let model: AppModel
     var body: some View {
         Menu(tr("Looks"), systemImage: "photo.on.rectangle") {
-            Picker(tr("Looks"), selection: Binding(get: { model.look.id }, set: { id in if let look = model.looks.first(where: { $0.id == id }) { model.apply(look) } })) {
+            Picker(tr("Looks"), selection: Binding(get: { model.look.id }, set: { id in if let look = model.looks.first(where: { $0.id == id }) { model.pick(look) } })) {
                 ForEach(model.looks) { Text(trName($0.name, in: "look")).tag($0.id) }
             }
             .pickerStyle(.inline).labelsHidden()

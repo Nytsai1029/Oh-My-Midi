@@ -452,6 +452,16 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
         camera = try c.decodeIfPresent(PianoCamera.self, forKey: .camera)
     }
 
+    /// The texts of this look for the piece on screen, whose title and composer stay what they are.
+    public func words(keepingNamesFrom current: [WordItem]) -> [WordItem] {
+        words.map { word in
+            guard word.kind == .title || word.kind == .composer else { return word }
+            var word = word
+            word.text = current.first { $0.kind == word.kind }?.text ?? ""
+            return word
+        }
+    }
+
     /// Whether each track has its own colour. Colouring one lone track by track would paint everything the same.
     public func colorsTracks(of count: Int) -> Bool { mapping == .track && (count > 1 || !trackColors.isEmpty) }
 

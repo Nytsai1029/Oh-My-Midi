@@ -43,7 +43,8 @@ enum AdjustTab: String, CaseIterable {
     private(set) var isLive = false
     private(set) var liveSources: [String] = []
     var look: Look { didSet { lookDidChange(from: oldValue) } }
-    private(set) var savedLooks: [Look] = []
+    private var lookFile = LookFile()
+    private(set) var savedLooks: [Look] { get { lookFile.looks } set { lookFile.looks = newValue } }
     private(set) var hiddenTracks: Set<Int> = []
     private(set) var leadTrack: Int?
     var loop: ClosedRange<Double>? { didSet { player.loop = loop } }
@@ -114,7 +115,7 @@ enum AdjustTab: String, CaseIterable {
         midi.onMessage = { [weak self] status, a, b in self?.received(status, a, b) }
         midi.onSourcesChange = { [weak self] in self?.liveSources = $0 }
         Darkroom.shared.onProgress = { [weak self] in self?.developing = $0 }
-        savedLooks = LookStore.load()
+        lookFile = LookStore.load()
         UserDefaults.standard.register(defaults: ["volume": 1, "room": Self.standardRoom])
         volume = UserDefaults.standard.float(forKey: "volume")
         room = UserDefaults.standard.float(forKey: "room")
@@ -196,8 +197,8 @@ enum AdjustTab: String, CaseIterable {
                 var imported = try LookStore.read(url)
                 imported.id = UUID()
                 savedLooks.append(imported)
-                LookStore.save(savedLooks)
-                apply(imported)
+                storeLooks()
+                pick(imported)
             } catch { say(tr("That look could not be read.")) }
         case "png", "jpg", "jpeg", "heic", "tiff", "webp":
             guard let palette = Palette.from(image: url) else { say(tr("No usable colours in that picture.")); return }
@@ -212,6 +213,15 @@ enum AdjustTab: String, CaseIterable {
         pause()
         chapter += 1
         self.song = song
+        // Names that were typed belong to the piece before, also in the steps that undo leads back to.
+        func forgetNames(_ look: Look) -> Look {
+            var look = look
+            for i in look.words.indices where [.title, .composer].contains(look.words[i].kind) { look.words[i].text = "" }
+            return look
+        }
+        look = forgetNames(look)
+        undoStack = undoStack.map(forgetNames)
+        redoStack = redoStack.map(forgetNames)
         hiddenTracks = []
         leadTrack = nil
         loop = nil
@@ -334,15 +344,20 @@ enum AdjustTab: String, CaseIterable {
         look = next
     }
 
-    func apply(_ look: Look) {
-        guard look != self.look else { return }
+    /// Without `words`, the texts on screen survive the change of look, except the counter, which is part of the look itself.
+    func apply(_ look: Look, words: [WordItem]? = nil) {
+        var next = look
+        next.words = words ?? self.look.words.map { word in word.kind == .counter ? look.words.first { $0.kind == .counter } ?? word : word }
+        guard next != self.look else { return }
         undoStack.append(self.look)
         redoStack = []
         lastEdit = .distantPast
-        // Words belong to the piece being presented, so they survive a change of look. The counter is part of the look itself.
-        var next = look
-        next.words = self.look.words.map { word in word.kind == .counter ? look.words.first { $0.kind == .counter } ?? word : word }
         self.look = next
+    }
+
+    /// Puts on a look from the library. One that someone saved comes with its texts the way they were styled.
+    func pick(_ look: Look) {
+        apply(look, words: savedLooks.contains { $0.id == look.id } ? look.words(keepingNamesFrom: self.look.words) : nil)
     }
 
     var canUndo: Bool { !undoStack.isEmpty }
@@ -370,7 +385,7 @@ enum AdjustTab: String, CaseIterable {
     func step(_ offset: Int) {
         let all = looks
         let index = all.firstIndex { $0.id == look.id } ?? all.firstIndex { $0.name == look.name } ?? 0
-        apply(all[(index + offset + all.count) % all.count])
+        pick(all[(index + offset + all.count) % all.count])
     }
 
     func surprise() { apply(Look.surprise(mode: mode)) }
@@ -391,15 +406,19 @@ enum AdjustTab: String, CaseIterable {
         let base = look.name.replacing(#/ \d+$/#, with: "")
         copy.name = (2...999).lazy.map { "\(base) \($0)" }.first { !names.contains($0) } ?? base
         savedLooks.append(copy)
-        LookStore.save(savedLooks)
+        storeLooks()
         look = copy
+    }
+
+    private func storeLooks() {
+        do { try LookStore.save(lookFile) } catch { say(tr("The look could not be saved there.")) }
     }
 
     func rename(_ target: Look, to name: String) {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, let index = savedLooks.firstIndex(where: { $0.id == target.id }) else { return }
         savedLooks[index].name = name
-        LookStore.save(savedLooks)
+        storeLooks()
         if look.id == target.id { look.name = name }
     }
 
@@ -417,7 +436,7 @@ enum AdjustTab: String, CaseIterable {
 
     func deleteLook(_ target: Look) {
         savedLooks.removeAll { $0.id == target.id }
-        LookStore.save(savedLooks)
+        storeLooks()
     }
 
     func shareLook() {
@@ -536,7 +555,8 @@ extension Song {
 
 enum LookStore {
     private static var file: URL {
-        let folder = URL.applicationSupportDirectory.appending(path: "OhMyMidi")
+        // Self-tests keep their looks to themselves.
+        let folder = ProcessInfo.processInfo.environment["OMM_INSPECT"].map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory.appending(path: "OhMyMidi")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder.appending(path: "Looks.json")
     }
@@ -545,13 +565,14 @@ enum LookStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return encoder
     }
-    /// One look that cannot be read should not take the others with it.
-    private struct Entry: Decodable {
-        let look: Look?
-        init(from decoder: Decoder) { look = try? Look(from: decoder) }
+    static func load() -> LookFile {
+        guard let data = try? Data(contentsOf: file) else { return LookFile() }
+        if let looks = try? LookFile(data) { return looks }
+        // Out of the way of the next save, for whoever still wants to repair it.
+        try? FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appending(path: "Looks damaged \(Int(Date.now.timeIntervalSince1970)).json"))
+        return LookFile()
     }
-    static func load() -> [Look] { ((try? JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))) ?? []).compactMap(\.look) }
-    static func save(_ looks: [Look]) { try? encoder.encode(looks).write(to: file, options: .atomic) }
+    static func save(_ looks: LookFile) throws { try looks.data().write(to: file, options: .atomic) }
     static func read(_ url: URL) throws -> Look { try JSONDecoder().decode(Look.self, from: Data(contentsOf: url)) }
     static func write(_ look: Look, to url: URL) throws { try encoder.encode(look).write(to: url, options: .atomic) }
 }

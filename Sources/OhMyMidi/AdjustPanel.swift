@@ -122,7 +122,7 @@ private struct LookCell: View {
     private var isCurrent: Bool { model.look.id == look.id }
 
     var body: some View {
-        Button { model.apply(look) } label: {
+        Button { model.pick(look) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack {
                     Color(hex: look.palette.ground)

@@ -52,6 +52,30 @@ import OMMGrand
         #expect(Set(Schema.lens.map(\.key)).union(Schema.light.map(\.key)).union(["dot"]) == Set(Schema.shared.map(\.key)))
     }
 
+    /// An older version of the app shares the file with a newer one, and must not throw away what only that one can read.
+    @Test func keepsLooksItCannotRead() throws {
+        let own = String(decoding: try JSONEncoder().encode(LookLibrary.builtIn[2]), as: UTF8.self)
+        var file = try LookFile(Data(#"[{"name":"Future","scene":"hologram","depth":[1,2.5]}, \#(own), 7]"#.utf8))
+        #expect(file.looks == [LookLibrary.builtIn[2]])
+        file.looks.append(LookLibrary.builtIn[3])
+        let stored = try file.data(), entries = try JSONSerialization.jsonObject(with: stored) as! [Any]
+        let future = entries.compactMap { $0 as? [String: Any] }.first { $0["scene"] as? String == "hologram" }
+        #expect(future?["name"] as? String == "Future" && future?["depth"] as? [Double] == [1, 2.5])
+        #expect(entries.count == 4 && entries.contains { $0 as? Int == 7 })
+        #expect(try LookFile(stored).looks == [LookLibrary.builtIn[2], LookLibrary.builtIn[3]])
+        #expect(throws: (any Error).self) { try LookFile(Data("[{".utf8)) }
+    }
+
+    @Test func savedTextsKeepTheirStyleButNotTheirNames() {
+        var look = LookLibrary.builtIn[0], current = WordItem.defaults
+        for i in look.words.indices { look.words[i].text = "Old"; look.words[i].family = "Didot"; look.words[i].x = 0.4 }
+        for i in current.indices { current[i].text = current[i].kind == .title ? "New" : "" }
+        let words = look.words(keepingNamesFrom: current)
+        #expect(words.allSatisfy { $0.family == "Didot" && $0.x == 0.4 })
+        #expect(words.first { $0.kind == .title }?.text == "New" && words.first { $0.kind == .composer }?.text == "")
+        #expect(words.first { $0.kind == .custom }?.text == "Old")
+    }
+
     /// Texts saved before fonts could be chosen open with the settings they had.
     @Test func readsOlderTexts() throws {
         let old = #"{"name":"Old","scene":"roll","palette":{"name":"P","ground":"FFFFFF","ground2":"FFFFFF","ink":"000000","accent":"FF0000","colors":[]},"words":[{"kind":"title","isOn":true,"text":"Hi","face":"serif","weight":0.4,"size":0.1,"x":0.2,"y":0.3,"introOnly":false}]}"#

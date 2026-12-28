@@ -38,6 +38,8 @@ enum Inspector {
         case "shot": capture(to: folder.appending(path: value + ".png"), isLight: model.look.palette.isLight)
         case "mode": model.set(value == "roll" ? .roll : .stage)
         case "look": if let look = LookLibrary.builtIn.first(where: { $0.name == value }) { model.apply(look) }
+        case "save": model.saveLook()
+        case "saved": if let look = model.savedLooks.first(where: { $0.name == value }) { model.pick(look) } else { print("no saved look called \(value)") }
         case "panel": model.panel = value == "adjust" ? .adjust : value == "export" ? .export : nil
         case "tab": model.tab = AdjustTab(rawValue: value) ?? .look
         case "library": model.showsLibrary = value == "on"
