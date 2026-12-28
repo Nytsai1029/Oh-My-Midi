@@ -69,10 +69,9 @@ struct ValueRow: View {
         .onHover { hovers = $0 }
         .animation(.quick, value: isTarget)
         .animation(.quick, value: hovers)
-        .accessibilityElement()
-        .accessibilityLabel(name)
-        .accessibilityValue(readout.text(value))
-        .accessibilityAdjustableAction { set(value + ($0 == .increment ? 1 : -1) * span / 20) }
+        .accessibilityRepresentation {
+            Slider(value: Binding(get: { value }, set: { set($0) }), in: range) { Text(name) }.accessibilityValue(readout.text(value))
+        }
     }
 
     private func set(_ new: Float) { value = min(range.upperBound, max(range.lowerBound, new)) }
@@ -208,8 +207,7 @@ struct MenuRow: View {
             Picker(name, selection: $selection) { ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) } }.pickerStyle(.inline).labelsHidden()
         } label: { BarLabel(name: name, value: options.indices.contains(selection) ? options[selection] : "") }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-            .accessibilityLabel(name)
-            .accessibilityValue(options.indices.contains(selection) ? options[selection] : "")
+            .accessibilityRepresentation { Picker(name, selection: $selection) { ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) } }.pickerStyle(.menu).labelsHidden() }
     }
 }
 
@@ -474,6 +472,10 @@ struct PlacePicker: View {
     let set: (Float, Float) -> Void
     @Environment(\.theme) private var theme
     static let columns: [Float] = [0.05, 0.5, 0.95], rows: [Float] = [0.115, 0.5, 0.9]
+    private static func name(_ column: Float, _ row: Float) -> String {
+        let across = column < 0.3 ? tr("Left", in: "place") : column > 0.7 ? tr("Right", in: "place") : tr("Centre", in: "place")
+        return (row < 0.3 ? tr("Top", in: "place") : row > 0.7 ? tr("Bottom", in: "place") : tr("Middle", in: "place")) + ", " + across
+    }
 
     var body: some View {
         Grid(horizontalSpacing: 0, verticalSpacing: 0) {
@@ -486,6 +488,8 @@ struct PlacePicker: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(Self.name(column, row))
+                        .accessibilityAddTraits(isHere ? .isSelected : [])
                     }
                 }
             }

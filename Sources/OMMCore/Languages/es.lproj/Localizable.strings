@@ -22,7 +22,7 @@
 /* Live */
 "Live" = "En directo";
 "Stop and keep" = "Detener y conservar";
-"Play with A to ; on this keyboard" = "Toca con las teclas de A a ; de este teclado";
+"Play with %@ to %@ on this keyboard" = "Toca con las teclas de %@ a %@ de este teclado";
 "Other apps can send notes to “Oh My Midi”." = "Otras apps pueden enviar notas a «Oh My Midi».";
 "Keep this take" = "Conservar esta toma";
 "Take %@" = "Toma %@";
@@ -166,6 +166,12 @@
 "Name" = "Nombre";
 "Cancel" = "Cancelar";
 "Place" = "Lugar";
+"place:Top" = "Arriba";
+"place:Middle" = "En medio";
+"place:Bottom" = "Abajo";
+"place:Left" = "izquierda";
+"place:Centre" = "centro";
+"place:Right" = "derecha";
 "By hand" = "A mano";
 
 /* Values */

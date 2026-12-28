@@ -22,7 +22,7 @@
 /* Live */
 "Live" = "现场演奏";
 "Stop and keep" = "停止并保留";
-"Play with A to ; on this keyboard" = "用键盘上的 A 到 ; 弹奏";
+"Play with %@ to %@ on this keyboard" = "用键盘上的 %@ 到 %@ 弹奏";
 "Other apps can send notes to “Oh My Midi”." = "其他 App 可以把音符发送到“Oh My Midi”。";
 "Keep this take" = "保留这次演奏";
 "Take %@" = "演奏 %@";
@@ -166,6 +166,12 @@
 "Name" = "名称";
 "Cancel" = "取消";
 "Place" = "位置";
+"place:Top" = "上";
+"place:Middle" = "中间";
+"place:Bottom" = "下";
+"place:Left" = "左";
+"place:Centre" = "居中";
+"place:Right" = "右";
 "By hand" = "手动";
 
 /* Values */

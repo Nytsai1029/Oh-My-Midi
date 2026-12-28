@@ -475,6 +475,7 @@ private struct WordsTab: View {
         VStack(alignment: .leading, spacing: 2) {
             if [.title, .composer, .custom].contains(item.kind) {
                 TextField(item.kind == .title ? model.displayTitle : item.kind == .composer ? model.song.shownComposer : tr("Your words"), text: binding(item.kind, \.text))
+                    .accessibilityLabel(Self.name(item.kind))
                     .textFieldStyle(.plain).font(.body13).foregroundStyle(theme.ink)
                     .padding(.horizontal, 8).frame(height: Metric.row)
                     .overlay { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(theme.ink.opacity(0.18), lineWidth: 1) }

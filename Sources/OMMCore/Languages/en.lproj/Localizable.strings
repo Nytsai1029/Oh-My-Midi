@@ -24,7 +24,7 @@
 /* Live */
 "Live" = "Live";
 "Stop and keep" = "Stop and keep";
-"Play with A to ; on this keyboard" = "Play with A to ; on this keyboard";
+"Play with %@ to %@ on this keyboard" = "Play with %@ to %@ on this keyboard";
 "Other apps can send notes to “Oh My Midi”." = "Other apps can send notes to “Oh My Midi”.";
 "Keep this take" = "Keep this take";
 "Take %@" = "Take %@";
@@ -168,6 +168,12 @@
 "Name" = "Name";
 "Cancel" = "Cancel";
 "Place" = "Place";
+"place:Top" = "Top";
+"place:Middle" = "Middle";
+"place:Bottom" = "Bottom";
+"place:Left" = "Left";
+"place:Centre" = "Centre";
+"place:Right" = "Right";
 "By hand" = "By hand";
 
 /* Values */

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import OMMCore
 import OMMRender
 import SwiftUI
@@ -79,15 +80,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 /// Single-key commands. They stay out of the way while text is being typed.
-private final class Keyboard {
+final class Keyboard {
     private let model: AppModel
     private var held: [UInt16: UInt8] = [:]
-    /// Two rows laid out like a piano: letters are white keys, the row above holds the black ones.
-    private static let piano: [String: UInt8] = [
-        "a": 60, "w": 61, "s": 62, "e": 63, "d": 64, "f": 65, "t": 66, "g": 67, "y": 68, "h": 69, "u": 70, "j": 71, "k": 72, "o": 73, "l": 74, "p": 75, ";": 76,
+    private var observer: Any?
+    /// Two rows laid out like a piano, white keys below and black ones above. They go by place, because the letters there differ from country to country.
+    private static let piano: [UInt16: UInt8] = [
+        0: 60, 13: 61, 1: 62, 14: 63, 2: 64, 3: 65, 17: 66, 5: 67, 16: 68, 4: 69, 32: 70, 38: 71, 40: 72, 31: 73, 37: 74, 35: 75, 41: 76,
     ]
 
-    init(model: AppModel) { self.model = model }
+    init(model: AppModel) {
+        self.model = model
+        // Another app gets to see the keys come up.
+        observer = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            for pitch in held.values { model.liveKey(pitch, down: false) }
+            held = [:]
+        }
+    }
+
+    /// What stands on the first and the last white key of the piano.
+    static var ends: (first: String, last: String) { (letter(0).uppercased(), letter(41).uppercased()) }
+
+    /// What a key types without any other held down. `latin` asks the layout that stands in when the chosen one has no Latin letters.
+    private static func letter(_ code: UInt16, latin: Bool = false) -> String {
+        guard let source = (latin ? TISCopyCurrentASCIICapableKeyboardLayoutInputSource() : TISCopyCurrentKeyboardLayoutInputSource())?.takeRetainedValue(),
+              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return "" }
+        let layout = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
+        var dead: UInt32 = 0, count = 0, text = [UniChar](repeating: 0, count: 4)
+        layout.withUnsafeBytes { bytes in
+            guard let layout = bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return }
+            _ = UCKeyTranslate(layout, code, UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, text.count, &count, &text)
+        }
+        return String(utf16CodeUnits: text, count: count)
+    }
 
     func handle(_ event: NSEvent) -> Bool {
         if event.type == .keyUp {
@@ -98,8 +124,7 @@ private final class Keyboard {
         // Save dialogs and the colour picker are panels with keys of their own.
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty, !(event.window is NSPanel),
               !(event.window?.firstResponder is NSText) else { return false }
-        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        if model.isLive, let pitch = Self.piano[key] {
+        if model.isLive, let pitch = Self.piano[event.keyCode] {
             if !event.isARepeat {
                 held[event.keyCode] = pitch
                 model.liveKey(pitch, down: true)
@@ -107,6 +132,8 @@ private final class Keyboard {
             return true
         }
         let isShifted = event.modifierFlags.contains(.shift)
+        // Whoever moves through the controls by keyboard needs these two for that.
+        if NSApp.isFullKeyboardAccessEnabled, [48, 49].contains(event.keyCode) { return false }
         switch event.keyCode {
         case 49: model.togglePlay()
         case 123: model.nudge(isShifted ? -10 : -2)
@@ -114,10 +141,11 @@ private final class Keyboard {
         case 48: model.set(model.mode == .roll ? .stage : .roll)
         case 53:
             if model.showsLibrary { model.showsLibrary = false } else if model.showsShaderEditor { model.showsShaderEditor = false } else if model.panel != nil { model.panel = nil } else { return false }
+        case 33: model.step(-1)
+        case 30: model.step(1)
         default:
-            switch key {
-            case "[": model.step(-1)
-            case "]": model.step(1)
+            let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            switch typed.allSatisfy(\.isASCII) ? typed : Self.letter(event.keyCode, latin: true) {
             case "l": model.toggleLoop()
             case "r": model.restart()
             case "x": model.surprise()

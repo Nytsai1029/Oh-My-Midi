@@ -22,7 +22,7 @@
 /* Live */
 "Live" = "라이브";
 "Stop and keep" = "멈추고 보관";
-"Play with A to ; on this keyboard" = "키보드의 A부터 ;까지로 연주하세요";
+"Play with %@ to %@ on this keyboard" = "키보드의 %@부터 %@까지로 연주하세요";
 "Other apps can send notes to “Oh My Midi”." = "다른 앱에서 ‘Oh My Midi’로 음을 보낼 수 있습니다.";
 "Keep this take" = "이 연주 보관";
 "Take %@" = "연주 %@";
@@ -166,6 +166,12 @@
 "Name" = "이름";
 "Cancel" = "취소";
 "Place" = "자리";
+"place:Top" = "위";
+"place:Middle" = "중간";
+"place:Bottom" = "아래";
+"place:Left" = "왼쪽";
+"place:Centre" = "가운데";
+"place:Right" = "오른쪽";
 "By hand" = "직접 조정";
 
 /* Values */

@@ -49,6 +49,29 @@ enum Inspector {
         case "loop": model.toggleLoop()
         case "live": model.goLive()
         case "key": model.liveKey(UInt8(value) ?? 60, down: true)
+        case "press", "release": // key code+what that key types, so that other keyboards can be tried
+            let parts = value.split(separator: "+", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let code = UInt16(parts[0]), let window = NSApp.windows.first(where: \.isVisible),
+                  let event = NSEvent.keyEvent(with: name == "press" ? .keyDown : .keyUp, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                               context: nil, characters: parts[1], charactersIgnoringModifiers: parts[1], isARepeat: false, keyCode: code) else { return }
+            NSApp.postEvent(event, atStart: false)
+            try? await Task.sleep(for: .milliseconds(60))
+        case "voice": // everything VoiceOver can reach, with what it reads out
+            func list(_ element: Any, _ depth: Int) {
+                guard depth < 40, let item = element as? NSObject else { return }
+                func ask(_ name: String) -> Any? { item.responds(to: Selector(name)) ? item.value(forKey: name) : nil }
+                let role = ask("accessibilityRole") as? String ?? "", label = ask("accessibilityLabel") as? String ?? "", title = ask("accessibilityTitle") as? String ?? ""
+                if !["AXGroup", "AXUnknown", "AXScrollArea", ""].contains(role) || !label.isEmpty {
+                    print("voice \(value): \(role) “\(label.isEmpty ? title : label)” \(ask("accessibilityValue").map { "\($0)".prefix(60) } ?? "")")
+                }
+                for child in ask("accessibilityChildren") as? [Any] ?? [] { list(child, depth + 1) }
+            }
+            // The interface describes itself only once someone seems to listen.
+            NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+            try? await Task.sleep(for: .seconds(1))
+            if let view = NSApp.windows.first(where: \.isVisible)?.contentView { list(view, 0) }
+        case "held": print("\(value): keys down", (model.field as? LiveField)?.held ?? [])
+        case "leave": NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         case "midi": // status+data+data in hexadecimal, as an instrument would send it
             let bytes = value.split(separator: "+").compactMap { UInt8($0, radix: 16) }
             if bytes.count == 3 { model.received(bytes[0], bytes[1], bytes[2]) }

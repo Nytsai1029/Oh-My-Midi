@@ -434,6 +434,9 @@ public final class LiveField: NoteField {
         }
     }
 
+    /// Pitches of the keys that are down.
+    public var held: [Int] { lock.lock(); defer { lock.unlock() }; return open.keys.map { $0 % 128 }.sorted() }
+
     /// Pedals, wheels and the like.
     public func control(_ status: UInt8, _ data1: UInt8, _ data2: UInt8, at time: Double) {
         lock.lock(); defer { lock.unlock() }

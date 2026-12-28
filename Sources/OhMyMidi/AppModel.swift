@@ -138,7 +138,7 @@ enum AdjustTab: String, CaseIterable {
 
     // MARK: Transport
 
-    func togglePlay() { isPlaying ? pause() : play() }
+    func togglePlay() { isLive ? keepLiveTake() : isPlaying ? pause() : play() }
 
     func play() {
         guard !isLive else { return }

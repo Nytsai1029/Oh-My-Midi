@@ -29,14 +29,14 @@ struct Deck: View {
                 SpeedPicker(model: model)
             } label: { Text(SpeedMenu.label(model.speed)).monospacedDigit() }
                 .menuStyle(.button).buttonStyle(.word(isOn: model.speed != 1)).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel(tr("Speed"))
+                .accessibilityRepresentation { Picker(tr("Speed"), selection: Bindable(model).speed) { ForEach(SpeedMenu.speeds, id: \.self) { Text(SpeedMenu.label($0)).tag($0) } }.pickerStyle(.menu).labelsHidden() }
         }
     }
 
     @ViewBuilder private var liveBody: some View {
         PlayDot(isPlaying: true, name: tr("Stop and keep")) { model.keepLiveTake() }
         VStack(alignment: .leading, spacing: 4) {
-            Text(model.liveSources.isEmpty ? tr("Play with A to ; on this keyboard") : model.liveSources.joined(separator: ", "))
+            Text(model.liveSources.isEmpty ? tr("Play with %@ to %@ on this keyboard", Keyboard.ends.first, Keyboard.ends.last) : model.liveSources.joined(separator: ", "))
                 .font(.lead).foregroundStyle(theme.ink)
             Text(tr("Other apps can send notes to “Oh My Midi”.")).font(.body13).foregroundStyle(theme.quiet)
         }
@@ -99,6 +99,15 @@ private struct PlayGlyph: Shape {
         ])
         path.closeSubpath()
         return path
+    }
+}
+
+/// Apart from the strip, which would otherwise be laid out again every second.
+private struct SpokenPosition: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let duration = max(1, model.song.duration), now = min(max(0, Double(model.clock.second)), duration)
+        Slider(value: Binding(get: { now }, set: { model.seek($0) }), in: 0...duration) { Text(tr("Playback position")) }.accessibilityValue(TimeLabel.text(now))
     }
 }
 
@@ -184,9 +193,7 @@ struct ScoreStrip: View {
             .onChange(of: model.hiddenTracks) { redraw(size) }
             .onChange(of: model.leadTrack) { redraw(size) }
         }
-        .accessibilityElement()
-        .accessibilityLabel(tr("Playback position"))
-        .accessibilityAdjustableAction { model.nudge($0 == .increment ? 5 : -5) }
+        .accessibilityRepresentation { SpokenPosition() }
     }
 
     private func played(_ time: Double) -> Double { min(1, max(0, time / max(1, model.song.duration))) }

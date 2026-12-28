@@ -22,7 +22,7 @@
 /* Live */
 "Live" = "ライブ";
 "Stop and keep" = "止めて残す";
-"Play with A to ; on this keyboard" = "キーボードのAから;で弾けます";
+"Play with %@ to %@ on this keyboard" = "キーボードの%@から%@で弾けます";
 "Other apps can send notes to “Oh My Midi”." = "ほかのアプリから「Oh My Midi」に音を送れます。";
 "Keep this take" = "このテイクを残す";
 "Take %@" = "テイク %@";
@@ -166,6 +166,12 @@
 "Name" = "名前";
 "Cancel" = "キャンセル";
 "Place" = "場所";
+"place:Top" = "上";
+"place:Middle" = "中段";
+"place:Bottom" = "下";
+"place:Left" = "左";
+"place:Centre" = "中央";
+"place:Right" = "右";
 "By hand" = "手動";
 
 /* Values */
