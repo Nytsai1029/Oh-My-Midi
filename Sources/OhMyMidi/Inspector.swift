@@ -55,7 +55,11 @@ enum Inspector {
             if parts.count == 2, let signal = Signal(rawValue: parts[0]) { model.edit { $0.patches.append(Patch(signal: signal, target: parts[1], amount: 0.35)) } }
         case "size":
             let parts = value.split(separator: "x").compactMap { Double($0) }
-            if parts.count == 2 { NSApp.windows.first { $0.isVisible }?.setContentSize(NSSize(width: parts[0], height: parts[1])) }
+            if parts.count == 2, let window = NSApp.windows.first(where: { $0.isVisible }) {
+                // The size is for the test only and must not be remembered.
+                window.setFrameAutosaveName("")
+                window.setContentSize(NSSize(width: parts[0], height: parts[1]))
+            }
         case "cost": print("GPU \(value): \(String(format: "%.2f", gpuCost * 1000)) ms")
         case "hit": // which view would take a click at x+y, measured from the top left
             let parts = value.split(separator: "+").compactMap { Double($0) }

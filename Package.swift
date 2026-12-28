@@ -11,7 +11,7 @@ let package = Package(
         .target(
             name: "OMMRender",
             dependencies: ["OMMCore"],
-            resources: [.copy("Shaders")],
+            resources: [.copy("Shaders"), .copy("Grand")],
             swiftSettings: v5
         ),
         .executableTarget(
@@ -19,6 +19,8 @@ let package = Package(
             dependencies: ["OMMCore", "OMMRender"],
             swiftSettings: v5
         ),
+        // Renders the concert grand's pictures. Not part of the app.
+        .executableTarget(name: "GrandBake", resources: [.copy("Trace.metal")], swiftSettings: v5),
         .testTarget(name: "OMMCoreTests", dependencies: ["OMMCore"], swiftSettings: v5),
         .testTarget(name: "OMMRenderTests", dependencies: ["OMMCore", "OMMRender"], swiftSettings: v5),
     ]

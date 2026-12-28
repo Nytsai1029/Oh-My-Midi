@@ -30,10 +30,16 @@ public enum LookLibrary {
 
     public static func palette(_ name: String) -> Palette { palettes.first { $0.name == name } ?? palettes[0] }
 
+    /// What a camera adds.
+    private static let film: [String: Float] = ["vignette": 0.4, "grain": 0.14, "bloom": 0.05, "saturation": -0.12]
+
     public static let builtIn: [Look] = [
         Look("Daylight", .roll, palette("Daylight"), .track),
         Look("Lamplight", .roll, palette("Lamplight"), .track, ["glow": 1.1]),
         Look("Cyanotype", .roll, palette("Cyanotype"), .track, ["direction": 2, "keyboard": 0.6, "wall": 4, "relief": 0.2]),
+        Look("Real Piano", .keys, palette("Lamplight"), .track, film),
+        Look("Concert Grand", .grand, palette("Lamplight"), .track, film),
+        Look("Grand by Night", .grand, palette("Lamplight"), .track, film.merging(["softbox": 0.03, "lamps": 0.16, "room": 0.16, "stringLight": 1.1, "keyLight": 1, "glow": 1.7]) { $1 }),
         Look("Line Drawing", .line, palette("Daylight")),
         Look("Night Line", .line, palette("Lamplight"), .lead, ["glow": 1.1]),
         Look("Harp", .strings, palette("Celadon")),

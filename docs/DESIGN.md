@@ -13,7 +13,7 @@ The music decides what matters. The app finds the melody and builds the picture 
 - Accompaniment is a step between ground and ink. A sounding note goes to full ink; a sounding melody note goes to full accent.
 - No pure black or white. No blue-purple gradients, neon, glass panels or heavy outer shadows.
 - Ink on ground has a contrast of at least 4.5:1, accent on ground at least 3:1. `PaletteTests` enforces both.
-- The piano roll colours by track. Stage scenes colour the melody and leave the rest in ink.
+- The piano roll colours by track. Stage scenes colour the melody and leave the rest in ink, except the concert grand, whose strings each show their own track.
 
 ## Composition
 

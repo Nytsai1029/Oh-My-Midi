@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import OMMCore
+@testable import OMMCore
 import Testing
 @testable import OMMRender
 
@@ -70,7 +70,7 @@ import Testing
     }
 }
 
-/// Each look must draw something, keep a third of the frame quiet, and draw it the same way twice.
+/// Each look must draw something, keep a third of the frame quiet if it is drawn on a ground, and draw it the same way twice.
 @Suite(.serialized) struct PictureTests {
     static let song = Composer.compose(seed: 7, mood: .voyage)
 
@@ -96,7 +96,8 @@ import Testing
         }
         let pixels = first.count / 4
         #expect(different > pixels / 400, "\(look.name) is empty")
-        #expect(quiet > pixels / 3, "\(look.name) is crowded: \(quiet * 100 / pixels)% quiet")
+        // A photograph has no flat ground to measure.
+        #expect(look.scene.isReal || quiet > pixels / 3, "\(look.name) is crowded: \(quiet * 100 / pixels)% quiet")
         #expect(first == picture(), "\(look.name) is not repeatable")
     }
 }
@@ -125,5 +126,56 @@ import Testing
         let notes = (0..<8).map { Note(id: 0, pitch: 36, velocity: 100, channel: 9, track: 0, start: Double($0) * 0.5, end: Double($0) * 0.5 + 0.1) }
         let song = Song(title: "Beat", notes: notes, tracks: [track], tempo: TempoMap(ticksPerQuarter: 480, tempoEvents: [], meterEvents: []))
         #expect(song.lead.count == 8 && song.pitchRange == 36...36)
+    }
+}
+
+@Suite(.serialized) struct GrandTests {
+    private static let gpu = RenderContext.shared
+
+    private func song(_ pitches: [UInt8], pedal: ClosedRange<Double>? = nil) -> Song {
+        let notes = pitches.map { Note(id: 0, pitch: $0, velocity: 110, channel: 0, track: 0, start: 1, end: 2) }
+        var events: [ControlEvent] = []
+        if let pedal { events = [(pedal.lowerBound, 127), (pedal.upperBound, 0)].map { ControlEvent(time: $0.0, status: 0xB0, data1: 64, data2: $0.1, track: 0) } }
+        return Song(title: "Test", notes: notes, tracks: [Track(id: 0, name: "Piano", channel: 0, program: 0)], tempo: TempoMap(ticksPerQuarter: 480, tempoEvents: [], meterEvents: []), events: events)
+    }
+
+    @Test(arguments: ["overhead", "keys"]) func isAWholeInstrument(view: String) {
+        let plan = GrandPictures.load(view, small: true, gpu: Self.gpu).plan
+        #expect(plan.strings.count == 243)
+        #expect(Set(plan.strings.map(\.note)) == Set(1...88))
+        #expect(plan.keys.map(\.note) == Array(1...88))
+    }
+
+    /// Pressing one key must change that key and its own strings, and leave the far side of the piano alone.
+    @Test(arguments: [UInt8(28), 60, 61, 96]) func playsTheRightKey(pitch: UInt8) {
+        let look = LookLibrary.builtIn.first { $0.scene == .grand }!
+        func picture(_ time: Double) -> [UInt8] {
+            let field = SongField(device: Self.gpu.device, song: song([pitch]))
+            var look = look
+            look.words = []
+            look.set(Schema.shared[6], 0)
+            look.set(Schema.shared[0], 0)
+            field.recolor(look, hidden: [])
+            return [UInt8](StillRenderer(width: 640, height: 400).image(FrameInput(field: field, look: look, time: time, dt: 0, wall: 0)).dataProvider!.data! as Data)
+        }
+        let rest = picture(0.5), held = picture(1.2)
+        let plan = GrandPictures.load("overhead", small: true, gpu: Self.gpu).plan, key = plan.keys[Int(pitch) - 21].rect
+        var weight = 0.0, total = 0.0
+        // The picture is cropped evenly above and below: 3:2 shown at 16:10.
+        for y in 0..<400 { for x in 0..<Int(plan.keyBack * 640) {
+            let i = (y * 640 + x) * 4, d = Double(abs(Int(rest[i]) - Int(held[i])) + abs(Int(rest[i + 1]) - Int(held[i + 1])) + abs(Int(rest[i + 2]) - Int(held[i + 2])))
+            guard d > 12 else { continue }
+            total += d
+            weight += d * (((Double(y) + 0.5) / 400 - 0.5) * 0.9375 + 0.5)
+        } }
+        #expect(total > 200)
+        #expect(abs(weight / total - Double(key[1] + key[3]) / 2) < 0.012)
+        #expect(picture(0.5) == rest)
+    }
+
+    @Test func dampersFollowThePedal() {
+        let field = SongField(device: Self.gpu.device, song: song([60], pedal: 1.5...4))
+        #expect(field.pedal(at: 1.4) == 0 && field.pedal(at: 3) == 1 && field.pedal(at: 4.1) == 0)
+        #expect(field.damped(after: 2) == 4 && field.damped(after: 1.2) == 1.2)
     }
 }

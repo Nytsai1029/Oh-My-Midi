@@ -48,8 +48,11 @@ final class SceneContext {
     var frame: GPUFrame
     /// Scene parameters after patches, by schema order.
     let params: [Float]
+    /// The picture is wanted complete at once, not on screen while things load.
+    let isStill: Bool
 
-    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float], spot: MTLBuffer) {
+    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float], spot: MTLBuffer, isStill: Bool) {
+        self.isStill = isStill
         self.gpu = gpu
         self.commands = commands
         self.input = input

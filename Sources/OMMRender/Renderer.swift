@@ -45,6 +45,8 @@ public final class Renderer {
         if let scene = scenes[kind] { return scene }
         let type: SceneRenderer.Type = switch kind {
         case .roll: RollScene.self
+        case .keys: GrandRollScene.self
+        case .grand: GrandScene.self
         case .line: LineScene.self
         case .ink: InkScene.self
         case .strings: StringsScene.self
@@ -208,7 +210,7 @@ public final class Renderer {
         highUnit = (highUnit ?? high) + (high - (highUnit ?? high)) * follow
         frame.lowUnit = lowUnit!
         frame.highUnit = highUnit!
-        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot)
+        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot, isStill: transition == 0)
     }
 
     /// Visible keyboard span in white-key units, never narrower than four octaves.

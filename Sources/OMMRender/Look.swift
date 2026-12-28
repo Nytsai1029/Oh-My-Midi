@@ -2,13 +2,19 @@ import Foundation
 import OMMCore
 
 public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case roll, line, ink, strings, record, lattice, nave, garden, lab
+    case roll, keys, grand, line, ink, strings, record, lattice, nave, garden, lab
     public var id: String { rawValue }
-    public static let stage: [SceneKind] = allCases.filter { $0 != .roll }
+    public static let rolls: [SceneKind] = [.roll, .keys]
+    public static let stage: [SceneKind] = allCases.filter { !rolls.contains($0) }
+    public var isRoll: Bool { Self.rolls.contains(self) }
+    /// Scenes built from pictures of a real instrument.
+    public var isReal: Bool { self == .keys || self == .grand }
 
     public var name: String {
         switch self {
-        case .roll: "Piano Roll"
+        case .roll: "Drawn"
+        case .keys: "Real Piano"
+        case .grand: "Concert Grand"
         case .line: "Line"
         case .ink: "Ink"
         case .strings: "Strings"
@@ -21,7 +27,7 @@ public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
     }
 
     /// Scenes whose picture is lit by the notes themselves.
-    public var isLit: Bool { [.roll, .line, .strings, .record, .lattice].contains(self) }
+    public var isLit: Bool { [.roll, .keys, .grand, .line, .strings, .record, .lattice].contains(self) }
 }
 
 public enum ColorMapping: String, Codable, CaseIterable, Sendable, Identifiable {
@@ -162,6 +168,19 @@ public enum Schema {
     public static let lens = Array(shared[5...11])
     public static let dot = shared[12]
 
+    /// Lights and playing of the real piano, in the order GrandScene reads them.
+    private static func studio(softbox: Float, lamps: Float, room: Float, strings: Float, keys: Float) -> [ParameterSpec] {
+        [
+            .init("softbox", "Softbox", 0...2, softbox),
+            .init("lamps", "Stage lamps", 0...2, lamps),
+            .init("room", "Room light", 0...2, room),
+            .init("warmth", "Warmth", -1...1, 0),
+            .init("swing", "String swing", 0...4, 1.5),
+            .init("stringLight", "String light", 0...2, strings),
+            .init("keyLight", "Key light", 0...2, keys),
+        ]
+    }
+
     /// Order gives the index into `Frame.p` in each scene's shader.
     public static func scene(_ kind: SceneKind) -> [ParameterSpec] {
         switch kind {
@@ -176,6 +195,17 @@ public enum Schema {
             .init("grid", "Guides", 0...1, 0.4),
             .init("range", "Keys", options: ["Fit song", "All 88"]),
         ]
+        case .keys: [
+            .init("direction", "Motion", options: ["Fall", "Rise"]),
+            .init("seconds", "Look-ahead", 1.2...10, 3.5),
+            .init("width", "Note width", 0.2...1.1, 0.78),
+            .init("round", "Corners", 0...1, 0.35),
+        ] + studio(softbox: 0.42, lamps: 0.55, room: 0.6, strings: 0.5, keys: 1)
+        case .grand: [
+            .init("zoom", "Zoom", 1...2.5, 1),
+            .init("position", "Position", 0...1, 0.5),
+            .init("drift", "Camera drift", 0...1, 0.3),
+        ] + studio(softbox: 1, lamps: 1, room: 1, strings: 0.35, keys: 0.5)
         case .line: [
             .init("seconds", "Time span", 3...20, 9),
             .init("playhead", "Playhead", 0.05...0.95, 0.38),

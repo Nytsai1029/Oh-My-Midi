@@ -69,7 +69,7 @@ extension Palette {
 
 extension Look {
     static func surprise(mode: Mode) -> Look {
-        let scenes: [SceneKind] = mode == .roll ? [.roll] : SceneKind.stage.filter { $0 != .lab }
+        let scenes: [SceneKind] = mode == .roll ? SceneKind.rolls : SceneKind.stage.filter { $0 != .lab }
         let scene = scenes.randomElement()!
         var look = Look("Found", scene, .random())
         for spec in Schema.scene(scene) {

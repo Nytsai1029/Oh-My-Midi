@@ -194,5 +194,5 @@ extension MTLCommandBuffer {
 }
 
 extension SceneKind {
-    var shaderFile: String { rawValue.capitalized }
+    var shaderFile: String { isReal ? "Grand" : rawValue.capitalized }
 }

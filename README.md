@@ -4,22 +4,27 @@ A MIDI visualizer for macOS, written in Swift and Metal.
 
 It finds the melody by itself. Give every track its own colour, or let the melody take the only colour in the picture.
 
-![Piano roll](docs/images/dot.gif)
+![A concert grand from above, its sounding strings lit in the colour of each track](docs/images/grand-night.jpg)
 
 ## Two modes
 
-**Roll** is a piano roll with a keyboard. Sounding notes light the wall and the keys around them, and waiting notes filter that light like coloured glass.
-
-**Stage** has eight scenes for the same music.
+**Roll** is a piano roll with a keyboard. Sounding notes light the wall and the keys around them, and waiting notes filter that light like coloured glass. In **Real Piano** the keyboard belongs to a concert grand, seen from above.
 
 | | |
 |---|---|
+| ![Piano roll](docs/images/roll.jpg) Drawn | ![Real Piano](docs/images/real-piano.jpg) Real Piano |
+
+**Stage** has nine scenes for the same music.
+
+| | |
+|---|---|
+| ![Concert Grand](docs/images/grand.jpg) **Concert Grand** — keys, dampers and strings move as they are played | ![The same piano, closer](docs/images/grand-close.jpg) Turn its softbox, stage lamps and room light up or down |
 | ![Line](docs/images/line.jpg) **Line** — the melody as one drawn line | ![Strings](docs/images/harp.jpg) **Strings** — a harp, plucked by the music |
 | ![Record](docs/images/record.jpg) **Record** — the score pressed into a disc | ![Ink](docs/images/ink.jpg) **Ink** — drops in water, simulated as a fluid |
 | ![Garden](docs/images/garden.jpg) **Garden** — a paper flower per note | ![Nave](docs/images/nave.jpg) **Nave** — glass fins in a concrete hall |
 | ![Lattice](docs/images/lattice.jpg) **Lattice** — chords as triangles on a map of harmony | ![Changing looks](docs/images/iris.jpg) A new look opens out of the melody |
 
-The eighth is **Shader Lab**: write a Metal function and the picture updates as you type.
+The ninth is **Shader Lab**: write a Metal function and the picture updates as you type.
 
 ## Make it yours
 
@@ -76,4 +81,6 @@ scripts/test.sh
 - `OMMRender` draws. Flat scenes share a light solver based on radiance cascades. Shaders are compiled when the app starts.
 - `OhMyMidi` is the app: player, live input, interface and export.
 
-The design rules are in [docs/DESIGN.md](docs/DESIGN.md), and the tests enforce some of them, such as text contrast and keeping at least a third of every picture empty.
+- `GrandBake` models the concert grand and path traces the pictures the app plays. It is a tool for making them and is not part of the app. [docs/GRAND.md](docs/GRAND.md) explains how it works.
+
+The design rules are in [docs/DESIGN.md](docs/DESIGN.md), and the tests enforce some of them, such as text contrast and keeping at least a third of every drawn picture empty.

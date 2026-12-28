@@ -78,9 +78,9 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         if let path = UserDefaults.standard.string(forKey: "bank"), let saved = banks.first(where: { $0.url.path == path }) { choose(saved) }
     }
 
-    var mode: Mode { look.scene == .roll ? .roll : .stage }
+    var mode: Mode { look.scene.isRoll ? .roll : .stage }
     var displayTitle: String { isLive ? "Live" : song.title }
-    var looks: [Look] { (LookLibrary.builtIn + savedLooks).filter { ($0.scene == .roll) == (mode == .roll) } }
+    var looks: [Look] { (LookLibrary.builtIn + savedLooks).filter { $0.scene.isRoll == (mode == .roll) } }
     var recording: URL? { player.recordingURL }
 
     // MARK: Transport
@@ -135,7 +135,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
             do {
                 load(try MIDIFile.load(url))
                 recents = ([url] + recents.filter { $0 != url }).prefix(8).map { $0 }
-                UserDefaults.standard.set(recents.map(\.path), forKey: "recents")
+                if Self.remembers { UserDefaults.standard.set(recents.map(\.path), forKey: "recents") }
             } catch { say(error.localizedDescription) }
         case "mp3", "wav", "m4a", "aif", "aiff", "flac", "caf":
             do {
@@ -185,10 +185,13 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         recordingName = nil
     }
 
+    /// Self-tests must not change what the app remembers.
+    private static let remembers = ProcessInfo.processInfo.environment["OMM_INSPECT"] == nil
+
     func choose(_ bank: SoundBank) {
         self.bank = bank
         player.use(bank)
-        UserDefaults.standard.set(bank.url.path, forKey: "bank")
+        if Self.remembers { UserDefaults.standard.set(bank.url.path, forKey: "bank") }
     }
 
     func openPanel() {
@@ -302,7 +305,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     func set(_ mode: Mode) {
         guard mode != self.mode else { return }
         lastLook[self.mode] = look
-        let remembered = lastLook[mode] ?? LookLibrary.builtIn.first { ($0.scene == .roll) == (mode == .roll) }!
+        let remembered = lastLook[mode] ?? LookLibrary.builtIn.first { $0.scene.isRoll == (mode == .roll) }!
         apply(remembered)
     }
 

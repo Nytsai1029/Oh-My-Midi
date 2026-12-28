@@ -25,6 +25,10 @@ public class NoteField {
     func keys(at time: Double) -> [GPUKey] { Array(repeating: GPUKey(), count: 128) }
     func beats(from: Double, to: Double) -> [GPUBeat] { [] }
     func chord(at time: Double) -> Chord? { nil }
+    /// How far the sustain pedal is down.
+    func pedal(at time: Double) -> Float { 0 }
+    /// When a note released at `end` is damped.
+    func damped(after end: Double) -> Double { end }
     func chords(before time: Double, count: Int) -> [Chord] { [] }
     var chordCount: Int { 0 }
     public func signals(at time: Double) -> SignalFrame { SignalFrame() }
@@ -144,6 +148,12 @@ public final class SongField: NoteField {
     override var key: OMMCore.Key { song.analysis.key }
     override func window(from: Double, to: Double) -> Range<Int> { song.window(from: from, to: to) }
     override func chord(at time: Double) -> Chord? { song.analysis.chord(at: time) }
+    private func pedalSpan(at time: Double) -> TimeSpan? {
+        let next = partitionPoint(song.pedal.count) { song.pedal[$0].start <= time }
+        return next > 0 && time < song.pedal[next - 1].end ? song.pedal[next - 1] : nil
+    }
+    override func pedal(at time: Double) -> Float { pedalSpan(at: time) == nil ? 0 : 1 }
+    override func damped(after end: Double) -> Double { pedalSpan(at: end)?.end ?? end }
     override func position(at time: Double) -> TempoMap.Position { song.tempo.position(at: time) }
     override func bpm(at time: Double) -> Double { song.tempo.bpm(at: time) }
     public override func signals(at time: Double) -> SignalFrame { song.analysis.frame(at: time, tempo: song.tempo) }

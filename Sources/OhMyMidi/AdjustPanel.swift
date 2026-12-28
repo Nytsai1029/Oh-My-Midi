@@ -192,20 +192,19 @@ private struct ShapeTab: View {
     var body: some View {
         VStack(spacing: 0) {
             TabBody {
-                if model.mode == .stage {
-                    ChoiceRow(name: "Scene", options: SceneKind.stage.map(\.name), selection: Binding(
-                        get: { SceneKind.stage.firstIndex(of: model.look.scene) ?? 0 },
-                        set: { index in model.edit { $0.scene = SceneKind.stage[index] } }
-                    ))
-                    .padding(.bottom, 16)
-                }
+                let scenes = model.mode == .stage ? SceneKind.stage : SceneKind.rolls
+                ChoiceRow(name: "Scene", options: scenes.map(\.name), selection: Binding(
+                    get: { scenes.firstIndex(of: model.look.scene) ?? 0 },
+                    set: { index in model.edit { $0.scene = scenes[index] } }
+                ))
+                .padding(.bottom, 16)
                 if model.look.scene == .lab {
                     Button("Edit the shader") { model.showsShaderEditor.toggle() }.buttonStyle(.word(isOn: model.showsShaderEditor)).padding(.top, 8)
                 }
                 rows(Schema.scene(model.look.scene))
                 row(Schema.dot)
                 GroupLabel(model.look.scene.isLit ? "Light" : "Surface")
-                rows(model.look.scene.isLit ? Schema.light : Schema.light.filter { ["glow", "ambient", "relief"].contains($0.key) && ($0.key != "glow" || model.look.scene == .nave) })
+                rows(model.look.scene.isReal ? Array(Schema.light[0...1]) : model.look.scene.isLit ? Schema.light : Schema.light.filter { ["glow", "ambient", "relief"].contains($0.key) && ($0.key != "glow" || model.look.scene == .nave) })
                 GroupLabel("Film")
                 rows(Schema.lens)
             }
