@@ -2,13 +2,17 @@ import Foundation
 import OMMCore
 import OMMRender
 
-/// `OhMyMidi snapshot …` renders stills without opening a window. Used for thumbnails, docs and visual checks.
+/// `OhMyMidi snapshot`, `export`, `bench`, `icon` and `check-shaders` run without opening a window.
 enum CommandLineTool {
     static func run(_ arguments: [String]) -> Bool {
         if arguments.count > 1, arguments[1] == "check-shaders" {
             let errors = RenderContext.shared.shaderErrors()
             print(errors.isEmpty ? "All shaders compile" : errors.joined(separator: "\n"))
             exit(errors.isEmpty ? 0 : 1)
+        }
+        if arguments.count > 2, arguments[1] == "icon" {
+            do { try IconArt.writeIconset(to: URL(fileURLWithPath: arguments[2])) } catch { print(error); exit(1) }
+            return true
         }
         if arguments.count > 1, arguments[1] == "bench" {
             bench()
