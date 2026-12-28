@@ -20,5 +20,6 @@ let package = Package(
             swiftSettings: v5
         ),
         .testTarget(name: "OMMCoreTests", dependencies: ["OMMCore"], swiftSettings: v5),
+        .testTarget(name: "OMMRenderTests", dependencies: ["OMMCore", "OMMRender"], swiftSettings: v5),
     ]
 )

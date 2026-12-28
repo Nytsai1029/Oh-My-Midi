@@ -18,6 +18,8 @@ public struct FrameInput {
     public var transparent = false
     public var title = ""
     public var composer = ""
+    /// Skips the title's entrance, for a view that is already open when the music starts.
+    public var titleIsSettled = false
     public var lyric: (text: String, start: Double, end: Double)?
 
     public init(field: NoteField, look: Look, time: Double, dt: Double, wall: Double) {

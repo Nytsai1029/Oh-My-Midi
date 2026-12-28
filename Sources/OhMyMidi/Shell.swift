@@ -93,17 +93,25 @@ private struct TopBar: View {
             .accessibilityLabel("Library, \(model.displayTitle)")
 
             Spacer().frame(width: 24)
-            ForEach(Mode.allCases, id: \.self) { mode in
-                Button(mode.rawValue) { model.set(mode) }.buttonStyle(.word(isOn: model.mode == mode))
-                    .accessibilityAddTraits(model.mode == mode ? .isSelected : [])
+            if !model.showsLibrary {
+                ForEach(Mode.allCases, id: \.self) { mode in
+                    Button(mode.rawValue) { model.set(mode) }.buttonStyle(.word(isOn: model.mode == mode))
+                        .accessibilityAddTraits(model.mode == mode ? .isSelected : [])
+                }
             }
             Spacer(minLength: 24)
             Button("Export") { model.panel = model.panel == .export ? nil : .export }.buttonStyle(.word(isOn: model.panel == .export))
             Button("Adjust") { model.panel = model.panel == .adjust ? nil : .adjust }.buttonStyle(.word(isOn: model.panel == .adjust))
         }
-        .padding(.leading, model.isPresenting ? 14 : 78)
+        .padding(.leading, model.isPresenting ? 14 : 84)
         .padding(.trailing, 14)
         .frame(height: Metric.topBar)
+        // Notes come out from under the title instead of running through it.
+        .background(alignment: .top) {
+            LinearGradient(stops: [.init(color: theme.sky, location: 0.62), .init(color: theme.sky.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: Metric.topBar + 16)
+                .allowsHitTesting(false)
+        }
         .contentShape(.rect)
         .gesture(WindowDragGesture())
         .allowsWindowActivationEvents(true)

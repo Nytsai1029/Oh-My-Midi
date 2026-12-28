@@ -26,7 +26,7 @@ struct ValueRow: View {
                 HStack {
                     Text(name).foregroundStyle(theme.ink)
                     Spacer()
-                    Text(format(value)).monospacedDigit().foregroundStyle(theme.quiet)
+                    Text(format(value)).monospacedDigit().foregroundStyle(theme.quiet).opacity(hovers || isDragging ? 1 : 0)
                 }
                 .font(.body13)
                 ZStack(alignment: .leading) {

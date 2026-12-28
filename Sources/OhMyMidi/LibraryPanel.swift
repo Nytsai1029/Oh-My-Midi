@@ -53,7 +53,7 @@ struct LibraryPanel: View {
                 }
             }
             .buttonStyle(.word)
-            .padding(.leading, 78)
+            .padding(.leading, 84)
             .frame(height: Metric.topBar)
         }
     }

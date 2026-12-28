@@ -40,12 +40,20 @@ final class WordPress {
         c.commands.pass([target()]) { encoder in
             encoder.setRenderPipelineState(gpu.render("Post", "wordVertex", "wordFragment", blend: .over))
             encoder.setFrame(&c.frame)
-            for (slug, info) in infos {
+            func press(_ slug: Slug, _ info: Info) {
                 var info = info
                 encoder.setVertexBytes(&info, length: MemoryLayout<Info>.stride, index: 0)
                 encoder.setFragmentTexture(slug.texture, index: 0)
                 encoder.quads(1)
             }
+            for (slug, info) in infos {
+                // Whatever is behind the letters recedes into the ground, so text stays readable over notes.
+                var veil = info
+                veil.color = c.frame.ground
+                veil.blur = 0.9
+                for _ in 0..<2 { press(slug, veil) }
+            }
+            for (slug, info) in infos { press(slug, info) }
         }
         return true
     }
@@ -64,7 +72,7 @@ final class WordPress {
             let shown = item.text.isEmpty ? text : item.text
             let delay = item.kind == .title ? 0.2 : 0.55
             let isLive = c.field.duration == 0
-            let enter = isLive ? 1 : ease(delay, delay + 1.3)
+            let enter = isLive || c.input.titleIsSettled ? 1 : ease(delay - 0.8, delay + 0.4)
             let leave = item.introOnly && !isLive ? ease(8, 9.4) : 0
             return [Line(text: shown, opacity: enter * (1 - leave), blur: (1 - enter) + leave, drift: (1 - enter) * 0.012 - leave * 0.012)]
         case .chord:

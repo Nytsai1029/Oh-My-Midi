@@ -114,8 +114,8 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
     }
 
     public static let defaults: [WordItem] = [
-        WordItem(.title, face: .sans, weight: 0.70, size: 0.072, x: 0.05, y: 0.115, introOnly: true),
-        WordItem(.composer, face: .sans, weight: 0.42, size: 0.018, x: 0.05, y: 0.185, introOnly: true),
+        WordItem(.title, isOn: true, face: .sans, weight: 0.70, size: 0.072, x: 0.05, y: 0.115, introOnly: true),
+        WordItem(.composer, isOn: true, face: .sans, weight: 0.42, size: 0.018, x: 0.05, y: 0.185, introOnly: true),
         WordItem(.chord, face: .sans, weight: 0.42, size: 0.072, x: 0.95, y: 0.115),
         WordItem(.lyric, face: .serif, weight: 0.42, size: 0.045, x: 0.05, y: 0.86),
         WordItem(.bar, face: .sans, weight: 0.42, size: 0.018, x: 0.95, y: 0.95),
@@ -144,7 +144,7 @@ public struct ParameterSpec: Hashable, Sendable, Identifiable {
 public enum Schema {
     /// Order matches `SharedParam` in Common.metal.
     public static let shared: [ParameterSpec] = [
-        .init("glow", "Light", 0...2, 0.8),
+        .init("glow", "Strength", 0...2, 0.8),
         .init("reach", "Reach", 0...1, 0.75),
         .init("ambient", "Daylight", 0...1, 0.5),
         .init("relief", "Texture", 0...1, 0.12),

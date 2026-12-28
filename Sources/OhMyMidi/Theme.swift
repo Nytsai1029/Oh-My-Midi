@@ -3,12 +3,13 @@ import SwiftUI
 
 /// The interface wears the look's own colours, so picture and controls read as one surface.
 struct Theme: Equatable {
-    var ground = Color.white, ink = Color.black, accent = Color.red
+    var ground = Color.white, sky = Color.white, ink = Color.black, accent = Color.red
     var isLight = true
 
     init() {}
     init(_ palette: Palette) {
         ground = Color(hex: palette.ground)
+        sky = Color(hex: palette.ground2)
         ink = Color(hex: palette.ink)
         accent = Color(hex: palette.accent)
         isLight = palette.isLight

@@ -192,7 +192,7 @@ fragment float4 rollBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[
         float cast = sdRoundBox(bp - float2(1.0, 2.5 - down), bh, 4.0);
         color *= 1 - (f.isLight > 0 ? 0.16 : 0.35) * smoothstep(5.0, 0.0, cast);
         float3 bc = ebony + ebony * e * 1.5 + e * 0.012;
-        bc = mix(bc, mix(bc, f.isLight > 0 ? f.ground.rgb * day : f.ink.rgb * day, 0.30), down);
+        bc = mix(bc, mix(bc, f.isLight > 0 ? f.ground.rgb * day : f.ink.rgb * day, 0.16), down);
         color = mix(color, bc, fill(body * s));
     }
     // Shade where the wall meets the keys.

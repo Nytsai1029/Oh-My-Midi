@@ -47,7 +47,13 @@ final class MetalCanvas: NSView {
         super.viewDidMoveToWindow()
         link?.invalidate()
         link = nil
-        guard window != nil else { return }
+        guard let window else { return }
+        // An empty unified toolbar gives a 52 pt title bar, which centres the window buttons on the top row.
+        if window.toolbar == nil {
+            window.toolbar = NSToolbar()
+            window.toolbarStyle = .unified
+            window.titlebarSeparatorStyle = .none
+        }
         let link = displayLink(target: self, selector: #selector(step))
         link.add(to: .main, forMode: .common)
         self.link = link

@@ -14,7 +14,7 @@ enum CommandLineTool {
             bench()
             return true
         }
-        guard arguments.count > 1, arguments[1] == "snapshot" else { return false }
+        guard arguments.count > 1, ["snapshot", "export"].contains(arguments[1]) else { return false }
         var options: [String: String] = [:]
         var index = 2
         while index + 1 < arguments.count {
@@ -35,7 +35,25 @@ enum CommandLineTool {
             let parts = pair.split(separator: "=").map(String.init)
             if parts.count == 2, let spec = Schema.all(for: look.scene).first(where: { $0.key == parts[0] }), let value = Float(parts[1]) { look.set(spec, value) }
         }
+        if options["words"] == nil { for i in look.words.indices { look.words[i].isOn = false } }
         if options["words"] != nil { for i in look.words.indices where [.title, .composer, .chord].contains(look.words[i].kind) { look.words[i].isOn = true } }
+
+        if arguments[1] == "export" {
+            var settings = ExportSettings()
+            settings.lines = min(size[0], size[1])
+            settings.shape = size[0] == size[1] ? .square : size[0] < size[1] ? .tall : .wide
+            settings.fps = Int(options["fps"] ?? "") ?? 60
+            settings.codec = output.pathExtension == "mov" ? .prores : options["codec"] == "h264" ? .h264 : .hevc
+            settings.isTransparent = options["transparent"] != nil
+            let from = Double(options["from"] ?? "") ?? -0.8, to = Double(options["to"] ?? "") ?? song.duration + 1.8
+            let bank = options["bank"].map { SoundBank(name: "", url: URL(fileURLWithPath: $0)) } ?? .system
+            let started = Date()
+            do {
+                try Exporter().run(.init(song: song, look: look, hidden: [], leadTrack: nil, bank: bank, recording: nil, range: from...to, settings: settings, url: output))
+                print("\(output.lastPathComponent): \(String(format: "%.1f", to - from))s of video in \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
+            } catch { print("Export failed: \(error.localizedDescription)"); exit(1) }
+            return true
+        }
 
         let field = SongField(device: RenderContext.shared.device, song: song)
         field.recolor(look, hidden: [])

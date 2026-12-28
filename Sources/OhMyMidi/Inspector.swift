@@ -55,6 +55,12 @@ enum Inspector {
             let parts = value.split(separator: "x").compactMap { Double($0) }
             if parts.count == 2 { NSApp.windows.first { $0.isVisible }?.setContentSize(NSSize(width: parts[0], height: parts[1])) }
         case "cost": print("GPU \(value): \(String(format: "%.2f", gpuCost * 1000)) ms")
+        case "hit": // which view would take a click at x+y, measured from the top left
+            let parts = value.split(separator: "+").compactMap { Double($0) }
+            if parts.count == 2, let window = NSApp.windows.first(where: \.isVisible), let frame = window.contentView?.superview {
+                let point = NSPoint(x: parts[0], y: frame.bounds.height - parts[1])
+                print("hit \(value):", frame.hitTest(point).map { String(describing: type(of: $0)) } ?? "nothing")
+            }
         case "surprise": model.surprise()
         default: print("Unknown step \(name)")
         }

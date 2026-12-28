@@ -30,8 +30,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keys = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { keyboard.handle($0) ? nil : $0 }
         let center = NotificationCenter.default
         observers = [
-            center.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: nil, queue: .main) { [model] _ in model.isPresenting = true },
-            center.addObserver(forName: NSWindow.willExitFullScreenNotification, object: nil, queue: .main) { [model] _ in model.isPresenting = false },
+            center.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: nil, queue: .main) { [model] note in
+                (note.object as? NSWindow)?.toolbar?.isVisible = false
+                model.isPresenting = true
+            },
+            center.addObserver(forName: NSWindow.willExitFullScreenNotification, object: nil, queue: .main) { [model] note in
+                (note.object as? NSWindow)?.toolbar?.isVisible = true
+                model.isPresenting = false
+            },
         ]
         Inspector.startIfAsked(model)
     }

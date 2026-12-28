@@ -365,6 +365,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         var input = FrameInput(field: field, look: look, time: time, dt: dt, wall: host)
         input.isPlaying = isPlaying || isLive
         input.scale = scale
+        input.titleIsSettled = true
         input.headroom = look.palette.isLight ? 1 : min(headroom, 2.5)
         input.title = displayTitle
         input.composer = isLive ? "" : song.composer

@@ -192,14 +192,16 @@ private struct ShapeTab: View {
     var body: some View {
         VStack(spacing: 0) {
             TabBody {
-                ChoiceRow(name: "Scene", options: model.mode == .roll ? [SceneKind.roll.name] : SceneKind.stage.map(\.name), selection: Binding(
-                    get: { model.mode == .roll ? 0 : SceneKind.stage.firstIndex(of: model.look.scene) ?? 0 },
-                    set: { index in if model.mode == .stage { model.edit { $0.scene = SceneKind.stage[index] } } }
-                ))
+                if model.mode == .stage {
+                    ChoiceRow(name: "Scene", options: SceneKind.stage.map(\.name), selection: Binding(
+                        get: { SceneKind.stage.firstIndex(of: model.look.scene) ?? 0 },
+                        set: { index in model.edit { $0.scene = SceneKind.stage[index] } }
+                    ))
+                    .padding(.bottom, 16)
+                }
                 if model.look.scene == .lab {
                     Button("Edit the shader") { model.showsShaderEditor.toggle() }.buttonStyle(.word(isOn: model.showsShaderEditor)).padding(.top, 8)
                 }
-                Color.clear.frame(height: 16)
                 rows(Schema.scene(model.look.scene))
                 row(Schema.dot)
                 GroupLabel(model.look.scene.isLit ? "Light" : "Surface")

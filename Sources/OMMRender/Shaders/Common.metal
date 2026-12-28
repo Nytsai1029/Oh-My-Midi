@@ -189,7 +189,10 @@ fragment LightOut dotLight(DotOut in [[stage_in]], constant Frame &f [[buffer(1)
     return emitter(f.accent.rgb * f.dotShow * f.s[Glow] * strike * (f.isLight > 0 ? 2.6 : 4.2), 0.7);
 }
 fragment float4 dotFragment(DotOut in [[stage_in]], constant Frame &f [[buffer(1)]]) {
-    float a = fill(length(in.local) - in.radius) * f.dotShow;
+    float d = length(in.local) - in.radius;
+    float a = fill(d) * f.dotShow;
     float3 c = f.accent.rgb * (f.isLight > 0 ? 1.0 : 1.12 + 0.5 * exp(-f.dotRest * 6));
-    return float4(c * a, a);
+    // A sliver of ground keeps the dot legible where it crosses its own colour.
+    float gap = max(a, fill(d - 1.6 * f.scale) * f.dotShow * smoothstep(0.02, 0.10, dotLift(f)));
+    return float4(c * a + f.ground.rgb * (gap - a), gap);
 }
