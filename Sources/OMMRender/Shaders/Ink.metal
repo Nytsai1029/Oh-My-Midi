@@ -36,6 +36,10 @@ kernel void inkAdvectVelocity(texture2d<float, access::write> out [[texture(0)]]
     float e = 0.02, w = f.wall * 0.045;
     float n = vnoise3(float3(q, w)), nx = vnoise3(float3(q + float2(e, 0), w)), ny = vnoise3(float3(q + float2(0, e), w));
     u += float2(ny - n, -(nx - n)) / e * INK_FLOW * 0.055 * f.dt;
+    // Finer eddies tease the edges out into threads.
+    float2 g = q * 5.3 + 9.1;
+    n = vnoise3(float3(g, w * 2)); nx = vnoise3(float3(g + float2(e, 0), w * 2)); ny = vnoise3(float3(g + float2(0, e), w * 2));
+    u += float2(ny - n, -(nx - n)) / e * INK_SWIRL * 0.030 * f.dt;
     out.write(float4(u, 0, 0), gid);
 }
 kernel void inkForce(texture2d<float, access::write> out [[texture(0)]], texture2d<float> velocity [[texture(1)]],
@@ -49,25 +53,22 @@ kernel void inkForce(texture2d<float, access::write> out [[texture(0)]], texture
     float c = CURL(0, 0);
     float2 g = float2(abs(CURL(1, 0)) - abs(CURL(-1, 0)), abs(CURL(0, 1)) - abs(CURL(0, -1)));
     g /= length(g) + 1e-4;
-    u += float2(g.y, -g.x) * c * INK_SWIRL * 14.0 * f.dt;
+    u += float2(g.y, -g.x) * c * INK_SWIRL * 5.0 * f.dt;
     #undef CURL
     #undef V
-    float source = 0;
     for (int i = 0; i < count; i++) {
         float2 d = (uv - splats[i].at) * float2(aspect, 1);
         float r = splats[i].radius;
-        source += splats[i].push * exp(-dot(d, d) / (r * r));
         float2 twist = float2(-d.y, d.x) / r;
-        u += twist * exp(-dot(d, d) / (r * r * 2.5)) * splats[i].push * r * 0.22 * INK_SWIRL * sin(splats[i].at.x * 61 + splats[i].at.y * 37);
+        u += twist * exp(-dot(d, d) / (r * r * 2.5)) * splats[i].push * r * 0.12 * INK_SWIRL * sin(splats[i].at.x * 61 + splats[i].at.y * 37);
     }
-    out.write(float4(u, source, 0), gid);
+    out.write(float4(u, 0, 0), gid);
 }
-// The drop's volume enters as divergence, so it shoulders older ink aside as it opens.
 kernel void inkDivergence(texture2d<float, access::write> out [[texture(0)]], texture2d<float> velocity [[texture(1)]], uint2 gid [[thread_position_in_grid]]) {
     int2 p = int2(gid), top = int2(out.get_width(), out.get_height()) - 1;
     #define V(i_, j_) velocity.read(uint2(clamp(p + int2(i_, j_), int2(0), top)))
     float h = float(top.y + 1);
-    float d = ((V(1, 0).x - V(-1, 0).x) + (V(0, 1).y - V(0, -1).y)) * 0.5 * h - V(0, 0).z;
+    float d = ((V(1, 0).x - V(-1, 0).x) + (V(0, 1).y - V(0, -1).y)) * 0.5 * h;
     #undef V
     out.write(float4(d / (h * h), 0, 0, 0), gid);
 }
@@ -98,17 +99,30 @@ inline float4 sharpSample(texture2d<float> t, float2 uv) {
              + t.sample(linearClamp, float2(b.x, c.y), level(0)) * w12.x * w3.y;
     return max(s / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y), 0.0);
 }
+// The stored flow plus the exact field of each opening drop, which shoulders older ink aside in perfect circles.
+inline float2 inkFlow(texture2d<float> velocity, float2 uv, float2 aspect, const device Splat *splats, int count) {
+    float2 v = velocity.sample(linearClamp, uv, level(0)).xy;
+    for (int i = 0; i < count; i++) {
+        if (splats[i].push < 0.02) continue;
+        float2 d = (uv - splats[i].at) * aspect;
+        float r2 = splats[i].radius * splats[i].radius, d2 = dot(d, d);
+        v += splats[i].push * r2 * 0.5 * d / (d2 + 1e-7) * (1 - exp(-d2 / r2));
+    }
+    return v;
+}
 kernel void inkAdvectDye(texture2d<float, access::write> out [[texture(0)]], texture2d<float> dye [[texture(1)]], texture2d<float> velocity [[texture(2)]],
                          constant Frame &f [[buffer(0)]], const device Splat *splats [[buffer(1)]], constant int &count [[buffer(2)]], uint2 gid [[thread_position_in_grid]]) {
     float2 size = float2(out.get_width(), out.get_height()), uv = (float2(gid) + 0.5) / size;
     float2 aspect = float2(size.x / size.y, 1);
-    float2 mid = uv - velocity.sample(linearClamp, uv, level(0)).xy * f.dt * 0.5 / aspect;
-    float2 back = uv - velocity.sample(linearClamp, mid, level(0)).xy * f.dt / aspect;
+    float2 mid = uv - inkFlow(velocity, uv, aspect, splats, count) * f.dt * 0.5 / aspect;
+    float2 back = uv - inkFlow(velocity, mid, aspect, splats, count) * f.dt / aspect;
     float4 d = sharpSample(dye, back) * exp(-f.dt * mix(0.004, 0.22, INK_DRY * INK_DRY));
     for (int i = 0; i < count; i++) {
         float2 q = (uv - splats[i].at) * aspect;
         float r = splats[i].radius;
-        float wobble = 1 + 0.12 * sin(atan2(q.y, q.x) * 3 + splats[i].at.x * 90) + 0.06 * sin(atan2(q.y, q.x) * 7 + splats[i].at.y * 70);
+        // No two drops meet the paper alike.
+        float2 lobe = q / r * 0.9 + splats[i].at * 57.0;
+        float wobble = 0.72 + 0.56 * fbm(lobe, 3) + 0.10 * sin(atan2(q.y, q.x) * 2 + splats[i].at.x * 90);
         d += splats[i].dye * smoothstep(1.0, 0.55, length(q) / (r * wobble));
     }
     out.write(d, gid);

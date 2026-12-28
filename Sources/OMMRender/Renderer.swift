@@ -18,6 +18,7 @@ public final class Renderer {
     private var lowUnit: Float?, highUnit: Float?
     private var opening: (from: SIMD2<Float>, started: Double)?
     private var currentLook: Look?
+    private var chapter = 0
     /// Seconds a new look takes to open out of the dot. Zero cuts.
     public var transition = 0.8
 
@@ -79,10 +80,12 @@ public final class Renderer {
 
     public func draw(_ input: FrameInput, to target: MTLTexture, commands: MTLCommandBuffer, output: Output) {
         resize(target.width, target.height)
-        if let current = currentLook, current.scene != input.look.scene || current.id != input.look.id {
+        if let current = currentLook, current.scene != input.look.scene || current.id != input.look.id || chapter != input.chapter {
             if transition > 0 { freeze(commands, at: input.wall) }
             if current.scene != input.look.scene { scenes[current.scene] = nil }
         }
+        if chapter != input.chapter, input.look.scene == .ink { scenes[.ink] = nil }
+        chapter = input.chapter
         currentLook = input.look
         let context = makeContext(input, input.look, commands)
 

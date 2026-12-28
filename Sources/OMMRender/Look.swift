@@ -187,7 +187,7 @@ public enum Schema {
         ]
         case .ink: [
             .init("placement", "Placement", options: ["Keys", "Wander", "Ring"], 1),
-            .init("drop", "Drop size", 0.1...2, 0.8),
+            .init("drop", "Drop size", 0.1...2, 1.15),
             .init("flow", "Current", 0...1, 0.45),
             .init("swirl", "Swirl", 0...1, 0.28),
             .init("dry", "Drying", 0...1, 0.35),

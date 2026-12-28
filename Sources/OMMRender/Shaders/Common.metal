@@ -169,7 +169,7 @@ inline float3 noteLight(constant Frame &f, float3 color, int flags, float streng
 // MARK: The dot
 
 struct DotOut { float4 position [[position]]; float2 local; float2 center; float radius; };
-inline float dotRadius(constant Frame &f) { return f.size.y * 0.0125 * f.s[Dot]; }
+inline float dotRadius(constant Frame &f) { return min(f.size.y, f.size.x) * 0.0125 * f.s[Dot]; }
 // Squash on landing, settling like a dropped ball. Returns (across, along) scale.
 inline float2 dotShape(constant Frame &f) {
     float squash = f.dotHop > 0 && f.dotPhase > 0 ? -0.10 * abs(1 - 2 * f.dotPhase) * f.dotHop : 0.30 * exp(-f.dotRest * 13) * cos(f.dotRest * 34);

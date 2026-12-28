@@ -19,7 +19,8 @@ inline RollLayout rollLayout(constant Frame &f) {
     l.across = l.sideways ? f.size.y : f.size.x;
     l.along = l.sideways ? f.size.x : f.size.y;
     l.unit = l.across / (f.highUnit - f.lowUnit);
-    l.keys = min(l.along * 0.19, l.unit * 5.0) * ROLL_KEYBOARD;
+    // Tall pictures have narrow keys, so let those run longer to keep the keyboard's weight.
+    l.keys = min(l.along * 0.19, l.unit * mix(5.0, 8.0, saturate(l.along / l.across - 0.8))) * ROLL_KEYBOARD;
     l.strike = l.along - l.keys;
     l.pps = l.strike / ROLL_SECONDS;
     return l;
@@ -72,7 +73,7 @@ vertex RollNote rollNoteVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     return o;
 }
 inline float rollShape(RollNote in, constant Frame &f) {
-    float r = min(in.half_.x, 16.0 * f.scale * ROLL_ROUND);
+    float r = min(in.half_.x * mix(0.35, 1.0, ROLL_ROUND), 16.0 * f.scale * ROLL_ROUND);
     return max(sdRoundBox(in.local, in.half_, r), in.roll.y - in.strike);
 }
 

@@ -76,7 +76,7 @@ vertex CutOut gardenCutVertex(uint vid [[vertex_id]], uint iid [[instance_id]], 
     CutOut o;
     o.lead = lead; o.shadow = 1 - int(iid & 1);
     float base = lead ? 0.042 * (0.75 + 0.35 * sqrt(duration)) * bed.crowd : 0.0095 * (0.8 + 0.4 * sqrt(duration));
-    o.size = base * f.size.y * GARDEN_BLOOM * mix(0.8, 1.15, n.velocity) * springOpen(p.grow);
+    o.size = base * min(f.size.y, f.size.x) * GARDEN_BLOOM * mix(0.8, 1.15, n.velocity) * springOpen(p.grow);
     o.key = key; o.color = n.color;
     float turn = (hash11(key + 5) - 0.5) * (lead ? TAU : 0.7);
     float2 q = quadCorner(vid) * (o.size * 1.35 + 10 * f.scale);

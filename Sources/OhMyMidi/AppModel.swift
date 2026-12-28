@@ -52,6 +52,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     @ObservationIgnored private var liveField: LiveField?
     @ObservationIgnored private var liveStart = 0.0
     @ObservationIgnored private var titleShade: Float = 1
+    @ObservationIgnored private var chapter = 0
     @ObservationIgnored private var undoStack: [Look] = []
     @ObservationIgnored private var redoStack: [Look] = []
     @ObservationIgnored private var lastEdit = Date.distantPast
@@ -96,7 +97,12 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         isPlaying = false
     }
 
-    private func finished() { isPlaying = false }
+    /// Back to the title page, ready to play again.
+    private func finished() {
+        isPlaying = false
+        chapter += 1
+        player.seek(-1.2)
+    }
 
     func seek(_ time: Double) { player.seek(time) }
     func nudge(_ seconds: Double) { seek(player.position + seconds) }
@@ -151,6 +157,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     func load(_ song: Song, autoplay: Bool = true) {
         leaveLive()
         pause()
+        chapter += 1
         self.song = song
         hiddenTracks = []
         leadTrack = nil
@@ -197,6 +204,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
     func goLive() {
         guard !isLive else { return }
         pause()
+        chapter += 1
         let live = LiveField(device: device)
         live.recolor(look, hidden: [])
         liveField = live
@@ -367,6 +375,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         input.isPlaying = isPlaying || isLive
         input.scale = scale
         input.titleIsSettled = true
+        input.chapter = chapter
         titleShade += ((isPresenting ? 0 : 1) - titleShade) * min(1, Float(dt) * 7)
         input.titleBar = Float(Metric.topBar)
         input.titleShade = titleShade

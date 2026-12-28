@@ -27,7 +27,7 @@ fragment float4 latticeBackdrop(FullscreenOut in [[stage_in]], constant Frame &f
     float node = distance(p, float2(fifths + 0.5 * thirds, 0.8660 * thirds));
     line *= smoothstep(0.17, 0.21, node);
     float reach = exp(-pow(length((px - f.size * 0.5) / f.size.y) * 1.5, 4.0));
-    color = mix(color, f.ink.rgb, line * 0.16 * reach);
+    color = mix(color, f.ink.rgb, line * (f.isLight > 0 ? 0.34 : 0.18) * reach);
 
     if (info.triadCount >= 3) {
         float2 t0 = info.triad[0], t1 = info.triad[1], t2 = info.triad[2];

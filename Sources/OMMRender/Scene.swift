@@ -19,6 +19,8 @@ public struct FrameInput {
     /// Points kept clear at the top for a window title, and how strongly.
     public var titleBar: Float = 0
     public var titleShade: Float = 0
+    /// Changes when the music itself changes. The new picture then opens out of the dot, as a new look does.
+    public var chapter = 0
     public var title = ""
     public var composer = ""
     /// Skips the title's entrance, for a view that is already open when the music starts.

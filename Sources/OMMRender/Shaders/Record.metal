@@ -9,7 +9,7 @@
 struct Disc { float2 center; float radius, inner, needle; };
 inline Disc discOf(constant Frame &f) {
     Disc d;
-    d.radius = f.size.y * 0.46 * REC_SIZE;
+    d.radius = min(f.size.y, f.size.x) * 0.46 * REC_SIZE;
     // Offset slides a large disc off the right edge so the composition is asymmetric.
     d.center = f.size * float2(mix(0.5, 0.72, REC_OFFSET), mix(0.5, 0.56, REC_OFFSET));
     d.inner = d.radius * 0.30;

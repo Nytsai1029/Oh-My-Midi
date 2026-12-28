@@ -49,6 +49,9 @@ public enum LookLibrary {
         Look("White Nave", .nave, palette("Daylight")),
         Look("Red Nave", .nave, palette("Bordeaux"), .lead, ["glow": 1.3]),
         Look("Ripple", .lab, palette("Graphite")),
-        Look("Rose Window", .roll, palette("Bordeaux"), .harmony, ["material": 1, "glow": 1.2]),
+        Look("Terracotta", .roll, palette("Terracotta"), .lead, ["round": 0]),
+        Look("Celadon", .roll, palette("Celadon"), .lead, ["direction": 1, "keyboard": 1.1]),
+        Look("Filament", .roll, palette("Graphite"), .lead, ["material": 2, "grid": 0]),
+        Look("Greenhouse", .roll, palette("Moss"), .lead, ["material": 1, "glow": 1.1]),
     ]
 }

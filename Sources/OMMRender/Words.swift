@@ -21,18 +21,33 @@ final class WordPress {
     func draw(_ c: SceneContext, into target: () -> MTLTexture) -> Bool {
         tick += 1
         frames = [:]
-        var infos: [(Slug, Info)] = []
+        var infos: [(Slug, Info, WordItem.Kind)] = []
         let size = c.size
         let ink = c.frame.ink
+        // Type is sized and spaced from the shorter side, so a tall picture keeps the same page layout.
+        let unit = min(size.y, size.x * 0.95)
+        func row(_ y: Float) -> Float {
+            if y < 0.35 { return y * unit }
+            if y > 0.65 { return size.y - (1 - y) * unit }
+            return 0.35 * unit + (y - 0.35) / 0.3 * (size.y - 0.7 * unit)
+        }
         for item in c.input.look.words where item.isOn {
             for line in content(item, c) where !line.text.isEmpty && line.opacity > 0.003 {
-                guard let slug = slug(line.text, item, height: size.y) else { continue }
+                guard let slug = slug(line.text, item, height: unit, limit: size.x * 0.9) else { continue }
                 let align = min(1, max(0, (item.x - 0.3) / 0.4))
-                let origin = SIMD2(item.x * size.x - slug.pad - (slug.width - slug.pad * 2) * align, item.y * size.y - slug.height * 0.5 + line.drift * size.y)
-                infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: ink, opacity: line.opacity, blur: line.blur)))
+                let origin = SIMD2(item.x * size.x - slug.pad - (slug.width - slug.pad * 2) * align, row(item.y) - slug.height * 0.5 + line.drift * unit)
+                infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: ink, opacity: line.opacity, blur: line.blur), item.kind))
                 if line.isCurrent {
                     frames[item.kind] = CGRect(x: Double(origin.x / size.x), y: Double(origin.y / size.y), width: Double(slug.width / size.x), height: Double(slug.height / size.y))
                 }
+            }
+        }
+        // Items come in order of importance; a later one steps aside while an earlier one holds its place.
+        for i in infos.indices.dropFirst() {
+            for j in 0..<i where infos[j].2 != infos[i].2 {
+                let a = infos[i].1.rect, b = infos[j].1.rect, pa = infos[i].0.pad, pb = infos[j].0.pad
+                let apart = a.x + pa > b.x + b.z - pb || b.x + pb > a.x + a.z - pa || a.y + pa > b.y + b.w - pb || b.y + pb > a.y + a.w - pa
+                if !apart { infos[i].1.opacity *= 1 - infos[j].1.opacity }
             }
         }
         if cache.count > 48 { cache = cache.filter { tick - $0.value.used < 240 } }
@@ -46,14 +61,14 @@ final class WordPress {
                 encoder.setFragmentTexture(slug.texture, index: 0)
                 encoder.quads(1)
             }
-            for (slug, info) in infos {
+            for (slug, info, _) in infos {
                 // Whatever is behind the letters recedes into the ground, so text stays readable over notes.
                 var veil = info
                 veil.color = c.frame.ground
                 veil.blur = 0.9
                 for _ in 0..<2 { press(slug, veil) }
             }
-            for (slug, info) in infos { press(slug, info) }
+            for (slug, info, _) in infos { press(slug, info) }
         }
         return true
     }
@@ -99,20 +114,27 @@ final class WordPress {
         }
     }
 
-    private func slug(_ text: String, _ item: WordItem, height: Float) -> Slug? {
-        let points = CGFloat(item.size * height * 1.3)
-        let key = "\(text)|\(item.face)|\(item.weight)|\(points)"
+    private func slug(_ text: String, _ item: WordItem, height: Float, limit: Float) -> Slug? {
+        var points = CGFloat(item.size * height * 1.3)
+        let key = "\(text)|\(item.face)|\(item.weight)|\(points)|\(limit)"
         if var hit = cache[key] {
             hit.used = tick
             cache[key] = hit
             return hit
         }
-        let font = Self.font(item.face, size: points, weight: CGFloat(item.weight))
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
-            .font: font, .foregroundColor: NSColor.white, .kern: item.face == .wide ? -points * 0.01 : 0,
-        ]))
         var ascent: CGFloat = 0, descent: CGFloat = 0
-        let textWidth = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+        func typeset() -> (CTLine, CGFloat) {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+                .font: Self.font(item.face, size: points, weight: CGFloat(item.weight)), .foregroundColor: NSColor.white,
+                .kern: item.face == .wide ? -points * 0.01 : 0,
+            ]))
+            return (line, CTLineGetTypographicBounds(line, &ascent, &descent, nil))
+        }
+        var (line, textWidth) = typeset()
+        if textWidth > CGFloat(limit) {
+            points *= CGFloat(limit) / textWidth
+            (line, textWidth) = typeset()
+        }
         // Generous padding leaves room for the blur to spread.
         let pad = ceil(points * 0.35)
         let w = Int(ceil(textWidth + pad * 2)), h = Int(ceil(ascent + descent + pad * 2))

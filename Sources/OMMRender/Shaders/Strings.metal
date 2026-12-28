@@ -10,8 +10,8 @@ struct Course { float2 top, bottom; };
 inline Course stringCourse(float pitch, constant Frame &f) {
     float t = (pitch - f.lowPitch) / max(1.0, f.highPitch - f.lowPitch);
     // The harp stands right of centre; its neck sags from the long bass strings to the short treble ones.
-    float x = mix(0.24, 0.90, t);
     float lean = STR_LEAN * 0.16;
+    float x = mix(0.24, 0.91 - lean, t);
     float neck = 0.10 + STR_CURVE * (0.12 * sin(t * PI * 0.9) + 0.42 * pow(t, 2.2));
     float foot = 0.90 - STR_CURVE * 0.10 * t;
     return { float2(x + lean * (1 - neck), neck) * f.size, float2(x + lean * (1 - foot), foot) * f.size };
