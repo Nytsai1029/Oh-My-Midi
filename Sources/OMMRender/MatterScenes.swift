@@ -415,14 +415,15 @@ final class LabScene: SceneRenderer {
     private func compile(_ text: String) {
         source = text
         do {
-            let library = try gpu.makeLibrary("#line 1 \"paint\"\n" + text + "\n" + RenderContext.source("Lab"), name: "Lab")
+            let library = try gpu.makeLibrary("#line 1 \"paint\"\n" + text + "\n#line 1 \"lab\"\n" + RenderContext.source("Lab"), name: "Lab")
             guard library.functionNames.contains("labFragment") else { return }
             pipeline = gpu.render("Lab", "fullscreenVertex", "labFragment", library: library)
             error = nil
         } catch {
             // Keep only the lines that point into the user's own code.
             let lines = error.localizedDescription.split(separator: "\n").filter { $0.contains("error:") }
-            self.error = lines.prefix(4).map { $0.replacingOccurrences(of: "paint:", with: "Line ") }.joined(separator: "\n")
+            let own = lines.filter { $0.hasPrefix("paint:") }
+            self.error = (own.isEmpty ? ["Write a function called paint that returns a float3."] : own.map(String.init)).prefix(4).map { $0.replacingOccurrences(of: "paint:", with: "Line ") }.joined(separator: "\n")
         }
     }
 

@@ -46,7 +46,7 @@ enum Inspector {
         case "key": model.liveKey(UInt8(value) ?? 60, down: true)
         case "drop": model.isDropTarget = value == "on"
         case "present": model.isPresenting = value == "on"
-        case "open": model.open(URL(fileURLWithPath: value))
+        case "open": model.open(value.split(separator: "+").map { URL(fileURLWithPath: String($0)) })
         case "song": model.load(value == "canon" ? Composer.canonInD() : value == "prelude" ? Composer.preludeInC() : Composer.compose(seed: 7, mood: Mood(rawValue: value)))
         case "words": model.edit { look in for i in look.words.indices { look.words[i].isOn = value.contains(look.words[i].kind.rawValue) } }
         case "patch":
@@ -62,6 +62,18 @@ enum Inspector {
                 let point = NSPoint(x: parts[0], y: frame.bounds.height - parts[1])
                 print("hit \(value):", frame.hitTest(point).map { String(describing: type(of: $0)) } ?? "nothing")
             }
+        case "code": model.edit { $0.shader = value.replacingOccurrences(of: "+", with: " ") }
+        case "export": // seconds from the current position, into the inspection folder; "stop" cancels
+            if value == "stop" { model.exporter.cancel(); return }
+            let start = max(0, model.clock.time)
+            // "bad" aims at a folder nobody may write to.
+            let url = value == "bad" ? URL(fileURLWithPath: "/System/inside.mp4") : folder.appending(path: "inside.mp4")
+            var settings = ExportSettings()
+            settings.lines = 1080
+            model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, recording: nil,
+                                       range: start...(start + (Double(value) ?? 3)), settings: settings, url: url))
+        case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
+        case "undo": model.undo()
         case "click", "drag": // x+y, or x1+y1+x2+y2, in points from the top left; sent as real mouse events
             let p = value.split(separator: "+").compactMap { Double($0) }
             guard p.count >= 2, let window = NSApp.windows.first(where: \.isVisible) else { return }
@@ -73,7 +85,7 @@ enum Inspector {
             try? await Task.sleep(for: .milliseconds(250))
         case "state":
             print("\(value): mode \(model.mode.rawValue), playing \(model.isPlaying), time \(String(format: "%.1f", model.clock.time)), panel \(model.panel.map { "\($0)" } ?? "none"),",
-                  "patches \(model.look.patches.map(\.id)), loop \(model.loop.map { String(format: "%.1f-%.1f", $0.lowerBound, $0.upperBound) } ?? "none"), look \(model.look.name)")
+                  "patches \(model.look.patches.map(\.id)), song \(model.song.title), recording \(model.recordingName ?? "none"), loop \(model.loop.map { String(format: "%.1f-%.1f", $0.lowerBound, $0.upperBound) } ?? "none"), look \(model.look.name)")
         case "cpu":
             var before = rusage(), after = rusage()
             getrusage(RUSAGE_SELF, &before)

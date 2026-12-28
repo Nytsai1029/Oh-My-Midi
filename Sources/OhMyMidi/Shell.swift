@@ -58,12 +58,18 @@ struct Shell: View {
         .onContinuousHover { _ in if model.isPresenting { wake() } }
         .onChange(of: model.isPresenting) { wake() }
         .onDrop(of: [.fileURL], isTargeted: $model.isDropTarget) { providers in
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { DispatchQueue.main.async { model.open(url) } }
-                }
+            Task { @MainActor in
+                var urls: [URL] = []
+                for provider in providers { if let url = await Self.url(from: provider) { urls.append(url) } }
+                model.open(urls)
             }
             return true
+        }
+    }
+
+    private static func url(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
         }
     }
 

@@ -93,7 +93,9 @@ final class Lumen {
     private let gpu: RenderContext
     private static let cascades = 5
     /// Light texels over the height of the picture. Fixed, so a look is lit the same at any resolution.
-    private static let rows = 480
+    private static let rows = 384
+    /// Densities were tuned at 480 rows.
+    private static let thickness = 480 / Float(rows)
 
     private var emission: MTLTexture!, tint: MTLTexture!
     private var front: MTLTexture!, back: MTLTexture!
@@ -125,11 +127,11 @@ final class Lumen {
         blit.generateMipmaps(for: tint)
         blit.endEncoding()
 
-        struct Info { var index: Int32, count: Int32, base: Float, reach: Float }
+        struct Info { var index: Int32, count: Int32, base: Float, reach: Float, thickness: Float, pad = SIMD3<Float>() }
         let encoder = commands.makeComputeCommandEncoder()!
         for index in stride(from: Self.cascades - 1, through: 0, by: -1) {
-            var info = Info(index: Int32(index), count: Int32(Self.cascades), base: 2, reach: 0.03 * (1 - reach) * (1 - reach))
-            encoder.setBytes(&info, length: 16, index: 0)
+            var info = Info(index: Int32(index), count: Int32(Self.cascades), base: 2, reach: 0.03 * (1 - reach) * (1 - reach), thickness: Self.thickness)
+            encoder.setBytes(&info, length: MemoryLayout<Info>.stride, index: 0)
             encoder.dispatch(gpu.compute("Lumen", "lumenCascade"), textures: [back, front, emission, tint])
             swap(&front, &back)
         }

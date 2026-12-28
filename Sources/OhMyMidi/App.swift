@@ -62,7 +62,9 @@ private final class Keyboard {
             model.liveKey(pitch, down: false)
             return true
         }
-        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty, !(event.window?.firstResponder is NSText) else { return false }
+        // Save dialogs and the colour picker are panels with keys of their own.
+        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty, !(event.window is NSPanel),
+              !(event.window?.firstResponder is NSText) else { return false }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if model.isLive, let pitch = Self.piano[key] {
             if !event.isARepeat {

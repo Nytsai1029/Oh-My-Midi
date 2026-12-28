@@ -55,7 +55,8 @@ struct ExportSettings: Equatable {
             if stopped || message != nil { try? FileManager.default.removeItem(at: job.url) }
             DispatchQueue.main.async {
                 self.progress = nil
-                if !stopped { self.failure = message; self.finished = message == nil ? job.url : nil }
+                // An error also stops the other half of the work, so it has to be checked before the stop flag.
+                if let message { self.failure = message } else if !stopped { self.finished = job.url }
             }
         }
     }
@@ -101,14 +102,14 @@ struct ExportSettings: Equatable {
         var audioError: Error?
         let group = DispatchGroup()
         DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
-            do { try writeAudio(job, to: audio, writer: writer) } catch { audioError = error; cancelQuietly() }
+            do { try writeAudio(job, to: audio, writer: writer) } catch { audioError = error; cancel() }
             audio.markAsFinished()
         }
         defer { group.wait() }
         do {
             try writeVideo(job, width: width, height: height, fps: fps, to: video, adaptor: adaptor, writer: writer)
         } catch {
-            cancelQuietly()
+            cancel()
             group.wait()
             writer.cancelWriting()
             throw audioError ?? error
@@ -122,8 +123,6 @@ struct ExportSettings: Equatable {
         done.wait()
         if writer.status != .completed { throw writer.error ?? CocoaError(.fileWriteUnknown) }
     }
-
-    private func cancelQuietly() { cancel() }
 
     private func wait(for input: AVAssetWriterInput, _ writer: AVAssetWriter) -> Bool {
         while !input.isReadyForMoreMediaData {

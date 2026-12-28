@@ -119,6 +119,13 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
 
     // MARK: Songs
 
+    /// A MIDI file replaces the song, so it has to come before a recording opened along with it.
+    func open(_ urls: [URL]) {
+        let songs = ["mid", "midi", "kar", "rmi", "smf"]
+        func isSong(_ url: URL) -> Bool { songs.contains(url.pathExtension.lowercased()) }
+        (urls.filter(isSong) + urls.filter { !isSong($0) }).forEach(open)
+    }
+
     func open(_ url: URL) {
         let isScoped = url.startAccessingSecurityScopedResource()
         defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
@@ -188,9 +195,7 @@ enum AdjustTab: String, CaseIterable { case look = "Look", shape = "Shape", word
         panel.allowedContentTypes = ["mid", "midi", "kar", "rmi", "mp3", "wav", "m4a", "aiff", "flac", "sf2", "dls", "ommlook", "png", "jpg", "heic"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
-        // A MIDI file replaces the song, so it must go before a recording picked with it.
-        let order = panel.urls.sorted { a, _ in ["mid", "midi", "kar", "rmi"].contains(a.pathExtension.lowercased()) }
-        order.forEach(open)
+        open(panel.urls)
         showsLibrary = false
     }
 

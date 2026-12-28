@@ -1,5 +1,5 @@
 // Radiance cascades: cascade n has 4^(n+1) directions on a probe grid spaced 2^(n+1) light texels apart.
-struct CascadeInfo { int index, count; float base, reach; };
+struct CascadeInfo { int index, count; float base, reach, thickness; float3 pad; };  // thickness: how much matter one texel stands for
 
 kernel void lumenCascade(texture2d<float, access::write> out [[texture(0)]],
                          texture2d<float> upper [[texture(1)]],
@@ -33,9 +33,9 @@ kernel void lumenCascade(texture2d<float, access::write> out [[texture(0)]],
         if (any(p < 0) || any(p > float2(lightSize))) break;
         float4 e = emission.sample(linearClamp, p * inv, level(lod));
         float3 x = tint.sample(linearClamp, p * inv, level(lod)).rgb;
-        float a = 1 - exp(-e.a * ds);
+        float a = 1 - exp(-e.a * ds * c.thickness);
         if (e.a > 1e-4) radiance += through * (e.rgb / e.a) * a;
-        through *= exp(-(e.a + x + c.reach) * ds);
+        through *= exp(-(e.a + x + c.reach) * ds * c.thickness);
         if (max(through.r, max(through.g, through.b)) < 0.004) break;
     }
 

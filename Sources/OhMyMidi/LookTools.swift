@@ -36,7 +36,9 @@ extension Palette {
         let ground = LCH(l: isLight ? max(0.88, common.l) : min(0.30, common.l), c: min(common.c, isLight ? 0.03 : 0.06), h: common.h)
         let ink = LCH(l: isLight ? 0.27 : 0.92, c: 0.015, h: common.h)
         let vivid = colors.filter { $0.0.c > 0.05 }.max { $0.0.c * pow($0.1, 0.25) < $1.0.c * pow($1.1, 0.25) }?.0 ?? ink
-        let accent = LCH(l: isLight ? min(0.62, max(0.45, vivid.l)) : min(0.85, max(0.70, vivid.l)), c: max(vivid.c, 0.02), h: vivid.h)
+        var accent = LCH(l: isLight ? min(0.62, max(0.45, vivid.l)) : min(0.85, max(0.70, vivid.l)), c: max(vivid.c, 0.02), h: vivid.h)
+        // Pictures are often soft; deepen or lift the accent until it reads.
+        while contrast(accent.color.hex, ground.color.hex) < 3.2, accent.l > 0.25, accent.l < 0.95 { accent.l += isLight ? -0.02 : 0.02 }
         let others = colors.filter { $0.0.c > 0.03 }.prefix(5).map { LCH(l: isLight ? min(0.7, $0.0.l) : max(0.6, $0.0.l), c: $0.0.c, h: $0.0.h).color.hex }
         var second = ground
         second.l -= 0.02
@@ -50,7 +52,7 @@ extension Palette {
             let hue = Float.random(in: 0..<1), light = Bool.random()
             let tinted = Float.random(in: 0...1) < 0.35
             let ground = light ? LCH(l: .random(in: 0.86...0.95), c: tinted ? 0.035 : 0.012, h: hue)
-                : LCH(l: .random(in: 0.20...0.36), c: tinted ? 0.07 : 0.015, h: hue)
+                : LCH(l: .random(in: 0.20...0.34), c: tinted ? 0.045 : 0.010, h: hue)
             var second = ground
             second.l -= 0.025
             let accentHue = (hue + [0, 0.42, 0.5, 0.58, 0.33].randomElement()! + .random(in: -0.04...0.04)).truncatingRemainder(dividingBy: 1)
