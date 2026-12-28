@@ -461,7 +461,7 @@ public final class Sampler: @unchecked Sendable {
             b1 = (1 - cos(w)) / a0; b0 = b1 / 2; a1 = -2 * cos(w) / a0; a2 = (1 - alpha) / a0
         }
         for i in 0..<count {
-            let whole = Int(at), phase = Float(at - Double(whole)) * 512, index = Int(phase), t = phase - Float(index)
+            let (whole, index, t) = Self.place(at)
             let taps = sinc[index] + (sinc[index + 1] - sinc[index]) * t
             var value = (raw.loadUnaligned(fromByteOffset: (whole - 3) * 4, as: SIMD8<Float>.self) * taps).sum()
             if isFiltered {
@@ -479,6 +479,13 @@ public final class Sampler: @unchecked Sendable {
         v.pointee.position = position + step * Double(count)
         if v.pointee.clip.kept < v.pointee.clip.length { disk?.streams[k].read.store(max(0, Int(v.pointee.position) - 4), ordering: .releasing) }
         if v.pointee.fade <= 0 || (v.pointee.isReleased && level < 0.00003) || (r.pointee.volume.sustain >= 100 && level < 0.00003 && age > r.pointee.volume.delay + r.pointee.volume.attack + 0.01) { finish(k) }
+    }
+
+    /// The sample before a position, the entry of `sinc` for the way to the next one, and how far it is to the entry after that.
+    /// Just below a whole number that way rounds up to 1, which is still the last entry and not one past it.
+    @inline(__always) static func place(_ at: Double) -> (whole: Int, index: Int, t: Float) {
+        let whole = Int(at), phase = Float(at - Double(whole)) * 512, index = min(511, Int(phase))
+        return (whole, index, phase - Float(index))
     }
 
     /// Copies samples into the scratch buffer from memory or from the voice's ring.

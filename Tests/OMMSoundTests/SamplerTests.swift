@@ -157,6 +157,12 @@ private func frequency(_ x: [Float], _ from: Double, _ to: Double) -> Double {
         #expect(level(play(sampler, seconds: 0.6, [(0.1, 0x90, 69, 100)]).left, 0.2, 0.5) > 0.09)
     }
 
+    @Test(arguments: [5, 5.25, 6.0.nextDown, 1e6.nextDown]) func staysInsideItsTable(position: Double) {
+        let place = Sampler.place(position)
+        #expect((0..<512).contains(place.index) && (0...1).contains(place.t))
+        #expect(abs(Double(place.whole) + Double(Float(place.index) + place.t) / 512 - position) < 1e-4)
+    }
+
     @Test func refusesOtherFiles() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "not-a-font-\(UUID().uuidString).sf2")
         try Data("hello, this is not a font at all".utf8).write(to: url)
