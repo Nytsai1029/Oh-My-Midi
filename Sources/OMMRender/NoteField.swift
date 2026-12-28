@@ -446,8 +446,7 @@ struct Painter {
         colors = look.palette.colors.map { LinearColor(hex: $0).rgb }
         accent = LinearColor(hex: look.palette.accent).rgb
         ink = LinearColor(hex: look.palette.ink).rgb
-        // Colouring one lone track by track would paint everything the same.
-        mapping = look.mapping == .track && trackIDs.count == 1 && look.trackColors.isEmpty ? .register : look.mapping
+        mapping = look.mapping == .track && !look.colorsTracks(of: trackIDs.count) ? .register : look.mapping
         self.pitchRange = pitchRange
         waiting = look.scene == .roll ? look.value(Schema.scene(.roll).first { $0.key == "waiting" }!) : 1
         let slots = Dictionary(trackIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })

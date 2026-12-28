@@ -200,7 +200,7 @@ struct ScoreStrip: View {
     private func redraw(_ size: CGSize) {
         guard size.width > 10 else { return }
         art = StripArt.draw(model.song, lead: model.leadNotes, hidden: model.hiddenTracks, palette: model.look.palette,
-                            trackColors: model.look.mapping == .track ? Dictionary(uniqueKeysWithValues: model.song.tracks.map { ($0.id, model.trackColor($0.id)) }) : [:],
+                            trackColors: model.look.colorsTracks(of: model.song.tracks.count) ? Dictionary(uniqueKeysWithValues: model.song.tracks.map { ($0.id, model.trackColor($0.id)) }) : [:],
                             size: size)
     }
 }

@@ -59,6 +59,18 @@ import OMMGrand
         #expect(title.family == nil && title.opacity == 1 && title.spacing == 0 && title.color == nil)
     }
 
+    /// The picture and the strip below it both ask this.
+    @Test func coloursOneLoneTrackByPitch() {
+        var look = LookLibrary.builtIn.first { $0.mapping == .track }!
+        #expect(!look.colorsTracks(of: 1) && look.colorsTracks(of: 2))
+        #expect(Painter(look, pitchRange: 21...108, trackIDs: [0]).mapping == .register)
+        look.trackColors[0] = "336699"
+        #expect(look.colorsTracks(of: 1))
+        #expect(Painter(look, pitchRange: 21...108, trackIDs: [0]).mapping == .track)
+        look.mapping = .pitch
+        #expect(!look.colorsTracks(of: 2))
+    }
+
     @Test func schemaFitsTheShaderArrays() {
         for kind in SceneKind.allCases { #expect(Schema.scene(kind).count <= 16) }
         #expect(Schema.shared.count <= 16)

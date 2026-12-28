@@ -498,3 +498,15 @@ struct PlacePicker: View {
         .accessibilityLabel(tr("Place"))
     }
 }
+
+/// As wide as its content wants to be, up to a limit. A frame with a maximum width would always take the whole of it.
+struct AtMost: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews[0].sizeThatFits(ProposedViewSize(width: min(width, proposal.width ?? width), height: proposal.height))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}

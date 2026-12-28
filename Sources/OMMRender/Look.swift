@@ -452,6 +452,9 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
         camera = try c.decodeIfPresent(PianoCamera.self, forKey: .camera)
     }
 
+    /// Whether each track has its own colour. Colouring one lone track by track would paint everything the same.
+    public func colorsTracks(of count: Int) -> Bool { mapping == .track && (count > 1 || !trackColors.isEmpty) }
+
     /// Past the end of the palette, colours repeat with a shifted lightness so neighbours stay distinct.
     public func trackColor(slot: Int) -> String {
         if let own = trackColors[slot] { return own }

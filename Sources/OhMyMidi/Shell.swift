@@ -95,11 +95,14 @@ private struct TopBar: View {
         HStack(spacing: 4) {
             Button { model.showsLibrary.toggle() } label: {
                 HStack(spacing: 6) {
-                    Text(model.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    AtMost(width: 360) { Text(model.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).opacity(0.6)
                 }
             }
             .buttonStyle(.word)
+            // The library has its own copy in the same place, which can be shorter.
+            .opacity(model.showsLibrary ? 0 : 1)
+            .help(model.displayTitle)
             .accessibilityLabel(tr("Library, %@", model.displayTitle))
 
             Spacer().frame(width: 24)
