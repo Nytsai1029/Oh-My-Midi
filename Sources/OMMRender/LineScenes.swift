@@ -29,7 +29,7 @@ final class LineScene: LitScene {
                 }
             }
             var end = vector(note)
-            end.x = min(note.end, Float(to))
+            end.x = min(note.end, Float(c.frame.isLive > 0 ? c.time : to))
             if Double(end.x) > from { links.append(Link(a: vector(note), b: end, color: color)) }
         }
         for (a, b) in c.field.melody(from: from, to: to) {

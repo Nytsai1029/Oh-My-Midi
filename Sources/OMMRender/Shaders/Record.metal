@@ -32,7 +32,7 @@ vertex ArcOut recordArcVertex(uint vid [[vertex_id]], uint iid [[instance_id]], 
     float step = (d.radius * 0.95 - d.inner * 1.12) / max(12.0, f.highPitch - f.lowPitch);
     float h = min(step * 0.42, 5.0 * f.scale) * REC_THICK * mix(0.6, 1.0, n.velocity) * ((n.flags & Lead) ? 1.45 : 0.85);
     float w = TAU / REC_TURN;
-    float a0 = (n.start - f.time) * w, a1 = max((n.end - f.time) * w - 1.5 * f.scale / r, a0 + 2 * h / r);
+    float a0 = (n.start - f.time) * w, a1 = max((shownEnd(n, f) - f.time) * w - 1.5 * f.scale / r, a0 + 2 * h / r);
     float ahead = PI * 0.9, behind = TAU - ahead - 0.12;
     a0 = clamp(a0, -behind, ahead); a1 = clamp(a1, -behind, ahead);
     float pad = 1.5 * f.scale;

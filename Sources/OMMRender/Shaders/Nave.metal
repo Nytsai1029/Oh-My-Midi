@@ -8,6 +8,9 @@
 
 constant float HALL = 7.0, ROOF = 8.5, NOW = 9.0;
 
+// Written music comes towards the eye. Played music has no future, so it leaves from here and recedes.
+inline float naveZ(float t, constant Frame &f) { return NOW + (f.isLive > 0 ? f.time - t : t - f.time) * NAVE_SPEED; }
+
 struct Lamp { float4 a; float4 color; };  // a: x, height, near z, far z. color.a: intensity
 struct LampList { int count; float pad[3]; };
 
@@ -46,10 +49,12 @@ vertex NaveOut naveFinVertex(uint vid [[vertex_id]], uint iid [[instance_id]], c
     Note n = notes[iid];
     float3 normal, c = cubeCorner(vid, normal);
     bool lead = n.flags & Lead;
-    float z0 = NOW + (n.start - f.time) * NAVE_SPEED, z1 = max(z0 + 0.12, NOW + (n.end - f.time) * NAVE_SPEED - 0.12);
+    float z0 = naveZ(n.start, f), z1 = naveZ(shownEnd(n, f), f);
+    if (f.isLive > 0) { float t = z0; z0 = z1; z1 = t; }
+    z1 = max(z0 + 0.12, z1 - 0.12);
     float height = lead ? 2.3 : 0.35 + 0.8 * n.velocity;
     // Spent fins sink back into the floor before they crowd the foreground.
-    float spent = saturate((f.time - n.end) * 2.2);
+    float spent = f.isLive > 0 ? 0.0 : saturate((f.time - n.end) * 2.2);
     height *= 1 - spent * spent * (3 - 2 * spent);
     float3 p = float3(naveX(n.pitch, f) + c.x * (lead ? 0.055 : 0.035), (c.y * 0.5 + 0.5) * height, mix(z0, z1, c.z * 0.5 + 0.5));
     NaveOut o;
@@ -67,7 +72,7 @@ vertex NaveOut naveRibVertex(uint vid [[vertex_id]], uint iid [[instance_id]], c
     BeatLine b = beats[iid / 3];
     int part = int(iid % 3);
     float3 normal, c = cubeCorner(vid, normal);
-    float z = NOW + (b.time - f.time) * NAVE_SPEED;
+    float z = naveZ(b.time, f);
     float3 center = part == 2 ? float3(0, ROOF, z) : float3(part == 0 ? -HALL : HALL, ROOF * 0.5, z);
     float3 half_ = part == 2 ? float3(HALL + 0.32, 0.34, 0.30) : float3(0.32, ROOF * 0.5, 0.30);
     NaveOut o;

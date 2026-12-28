@@ -234,7 +234,7 @@ enum StripArt {
                    width: max(1, note.duration / duration * size.width - 0.5), height: thickness)
         }
         context.setFillColor(NSColor(Color(hex: palette.ink)).withAlphaComponent(0.42).cgColor)
-        for note in song.notes where note.channel != 9 && !leading.contains(note.id) && !hidden.contains(note.track) { context.fill(bar(note, 1)) }
+        for note in song.notes where song.isPitched(note) && !leading.contains(note.id) && !hidden.contains(note.track) { context.fill(bar(note, 1)) }
         context.setFillColor(NSColor(Color(hex: palette.accent)).cgColor)
         for index in lead where !hidden.contains(song.notes[index].track) { context.fill(bar(song.notes[index], 2)) }
         return context.makeImage()

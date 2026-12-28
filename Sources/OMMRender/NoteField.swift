@@ -26,6 +26,7 @@ public class NoteField {
     func beats(from: Double, to: Double) -> [GPUBeat] { [] }
     func chord(at time: Double) -> Chord? { nil }
     func chords(before time: Double, count: Int) -> [Chord] { [] }
+    var chordCount: Int { 0 }
     public func signals(at time: Double) -> SignalFrame { SignalFrame() }
     func position(at time: Double) -> TempoMap.Position { .init(bar: 0, beat: 0, beatPhase: 0, barPhase: 0) }
     func bpm(at time: Double) -> Double { 120 }
@@ -78,7 +79,7 @@ public final class SongField: NoteField {
         for (index, note) in song.notes.enumerated() {
             notes[index] = GPUNote(start: Float(note.start), end: Float(note.end), pitch: Float(note.pitch), velocity: Float(note.velocity) / 127,
                                    color: SIMD4(1, 1, 1, 1), track: Int32(note.track), voice: Int32(note.voice), next: Int32(note.next),
-                                   flags: note.channel == 9 ? 1 : 0)
+                                   flags: song.isPitched(note) ? 0 : 1)
         }
         applyLead(hidden: [])
     }
@@ -122,8 +123,8 @@ public final class SongField: NoteField {
         if launched > 0 {
             state.to = Float(there.pitch)
             state.phase = Float(min(1, launched / flight))
-            // Height follows from time in the air under constant gravity.
-            state.hop = Float(pow(flight / Self.flight, 2))
+            // True gravity would square this; a little less keeps quick notes visibly hopping.
+            state.hop = Float(pow(flight / Self.flight, 1.4))
         }
         return state
     }
@@ -138,6 +139,7 @@ public final class SongField: NoteField {
     override func bpm(at time: Double) -> Double { song.tempo.bpm(at: time) }
     public override func signals(at time: Double) -> SignalFrame { song.analysis.frame(at: time, tempo: song.tempo) }
 
+    override var chordCount: Int { song.analysis.chords.count }
     override func chords(before time: Double, count: Int) -> [Chord] {
         let all = song.analysis.chords
         let end = partitionPoint(all.count) { all[$0].start <= time }
@@ -161,7 +163,7 @@ public final class SongField: NoteField {
             for index in list[max(0, end - 4)..<end].reversed() {
                 let note = song.notes[index]
                 let color = notes[index].color
-                guard color.w > 0, note.channel != 9 else { continue }
+                guard color.w > 0, song.isPitched(note) else { continue }
                 let level = envelope(Float(note.velocity) / 127, age: time - note.start, sinceEnd: time - note.end)
                 if level > keys[pitch].level || keys[pitch].age > 900 {
                     keys[pitch] = GPUKey(level: level < 0.0005 ? 0 : level, age: Float(time - note.start), held: time < note.end ? 1 : 0,
@@ -218,11 +220,50 @@ public final class LiveField: NoteField {
     private let lock = NSLock()
     private var dotFrom: (pitch: Float, time: Double, velocity: Float) = (60, -100, 0)
     private var dotTo: (pitch: Float, time: Double, velocity: Float) = (60, -100, 0)
+    private var now = 0.0
     public private(set) var recorded: [Note] = []
+
+    override func dotTimes(at time: Double) -> (from: Double, to: Double) {
+        lock.lock(); defer { lock.unlock() }
+        return time - dotTo.time < 0.13 ? (dotFrom.time, dotTo.time) : (dotTo.time, dotTo.time)
+    }
+
+    private var melodyLine: [GPUNote] = []
+    private var found: [Chord] = []
+
+    override var chordCount: Int { lock.lock(); defer { lock.unlock() }; return found.count }
+    override func chord(at time: Double) -> Chord? { chords(before: time, count: 1).last }
+    override func chords(before time: Double, count: Int) -> [Chord] {
+        lock.lock(); defer { lock.unlock() }
+        return Array(found.suffix(count))
+    }
+
+    /// Watches the held notes and records each new chord they form.
+    private func listen(at time: Double) {
+        let held = open.values.filter { $0 < count }.map { Int(notes[$0].pitch) }
+        guard let chord = SongAnalysis.chord(of: held, at: time) else { return }
+        if let last = found.last, last.root == chord.root, last.quality == chord.quality, last.bass == chord.bass { return }
+        if !found.isEmpty { found[found.count - 1].end = time }
+        found.append(chord)
+        if found.count > 400 { found.removeFirst(100) }
+    }
+
+    override func melody(from: Double, to: Double) -> [(GPUNote, GPUNote)] {
+        lock.lock(); defer { lock.unlock() }
+        guard let last = melodyLine.last else { return [] }
+        var links = zip(melodyLine, melodyLine.dropFirst()).filter { Double($1.start) > from && $1.start - $0.start < 4 }.map { ($0, $1) }
+        // The line runs on from the last note for as long as it is held.
+        var tip = last
+        let end = min(Double(open.values.contains { $0 < count && notes[$0].start == last.start } ? Float(now) : last.end), now)
+        tip.start = Float(max(Double(last.start) + 0.001, end))
+        links.append((last, tip))
+        return links
+    }
 
     /// Played notes cannot be foreseen, so the dot darts to each one instead of anticipating it.
     override func dot(at time: Double) -> DotState {
         lock.lock(); defer { lock.unlock() }
+        now = time
         let age = time - dotTo.time
         guard age < 90 else { return DotState() }
         let flight = 0.13
@@ -235,6 +276,10 @@ public final class LiveField: NoteField {
     public init(device: MTLDevice) { super.init(device: device, capacity: Self.capacity) }
 
     public override var duration: Double { 0 }
+    /// A steady two-second pulse stands in for bars.
+    override func beats(from: Double, to: Double) -> [GPUBeat] {
+        stride(from: (from / 2).rounded(.up) * 2, to: to, by: 2).map { GPUBeat(time: Float($0), bar: 1) }
+    }
     override var pitchRange: ClosedRange<Int> { 21...108 }
 
     public func noteOn(_ pitch: UInt8, velocity: UInt8, channel: UInt8, at time: Double) {
@@ -249,12 +294,16 @@ public final class LiveField: NoteField {
         notes[count - 1] = GPUNote(start: Float(time), end: 1e7, pitch: Float(pitch), velocity: Float(velocity) / 127,
                                    color: color, track: Int32(channel), voice: 0, next: -1, flags: isLead ? 2 : 0)
         if isLead {
+            if let index = melodyLine.indices.last { melodyLine[index].end = min(melodyLine[index].end, Float(time)) }
+            melodyLine.append(notes[count - 1])
+            if melodyLine.count > 400 { melodyLine.removeFirst(100) }
             dotFrom = dotTo
             dotTo = (Float(pitch), time, Float(velocity) / 127)
         }
         open[Int(channel) * 128 + Int(pitch)] = count - 1
         recorded.append(note)
         bump(pitch, velocity, time)
+        listen(at: time)
     }
 
     public func noteOff(_ pitch: UInt8, channel: UInt8, at time: Double) {
@@ -265,6 +314,7 @@ public final class LiveField: NoteField {
     private func close(_ pitch: UInt8, _ channel: UInt8, at time: Double) {
         guard let index = open.removeValue(forKey: Int(channel) * 128 + Int(pitch)), index < count else { return }
         notes[index].end = Float(max(time, Double(notes[index].start) + 0.03))
+        if let tip = melodyLine.indices.last, melodyLine[tip].start == notes[index].start, melodyLine[tip].pitch == notes[index].pitch { melodyLine[tip].end = notes[index].end }
         if let slot = recorded.lastIndex(where: { $0.pitch == pitch && $0.channel == channel && $0.end == $0.start }) {
             recorded[slot].end = max(time, recorded[slot].start + 0.03)
         }
@@ -330,6 +380,8 @@ public final class LiveField: NoteField {
         // One keyboard is one track and its chords are not known in advance.
         if look.mapping == .track || look.mapping == .harmony { look.mapping = .lead }
         painter = Painter(look, pitchRange: 21...108, trackIDs: [0])
+        let color = LinearColor(hex: look.palette.accent).rgb
+        if look.mapping == .lead { for index in melodyLine.indices { melodyLine[index].color = SIMD4(color, 0.62) } }
         for index in 0..<count {
             let n = notes[index]
             let note = Note(id: 0, pitch: UInt8(n.pitch), velocity: UInt8(n.velocity * 127), channel: 0, track: 0, start: 0, end: 0)

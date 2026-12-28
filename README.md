@@ -36,7 +36,7 @@ The eighth is **Shader Lab**: write a Metal function and the picture updates as 
 - Opens `.mid`, `.midi`, `.kar` and `.rmi`. Drop files anywhere on the window.
 - Plays through Apple's General MIDI bank or any SoundFont, including those in `~/Library/Audio/Sounds/Banks`. Drop an audio recording to use that instead.
 - Finds the melody, chords and key by itself. In **Tracks** you can make the dot follow another part.
-- **Play live** listens to connected MIDI keyboards and to the Mac's own keys, and appears in other apps as a MIDI destination called "Oh My Midi".
+- **Play live** listens to connected MIDI keyboards and to the Mac's own keys, names the chords you hold, and appears in other apps as a MIDI destination called "Oh My Midi". Keep a take to replay or export it.
 - Composes short original pieces on request.
 - Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, with an optional transparent background.
 

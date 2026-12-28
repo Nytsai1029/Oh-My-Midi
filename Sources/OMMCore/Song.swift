@@ -196,6 +196,8 @@ public struct Song: Identifiable, Sendable {
     /// `reach[i]` is the latest end among notes `0...i`, which bounds how far back a visible window must look.
     public private(set) var reach: [Double] = []
     public private(set) var byPitch: [[Int]] = []
+    /// A file with nothing but drums is drawn as if its drums were notes; otherwise there would be nothing to see.
+    public private(set) var isOnlyDrums = false
     /// Note indices of the melody, in order and never overlapping in onset.
     public private(set) var lead: [Int] = []
 
@@ -229,6 +231,7 @@ public struct Song: Identifiable, Sendable {
         reach = sorted.map { latest = max(latest, $0.end); return latest }
         byPitch = Array(repeating: [], count: 128)
         for note in sorted { byPitch[Int(note.pitch)].append(note.id) }
+        isOnlyDrums = sorted.allSatisfy { $0.channel == 9 }
         pedal = Song.pedalSpans(self.events, end: duration)
         analysis = SongAnalysis(notes: sorted, tempo: tempo, duration: duration, drumTracks: Set(tracks.filter(\.isDrums).map(\.id)), pedal: pedal)
         lead = MelodyFinder.find(in: self, track: nil)
@@ -237,8 +240,10 @@ public struct Song: Identifiable, Sendable {
     /// Follows one track as the melody, or finds the melody when `track` is nil.
     public mutating func setLead(track: Int?) { lead = MelodyFinder.find(in: self, track: track) }
 
+    public func isPitched(_ note: Note) -> Bool { note.channel != 9 || isOnlyDrums }
+
     public var pitchRange: ClosedRange<Int> {
-        let melodic = notes.lazy.filter { $0.channel != 9 }
+        let melodic = notes.lazy.filter { isPitched($0) }
         guard let low = melodic.map(\.pitch).min(), let high = melodic.map(\.pitch).max() else { return 36...84 }
         return Int(low)...Int(high)
     }

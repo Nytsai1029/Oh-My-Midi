@@ -100,3 +100,30 @@ import Testing
         #expect(first == picture(), "\(look.name) is not repeatable")
     }
 }
+
+@Suite struct LiveTests {
+    @Test func namesWhatIsHeld() {
+        #expect(SongAnalysis.chord(of: [48, 60, 64, 67], at: 0)?.name(flats: false) == "C")
+        #expect(SongAnalysis.chord(of: [57, 60, 64], at: 0)?.name(flats: false) == "Am")
+        #expect(SongAnalysis.chord(of: [59, 62, 65, 67], at: 0)?.name(flats: false) == "G7/B")
+        #expect(SongAnalysis.chord(of: [60, 67], at: 0) == nil)
+    }
+
+    @Test func followsAPlayer() {
+        let field = LiveField(device: RenderContext.shared.device)
+        for (index, pitch) in [UInt8(60), 64, 67].enumerated() { field.noteOn(pitch, velocity: 90, channel: 0, at: Double(index) * 0.5) }
+        #expect(field.dot(at: 1.4).from == 67)
+        #expect(field.chord(at: 1.4)?.name(flats: false) == "C")
+        #expect(field.melody(from: 0, to: 2).count == 3)
+        #expect(field.keys(at: 1.4)[64].held == 1)
+        field.noteOff(64, channel: 0, at: 1.5)
+        #expect(field.keys(at: 1.6)[64].held == 0)
+    }
+
+    @Test func drumsAloneAreStillDrawn() {
+        let track = Track(id: 0, name: "Drums", channel: 9, program: 0)
+        let notes = (0..<8).map { Note(id: 0, pitch: 36, velocity: 100, channel: 9, track: 0, start: Double($0) * 0.5, end: Double($0) * 0.5 + 0.1) }
+        let song = Song(title: "Beat", notes: notes, tracks: [track], tempo: TempoMap(ticksPerQuarter: 480, tempoEvents: [], meterEvents: []))
+        #expect(song.lead.count == 8 && song.pitchRange == 36...36)
+    }
+}

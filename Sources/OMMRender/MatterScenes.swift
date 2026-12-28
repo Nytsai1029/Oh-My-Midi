@@ -163,6 +163,7 @@ final class LatticeScene: LitScene {
     private var path: [PathPoint] = []
     private var placed: [Placed] = []
     private var owner: ObjectIdentifier?
+    private var chordCount = 0
     private var names: (flats: Bool, texture: MTLTexture)?
 
     private static func node(_ fifths: Int, _ thirds: Int) -> SIMD2<Float> { SIMD2(Float(fifths) + 0.5 * Float(thirds), 0.8660 * Float(thirds)) }
@@ -192,8 +193,10 @@ final class LatticeScene: LitScene {
     }
 
     override func prepare(_ c: SceneContext) {
-        if owner != ObjectIdentifier(c.field) {
+        // A song's chords are known at once; a live player adds them one by one.
+        if owner != ObjectIdentifier(c.field) || chordCount != c.field.chordCount {
             owner = ObjectIdentifier(c.field)
+            chordCount = c.field.chordCount
             placed = Self.place(c.field.chords(before: .infinity, count: .max))
         }
         info = Info()
@@ -300,7 +303,9 @@ final class NaveScene: SceneRenderer {
             guard n.color.w > 0, n.flags & 1 == 0, n.start <= time, time < n.end + 0.5 else { continue }
             let lead = n.flags & 2 != 0
             let t = (n.pitch - f.lowPitch) / max(1, f.highPitch - f.lowPitch)
-            let near = Self.now + (n.start - time) * speed, far = min(Self.now + 3, Self.now + (n.end - time) * speed)
+            let isLive = f.isLive > 0
+            let near = isLive ? Self.now : Self.now + (n.start - time) * speed
+            let far = min(Self.now + 3, Self.now + (isLive ? time - n.start : n.end - time) * speed)
             let fade = n.end > time ? min(1, (time - n.start) * 30) : exp(-(time - n.end) * 9)
             var power = (lead ? 1.6 : 0.22) * (0.4 + n.velocity) * fade * f.s.0.x
             if f.isLight > 0 {
@@ -319,7 +324,9 @@ final class NaveScene: SceneRenderer {
             depth = gpu.texture(target.width, target.height, .depth32Float, samples: 4)
         }
         let speed = Double(c.params[0])
-        let from = c.time - 9 / speed, to = c.time + 90 / speed
+        let isLive = c.frame.isLive > 0
+        let behind = 9 / speed, ahead = 90 / speed
+        let from = c.time - (isLive ? ahead : behind), to = c.time + (isLive ? behind : ahead)
         let notes = c.field.window(from: from, to: to)
         let beats = c.field.beats(from: from, to: to).filter { $0.bar > 0.5 }
         var lamps = lamps(c, notes)

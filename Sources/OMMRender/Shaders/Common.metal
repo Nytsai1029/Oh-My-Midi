@@ -23,6 +23,7 @@ struct Frame {
     float dotRest, dotShow, dotVelocity, isLight;
     float dotFromTime, dotToTime;
     float titleBar, titleShade;  // points kept clear at the top for the window's title, and how strongly
+    float isLive; float3 unused;
 };
 
 struct Note {
@@ -30,6 +31,9 @@ struct Note {
     float4 color;
     int track, voice, next, flags;  // color.a is the note's presence while it waits: 0 hides it
 };
+
+// A note held on a live keyboard has no known end, so it is drawn only up to now.
+inline float shownEnd(Note n, constant Frame &f) { return f.isLive > 0 ? min(n.end, f.time) : n.end; }
 
 struct Key {
     float level, age, held, velocity;
@@ -196,6 +200,6 @@ fragment float4 dotFragment(DotOut in [[stage_in]], constant Frame &f [[buffer(1
     float a = fill(d) * f.dotShow;
     float3 c = f.accent.rgb * (f.isLight > 0 ? 1.0 : 1.12 + 0.5 * exp(-f.dotRest * 6));
     // A sliver of ground keeps the dot legible where it crosses its own colour.
-    float gap = max(a, fill(d - 1.6 * f.scale) * f.dotShow * smoothstep(0.02, 0.10, dotLift(f)));
+    float gap = max(a, fill(d - 1.6 * f.scale) * f.dotShow * smoothstep(0.16, 0.34, dotLift(f)));
     return float4(c * a + f.ground.rgb * (gap - a), gap);
 }

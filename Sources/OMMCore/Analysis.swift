@@ -161,6 +161,25 @@ public struct SongAnalysis: Sendable {
         return frame
     }
 
+    /// Names the chord made by a set of sounding pitches, or nil when there are fewer than three different notes.
+    public static func chord(of pitches: [Int], at time: Double) -> Chord? {
+        let classes = Set(pitches.map { $0 % 12 })
+        guard classes.count >= 3, let lowest = pitches.min() else { return nil }
+        var best: (score: Double, chord: Chord)?
+        for root in 0..<12 {
+            for quality in ChordQuality.allCases where quality != .power {
+                let tones = Set(quality.intervals.map { ($0 + root) % 12 })
+                let shared = Double(tones.intersection(classes).count)
+                var score = shared / (Double(tones.count) * Double(classes.count)).squareRoot() - quality.penalty
+                if lowest % 12 == root { score += 0.05 }
+                if score > best?.score ?? 0.8 {
+                    best = (score, Chord(start: time, end: .infinity, root: root, bass: tones.contains(lowest % 12) ? lowest % 12 : root, quality: quality))
+                }
+            }
+        }
+        return best?.chord
+    }
+
     // MARK: Key
 
     private static let majorProfile = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]

@@ -24,6 +24,7 @@ struct GPUFrame {
     var isLight: Float = 0
     var dotFromTime: Float = 0, dotToTime: Float = 0
     var titleBar: Float = 0, titleShade: Float = 0
+    var isLive: Float = 0, unused = SIMD3<Float>()
 }
 
 /// The dot that follows the melody. `phase` runs 0...1 through each hop; `hop` is its height, 1 for a long leap.

@@ -3,8 +3,13 @@ import Foundation
 /// Decides which notes the ear follows: the most melodic track in each passage, and the top line of that track.
 enum MelodyFinder {
     static func find(in song: Song, track chosen: Int?) -> [Int] {
-        let melodic = song.notes.filter { $0.channel != 9 }
+        let melodic = song.notes.filter(song.isPitched)
         guard !melodic.isEmpty else { return [] }
+        if song.isOnlyDrums {
+            // Kick and snare carry a beat; cymbals only fill it in.
+            let backbone = melodic.filter { (35...40).contains($0.pitch) }
+            return topLine(backbone.isEmpty ? melodic : backbone)
+        }
         if let chosen { return topLine(melodic.filter { $0.track == chosen }) }
         let tracks = Set(melodic.map(\.track))
         guard tracks.count > 1 else { return topLine(melodic) }

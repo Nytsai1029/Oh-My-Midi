@@ -189,6 +189,7 @@ public final class Renderer {
         frame.playing = input.isPlaying ? 1 : 0
         frame.transparent = input.transparent ? 1 : 0
         frame.titleBar = input.titleBar
+        frame.isLive = input.field is LiveField ? 1 : 0
         frame.titleShade = input.titleShade
         frame.keyTonic = Float(input.field.key.tonic)
         if let chord = input.field.chord(at: input.time) {
