@@ -138,6 +138,14 @@ enum Inspector {
             let v = value.split(separator: "+").compactMap { Float($0) }
             if v.count == 6 { look.camera = PianoCamera(turn: v[0], tilt: v[1], distance: v[2], x: v[3], y: v[4], z: v[5]) }
         }
+        case "stall": // the longest time the app did not react since the last time this was asked
+            if watch == nil {
+                let new = Watch()
+                watch = new
+                Thread.detachNewThread { while true { new.ask(); usleep(4000) } }
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+            print("stall \(value): \(String(format: "%.0f ms", (watch?.take() ?? 0) * 1000))")
         case "undo": model.undo()
         case "close": NSApp.windows.first(where: \.isVisible)?.performClose(nil)
         case "quit": // from a timer, so that the steps go on while the app asks
@@ -266,6 +274,22 @@ enum Inspector {
         if let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(event) }
         try? await Task.sleep(for: .milliseconds(16))
+    }
+
+    // MARK: Stalls
+
+    private static var watch: Watch?
+    /// Asks the main thread over and over, and remembers the longest it took to answer.
+    private final class Watch: @unchecked Sendable {
+        private let lock = NSLock()
+        private var longest = 0.0
+        func ask() {
+            let asked = CACurrentMediaTime(), answered = DispatchSemaphore(value: 0)
+            DispatchQueue.main.async { answered.signal() }
+            answered.wait()
+            lock.lock(); longest = max(longest, CACurrentMediaTime() - asked); lock.unlock()
+        }
+        func take() -> Double { lock.lock(); defer { longest = 0; lock.unlock() }; return longest }
     }
 
     /// An app may photograph its own windows without screen recording permission.

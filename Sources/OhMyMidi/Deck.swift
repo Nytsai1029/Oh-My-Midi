@@ -184,14 +184,7 @@ struct ScoreStrip: View {
                     model.seek(time)
                 }
             }.onEnded { _ in loopEdge = nil })
-            .onAppear { redraw(size) }
-            .onChange(of: size) { redraw(size) }
-            .onChange(of: model.song.id) { redraw(size) }
-            .onChange(of: model.look.palette) { redraw(size) }
-            .onChange(of: model.look.mapping) { redraw(size) }
-            .onChange(of: model.look.trackColors) { redraw(size) }
-            .onChange(of: model.hiddenTracks) { redraw(size) }
-            .onChange(of: model.leadTrack) { redraw(size) }
+            .task(id: subject(size)) { await redraw(subject(size)) }
         }
         .accessibilityRepresentation { SpokenPosition() }
     }
@@ -204,11 +197,21 @@ struct ScoreStrip: View {
         return [tr("Bar %@", "\(bar)"), chord].compactMap { $0 }.joined(separator: "  ")
     }
 
-    private func redraw(_ size: CGSize) {
-        guard size.width > 10 else { return }
-        art = StripArt.draw(model.song, lead: model.leadNotes, hidden: model.hiddenTracks, palette: model.look.palette,
-                            trackColors: model.look.colorsTracks(of: model.song.tracks.count) ? Dictionary(uniqueKeysWithValues: model.song.tracks.map { ($0.id, model.trackColor($0.id)) }) : [:],
-                            size: size)
+    /// Everything the picture of the piece depends on.
+    private struct Subject: Equatable { var size: CGSize, song: UUID, palette: Palette, trackColors: [Int: String], hidden: Set<Int>, lead: Int? }
+    private func subject(_ size: CGSize) -> Subject {
+        Subject(size: size, song: model.song.id, palette: model.look.palette,
+                trackColors: model.look.colorsTracks(of: model.song.tracks.count) ? Dictionary(uniqueKeysWithValues: model.song.tracks.map { ($0.id, model.trackColor($0.id)) }) : [:],
+                hidden: model.hiddenTracks, lead: model.leadTrack)
+    }
+
+    /// Drawn aside, because a piece can have a million notes. A newer change calls off an older one.
+    private func redraw(_ subject: Subject) async {
+        guard subject.size.width > 10 else { return }
+        func color(_ hex: String) -> CGColor { NSColor(Color(hex: hex)).cgColor }
+        let picture = await StripArt.draw(model.song, lead: model.leadNotes, hidden: subject.hidden, ink: color(subject.palette.ink), accent: color(subject.palette.accent),
+                                          trackColors: subject.trackColors.mapValues(color), size: subject.size)
+        if !Task.isCancelled { art = picture }
     }
 }
 
@@ -218,7 +221,7 @@ enum StripArt {
         return height * 0.92 - CGFloat(min(1, max(0, t))) * height * 0.84
     }
 
-    static func draw(_ song: Song, lead: [Int], hidden: Set<Int>, palette: Palette, trackColors: [Int: String], size: CGSize) -> CGImage? {
+    static func draw(_ song: Song, lead: [Int], hidden: Set<Int>, ink: CGColor, accent: CGColor, trackColors: [Int: CGColor], size: CGSize) async -> CGImage? {
         let scale: CGFloat = 2
         guard let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -230,14 +233,15 @@ enum StripArt {
             CGRect(x: note.start / duration * size.width, y: y(Double(note.pitch), range: range, height: size.height) - thickness / 2,
                    width: max(1, note.duration / duration * size.width - 0.5), height: thickness)
         }
-        let inks = trackColors.mapValues { NSColor(Color(hex: $0)) }
-        let ink = NSColor(Color(hex: palette.ink)), accent = NSColor(Color(hex: palette.accent))
-        for note in song.notes where song.isPitched(note) && !leading.contains(note.id) && !hidden.contains(note.track) {
-            context.setFillColor((inks[note.track] ?? ink).withAlphaComponent(inks.isEmpty ? 0.42 : 0.6).cgColor)
+        let strength: CGFloat = trackColors.isEmpty ? 0.42 : 0.6
+        let faint = trackColors.mapValues { $0.copy(alpha: strength)! }, faintInk = ink.copy(alpha: strength)!
+        for (index, note) in song.notes.enumerated() where song.isPitched(note) && !leading.contains(note.id) && !hidden.contains(note.track) {
+            if index % 4096 == 0, Task.isCancelled { return nil }
+            context.setFillColor(faint[note.track] ?? faintInk)
             context.fill(bar(note, 1))
         }
         for index in lead where !hidden.contains(song.notes[index].track) {
-            context.setFillColor((inks[song.notes[index].track] ?? accent).cgColor)
+            context.setFillColor(trackColors[song.notes[index].track] ?? accent)
             context.fill(bar(song.notes[index], 2))
         }
         return context.makeImage()
