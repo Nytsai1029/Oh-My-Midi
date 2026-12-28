@@ -116,8 +116,8 @@ public final class Renderer {
         if let current = currentLook, current.scene != input.look.scene || current.id != input.look.id || chapter != input.chapter {
             if transition > 0 { freeze(commands, at: input.wall) }
             if current.scene != input.look.scene { scenes[current.scene] = nil }
+            forgetInk()
         }
-        if chapter != input.chapter, input.look.scene == .ink { scenes[.ink] = nil }
         chapter = input.chapter
         currentLook = input.look
         let context = makeContext(input, input.look, commands)
@@ -142,6 +142,9 @@ public final class Renderer {
         kept = opening == nil && scene.isStill && hasSettledKeys ? (subject, context.frame, hasWords) : nil
         develop(context.frame, iris: iris, hasWords: hasWords, to: target, commands: commands, output: output)
     }
+
+    /// The next picture runs the ink up afresh, for it is the only scene with a memory.
+    func forgetInk() { scenes[.ink] = nil }
 
     /// Whether drawing now would only repeat what `draw` last put on the screen.
     public func wouldRepeat(_ input: FrameInput) -> Bool {

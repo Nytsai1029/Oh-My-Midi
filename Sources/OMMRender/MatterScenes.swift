@@ -14,7 +14,11 @@ final class InkScene: SceneRenderer {
     private var divergence: MTLTexture!
     private var aspect: Float = 0
     private var drops: [Drop] = []
-    private var lastTime: Double?
+    /// The moment the ink has come to. On screen it can still be on its way to that of the picture.
+    private var reached: Double?
+    private struct Recipe: Equatable { var revision: Int, params: [Float] }
+    /// What the ink was made with, and what is asked for since when.
+    private var made: Recipe?, wanted: (recipe: Recipe, since: Double)?
 
     init(_ gpu: RenderContext) { self.gpu = gpu }
 
@@ -34,8 +38,9 @@ final class InkScene: SceneRenderer {
         }
     }
 
-    private func resize(_ size: SIMD2<Float>, _ commands: MTLCommandBuffer) {
+    private func resize(_ size: SIMD2<Float>) {
         guard size.x / size.y != aspect else { return }
+        reached = nil
         aspect = size.x / size.y
         let rows = 256, fine = 900
         func pair(_ rows: Int, _ format: MTLPixelFormat) -> [MTLTexture] { (0..<2).map { _ in gpu.texture(Int(Float(rows) * aspect), rows, format) } }
@@ -43,13 +48,54 @@ final class InkScene: SceneRenderer {
         pressure = pair(rows, .r32Float)
         divergence = gpu.texture(Int(Float(rows) * aspect), rows, .r32Float)
         dye = pair(fine, .rgba16Float)
-        for texture in velocity + pressure + dye { commands.pass([texture]) { _ in } }
     }
 
-    private func collect(_ c: SceneContext) -> [Splat] {
-        let time = c.time
+    /// Whether the ink there is belongs to another moment, or to colours and values that have changed since.
+    private func isStale(_ c: SceneContext) -> Bool {
+        guard let reached else { return true }
+        let isElsewhere = c.time < reached - 0.5 || c.time - reached > Self.memory
+        if c.isStill { return isElsewhere }
+        // While music plays, new ink flows into the old.
+        if c.input.isPlaying { made = nil; return false }
+        let recipe = Recipe(revision: c.field.revision, params: c.params)
+        if wanted?.recipe != recipe { wanted = (recipe, c.input.wall) }
+        if made == nil { made = recipe }
+        // Not at every step of a slider that is being dragged.
+        return isElsewhere || made != recipe && c.input.wall - wanted!.since > 0.15
+    }
+
+    private static let memory = 9.0
+
+    /// Ink is the sum of what fell before. After a jump it is run up to the picture's moment, on screen a part of the way in every picture.
+    /// False while it is still on its way.
+    private func catchUp(_ c: SceneContext) -> Bool {
+        let step = 1.0 / 30, now = c.frame
+        if isStale(c) { reached = nil; drops = []; made = wanted?.recipe }
+        if let reached, abs(c.time - reached) > Self.memory { self.reached = c.time }
+        var next = reached.map { $0 + step } ?? c.time - Self.memory, left = c.isStill ? Int.max : 16
+        func isBehind() -> Bool { next < c.time - step / 2 }
+        while isBehind(), left > 0 {
+            // Short pieces of work of their own let the window draw in between.
+            let commands = gpu.queue.makeCommandBuffer()!
+            if reached == nil { for texture in velocity + pressure + dye { commands.pass([texture]) { _ in } } }
+            for _ in 0..<8 where isBehind() {
+                c.frame.time = Float(next)
+                c.frame.wall = now.wall - Float(c.time - next)
+                c.frame.dt = Float(step)
+                flow(c, collect(c, at: next, isPlaying: true), commands)
+                next += step
+                left -= 1
+            }
+            commands.commit()
+            if c.isStill { commands.waitUntilCompleted() }
+        }
+        c.frame = now
+        return !isBehind()
+    }
+
+    private func collect(_ c: SceneContext, at time: Double, isPlaying: Bool) -> [Splat] {
         var splats: [Splat] = []
-        if let last = lastTime, time > last, time - last < 0.5 {
+        if let last = reached, time > last {
             for note in c.field.struck(from: last, to: time) where note.flags & 1 == 0 {
                 let lead = note.flags & 2 != 0 || c.input.look.mapping != .lead
                 let radius = (lead ? 0.017 : 0.010) * c.params[1] * (0.6 + 0.8 * note.velocity)
@@ -60,24 +106,26 @@ final class InkScene: SceneRenderer {
                 drops.append(drop)
             }
         }
-        lastTime = time
+        reached = time
         drops.removeAll { time < $0.born || (time - $0.born > 0.4 && time > $0.feedsUntil) }
         if drops.count > 40 { drops.removeFirst(drops.count - 40) }
         for drop in drops {
             let age = Float(time - drop.born)
-            let feed = c.input.isPlaying && time < drop.feedsUntil ? Float(c.frame.dt) * 0.5 * exp(-age * 1.6) : 0
-            splats.append(Splat(at: drop.at, radius: drop.radius * 1.25, push: 26 * exp(-age * 9) + (feed > 0 ? 0.5 * exp(-age * 1.6) : 0), dye: drop.color * feed))
+            let feed = isPlaying && time < drop.feedsUntil ? Float(c.frame.dt) * 0.5 * exp(-age * 1.6) : 0
+            // The age stands still in a pause, and the drop would swell without end.
+            let push = isPlaying ? 26 * exp(-age * 9) + (feed > 0 ? 0.5 * exp(-age * 1.6) : 0) : 0
+            splats.append(Splat(at: drop.at, radius: drop.radius * 1.25, push: push, dye: drop.color * feed))
         }
         return Array(splats.suffix(64))
     }
 
     func draw(_ c: SceneContext, into target: MTLTexture) {
-        resize(c.size, c.commands)
+        resize(c.size)
         c.frame.dt = min(1 / 30, max(0, c.frame.dt))
-        var splats = collect(c)
-        var count = Int32(splats.count)
-        if splats.isEmpty { splats.append(Splat(at: .zero, radius: 1, push: 0, dye: .zero)) }
-        if c.frame.dt > 0 { step(c, splats, &count) }
+        if catchUp(c) {
+            let splats = collect(c, at: c.time, isPlaying: c.input.isPlaying)
+            if c.frame.dt > 0 { flow(c, splats, c.commands) }
+        }
         c.commands.pass([target]) { encoder in
             encoder.setFrame(&c.frame)
             encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
@@ -92,8 +140,10 @@ final class InkScene: SceneRenderer {
         }
     }
 
-    private func step(_ c: SceneContext, _ splats: [Splat], _ count: inout Int32) {
-        let encoder = c.commands.makeComputeCommandEncoder()!
+    private func flow(_ c: SceneContext, _ splats: [Splat], _ commands: MTLCommandBuffer) {
+        var count = Int32(splats.count)
+        let splats = splats.isEmpty ? [Splat(at: .zero, radius: 1, push: 0, dye: .zero)] : splats
+        let encoder = commands.makeComputeCommandEncoder()!
         func run(_ name: String, _ textures: [MTLTexture]) { encoder.dispatch(gpu.compute("Ink", name), textures: textures) }
         encoder.setBytes(&c.frame, length: MemoryLayout<GPUFrame>.stride, index: 0)
         splats.withUnsafeBytes { encoder.setBytes($0.baseAddress!, length: $0.count, index: 1) }

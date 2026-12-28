@@ -313,7 +313,7 @@ enum Inspector {
                 (canvas() as? MetalCanvas)?.renderer = renderer.renderer
             }
             let now = CACurrentMediaTime()
-            let begin = CACurrentMediaTime(), picture = unseen?.renderer.image(model.frame(at: now, dt: min(0.1, now - last), scale: 2, headroom: 1))
+            let begin = CACurrentMediaTime(), picture = unseen?.renderer.image(model.frame(at: now, dt: min(0.1, now - last), scale: 2, headroom: 1), isNext: true)
             unseen?.picture = picture
             waits.append((CACurrentMediaTime() - begin) * 1000)
             last = now

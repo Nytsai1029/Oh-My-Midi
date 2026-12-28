@@ -24,20 +24,9 @@ public final class StillRenderer {
         target = gpu.device.makeTexture(descriptor: descriptor)!
     }
 
-    /// Scenes with history are run up to `time` from a few seconds earlier.
-    public func image(_ input: FrameInput) -> CGImage {
-        let warmup = input.look.scene == .ink ? 9.0 : 0
-        if warmup > 0 {
-            let step = 1.0 / 30
-            let frames = Int(warmup / step)
-            for index in 0..<frames {
-                var early = input
-                early.dt = step
-                early.time = input.time - Double(frames - index) * step
-                early.wall = input.wall - Double(frames - index) * step
-                draw(early, wait: index % 8 == 7)
-            }
-        }
+    /// A picture that does not follow the last one owes nothing to it.
+    public func image(_ input: FrameInput, isNext: Bool = false) -> CGImage {
+        if !isNext { renderer.forgetInk() }
         draw(input, wait: true)
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)

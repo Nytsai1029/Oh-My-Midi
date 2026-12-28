@@ -146,6 +146,72 @@ import OMMGrand
     }
 }
 
+/// Ink is the only scene that depends on what came before.
+@Suite(.serialized) struct InkTests {
+    private let screen = Renderer(RenderContext.shared), still = StillRenderer(width: 480, height: 300)
+    private let gpu = RenderContext.shared
+    private var input: FrameInput
+
+    init() {
+        let field = SongField(device: RenderContext.shared.device, song: Composer.compose(seed: 7, mood: .voyage))
+        let look = LookLibrary.builtIn.first { $0.scene == .ink }!
+        field.recolor(look, hidden: [])
+        input = FrameInput(field: field, look: look, time: 42, dt: 0, wall: 100)
+        input.isPlaying = false
+    }
+
+    private func onScreen(_ input: FrameInput) -> [UInt8] {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 480, height: 300, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .shared
+        let target = gpu.device.makeTexture(descriptor: descriptor)!, commands = gpu.queue.makeCommandBuffer()!
+        screen.draw(input, to: target, commands: commands, output: .file)
+        commands.commit()
+        commands.waitUntilCompleted()
+        var bytes = [UInt8](repeating: 0, count: 480 * 300 * 4)
+        target.getBytes(&bytes, bytesPerRow: 480 * 4, from: MTLRegionMake2D(0, 0, 480, 300), mipmapLevel: 0)
+        return bytes
+    }
+    private func saved(_ input: FrameInput) -> [UInt8] { [UInt8](still.image(input).dataProvider!.data! as Data) }
+    /// The share of values that differ visibly.
+    private func change(_ a: [UInt8], _ b: [UInt8]) -> Double { Double(zip(a, b).count { abs(Int($0) - Int($1)) > 12 }) / Double(a.count) }
+
+    @Test mutating func showsInAPauseWhatIsSaved() {
+        let empty = onScreen(input)
+        for time in [42.0, 70, 47, 30] {
+            input.time = time
+            var picture: [UInt8] = []
+            for _ in 0..<18 { picture = onScreen(input) }
+            #expect(change(picture, saved(input)) < 0.01, "\(time)")
+            #expect(change(picture, empty) > 0.05, "\(time)")
+        }
+    }
+
+    @Test mutating func makesUpForADelay() {
+        input.isPlaying = true
+        input.dt = 1.0 / 60
+        for _ in 0..<40 { _ = onScreen(input); input.time += 1.0 / 60; input.wall += 1.0 / 60 }
+        input.time += 2
+        input.wall += 2
+        for _ in 0..<5 { _ = onScreen(input); input.time += 1.0 / 60; input.wall += 1.0 / 60 }
+        let late = change(onScreen(input), saved(input))
+        #expect(late < 0.12, "\(late)")
+    }
+
+    @Test mutating func staysCalmInAPause() {
+        input.time = 0
+        let empty = onScreen(input)
+        // Right on a note, whose drop is still opening.
+        input.time = Composer.compose(seed: 7, mood: .voyage).notes.first { $0.start > 40 }!.start + 0.002
+        for _ in 0..<18 { _ = onScreen(input) }
+        let before = change(onScreen(input), empty)
+        input.dt = 1.0 / 60
+        for _ in 0..<180 { input.wall += 1.0 / 60; _ = onScreen(input) }
+        let growth = change(onScreen(input), empty) / before
+        #expect(growth < 1.1, "\(growth)")
+    }
+}
+
 @Suite(.serialized) struct FontTests {
     private func title(_ change: (inout WordItem) -> Void) -> [UInt8] {
         let song = Composer.compose(seed: 7, mood: .voyage), field = SongField(device: RenderContext.shared.device, song: song)
