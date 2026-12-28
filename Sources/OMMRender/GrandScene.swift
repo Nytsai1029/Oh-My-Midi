@@ -199,7 +199,7 @@ class GrandScene: SceneRenderer {
             let unit = small ? 200 : [640, 800, 960].first { Float($0) >= need } ?? 1280, side = shape == (1, 1) ? unit * 9 / 4 : unit
             let order = Darkroom.Order(view: view, width: shape.0 * side / 4 * 4, height: shape.1 * side / 4 * 4, samples: small ? 24 : 64)
             if c.isStill {
-                if shown != order.name { pictures = try? Darkroom.shared.develop(order, gpu: gpu); shown = order.name }
+                if shown != order.name { pictures = try? Darkroom.shared.develop(order, gpu: gpu, isCancelled: c.isCancelled); shown = order.name }
                 readyAt = -100
                 return pictures != nil
             }

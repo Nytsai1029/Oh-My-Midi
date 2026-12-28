@@ -50,9 +50,12 @@ final class SceneContext {
     let params: [Float]
     /// The picture is wanted complete at once, not on screen while things load.
     let isStill: Bool
+    /// Asked during work that can take long.
+    let isCancelled: () -> Bool
 
-    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float], spot: MTLBuffer, isStill: Bool) {
+    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float], spot: MTLBuffer, isStill: Bool, isCancelled: @escaping () -> Bool) {
         self.isStill = isStill
+        self.isCancelled = isCancelled
         self.gpu = gpu
         self.commands = commands
         self.input = input

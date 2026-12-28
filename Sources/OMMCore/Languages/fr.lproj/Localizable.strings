@@ -63,6 +63,10 @@
 "Show %@" = "Afficher %@";
 "Hide %@" = "Masquer %@";
 "Save this frame as PNG" = "Enregistrer cette image en PNG";
+"Saving the frame…" = "Enregistrement de l’image…";
+"The frame is saved." = "L’image est enregistrée.";
+"Mute %@" = "Couper le son de %@";
+"Unmute %@" = "Rétablir le son de %@";
 "Export movie" = "Exporter la vidéo";
 "The movie is not finished. Quitting now discards it." = "La vidéo n’est pas terminée. Si vous quittez maintenant, elle sera perdue.";
 "Keep exporting" = "Continuer l’exportation";

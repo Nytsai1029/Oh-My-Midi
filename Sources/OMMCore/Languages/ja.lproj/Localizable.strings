@@ -63,6 +63,10 @@
 "Show %@" = "%@を表示";
 "Hide %@" = "%@を隠す";
 "Save this frame as PNG" = "このフレームをPNGで保存";
+"Saving the frame…" = "フレームを保存しています…";
+"The frame is saved." = "フレームを保存しました。";
+"Mute %@" = "%@を消音";
+"Unmute %@" = "%@の消音を解除";
 "Export movie" = "ムービーを書き出す";
 "The movie is not finished. Quitting now discards it." = "ムービーの書き出しが終わっていません。今終了すると破棄されます。";
 "Keep exporting" = "書き出しを続ける";

@@ -54,6 +54,10 @@ struct ExportPanel: View {
                     }
                 }
                 .frame(height: 12)
+                // A piano seen from a new place has to be made first, which can take a minute.
+                if progress == 0, let share = model.developing {
+                    Text("\(tr("Sharpening the picture")) \(Int(share * 100))%").font(.small).monospacedDigit().foregroundStyle(theme.quiet)
+                }
                 Button(tr("Stop")) { model.exporter.cancel() }.buttonStyle(.bar)
             }
         } else {
@@ -62,7 +66,7 @@ struct ExportPanel: View {
                 if let url = model.exporter.finished {
                     Button(tr("Show %@", url.lastPathComponent)) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.bar)
                 }
-                Button(tr("Save this frame as PNG")) { model.saveFrame() }.buttonStyle(.bar)
+                Button(tr("Save this frame as PNG")) { model.saveFrame() }.buttonStyle(.bar).disabled(model.isSavingFrame)
                 Button(tr("Export movie")) { exportMovie() }.buttonStyle(.mainBar)
             }
         }

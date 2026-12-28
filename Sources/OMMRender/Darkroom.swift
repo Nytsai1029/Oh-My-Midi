@@ -116,19 +116,42 @@ public final class Darkroom: @unchecked Sendable {
 
     // MARK: Stills and export
 
-    /// The finished pictures of a view, however long they take.
-    func develop(_ order: Order, gpu: RenderContext) throws -> GrandPictures {
+    /// The finished pictures of a view, however long they take. Large ones report how far they are. Nil when they were cancelled.
+    func develop(_ order: Order, gpu: RenderContext, isCancelled: @escaping () -> Bool = { false }) throws -> GrandPictures? {
         lock.lock()
         if let newest, newest.isComplete, newest.order == order { lock.unlock(); return newest.pictures }
         lock.unlock()
-        return try queue.sync {
-            if let ready = stored(order, gpu) { return ready }
-            let studio = open()
-            let negative = try studio.develop(order.view, width: order.width, height: order.height, samples: order.samples)!
-            lastUse = Date()
-            if order.width * order.height > 1_000_000 { store(negative, order) }
-            return try GrandPictures(negative, gpu: gpu)
+        // The picture for the screen may be under way before this one, so whoever waits here has to be able to leave the queue.
+        let task = Task(), done = DispatchSemaphore(value: 0)
+        queue.async {
+            task.result = Result { task.isAbandoned ? nil : try self.make(order, gpu: gpu) { task.isAbandoned } }
+            done.signal()
         }
+        while done.wait(timeout: .now() + 0.05) == .timedOut {
+            if isCancelled() { task.isAbandoned = true; return nil }
+        }
+        return try task.result.get()
+    }
+
+    private final class Task: @unchecked Sendable {
+        private let lock = NSLock()
+        private var flag = false
+        var isAbandoned: Bool {
+            get { lock.lock(); defer { lock.unlock() }; return flag }
+            set { lock.lock(); flag = newValue; lock.unlock() }
+        }
+        /// Read only after the queue has signalled that it is there.
+        var result = Result<GrandPictures?, Error>.success(nil)
+    }
+
+    private func make(_ order: Order, gpu: RenderContext, isCancelled: () -> Bool) throws -> GrandPictures? {
+        if let ready = stored(order, gpu) { return ready }
+        let studio = open(), isLarge = order.width * order.height > 1_000_000
+        defer { lastUse = Date(); if isLarge { report(nil) } }
+        guard let negative = try studio.develop(order.view, width: order.width, height: order.height, samples: order.samples, isCancelled: isCancelled, progress: { if isLarge { self.report($1) } })
+        else { return nil }
+        if isLarge { store(negative, order) }
+        return try GrandPictures(negative, gpu: gpu)
     }
 
     // MARK: Shelf

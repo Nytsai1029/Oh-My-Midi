@@ -65,6 +65,10 @@
 "Show %@" = "Show %@";
 "Hide %@" = "Hide %@";
 "Save this frame as PNG" = "Save this frame as PNG";
+"Saving the frame…" = "Saving the frame…";
+"The frame is saved." = "The frame is saved.";
+"Mute %@" = "Mute %@";
+"Unmute %@" = "Unmute %@";
 "Export movie" = "Export movie";
 "The movie is not finished. Quitting now discards it." = "The movie is not finished. Quitting now discards it.";
 "Keep exporting" = "Keep exporting";

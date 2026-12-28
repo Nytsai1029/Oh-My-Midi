@@ -400,6 +400,14 @@ import OMMGrand
         #expect(isRight)
     }
 
+    /// A picture from a new place can take a minute, and whoever stopped a film should not have to wait for it.
+    @Test func canBeCalledOff() throws {
+        let view = PianoCamera(turn: 12, tilt: 37, distance: 2, y: 0.4).view(aspect: 1.5)
+        let order = Darkroom.Order(view: view, width: 1920, height: 1280, samples: 64), began = Date()
+        #expect(try Darkroom.shared.develop(order, gpu: Self.gpu, isCancelled: { Date().timeIntervalSince(began) > 0.3 }) == nil)
+        #expect(Date().timeIntervalSince(began) < 2)
+    }
+
     @Test func cameraStaysInTheRoom() throws {
         var camera = PianoCamera.above(.keys)
         camera.orbit(200, 40)

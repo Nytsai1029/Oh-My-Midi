@@ -157,6 +157,7 @@ struct ExportSettings: Equatable {
         field.recolor(job.look, hidden: job.hidden)
         let renderer = Renderer(gpu)
         renderer.transition = 0
+        renderer.isCancelled = { [unowned self] in isStopped }
         var cache: CVMetalTextureCache?
         CVMetalTextureCacheCreate(nil, nil, gpu.device, nil, &cache)
         guard let cache, let pool = adaptor.pixelBufferPool else { throw CocoaError(.fileWriteUnknown) }

@@ -128,6 +128,16 @@ enum Inspector {
             model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, recording: model.recording, recordingStart: model.recordingStart,
                                        range: start...(start + (Double(value) ?? 3)), settings: settings, url: url))
         case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
+        case "frame": // saves the picture, and tells how long that took and how long the app did not react
+            let began = Date()
+            var last = began, pause = 0.0
+            model.writeFrame(to: folder.appending(path: value + ".png"))
+            while model.isSavingFrame { try? await Task.sleep(for: .milliseconds(10)); pause = max(pause, -last.timeIntervalSinceNow); last = Date() }
+            print("frame \(value): \(String(format: "%.1f s, longest pause %.2f s", -began.timeIntervalSinceNow, pause)), notice \(model.notice ?? "none")")
+        case "camera": model.edit { look in
+            let v = value.split(separator: "+").compactMap { Float($0) }
+            if v.count == 6 { look.camera = PianoCamera(turn: v[0], tilt: v[1], distance: v[2], x: v[3], y: v[4], z: v[5]) }
+        }
         case "undo": model.undo()
         case "close": NSApp.windows.first(where: \.isVisible)?.performClose(nil)
         case "quit": // from a timer, so that the steps go on while the app asks

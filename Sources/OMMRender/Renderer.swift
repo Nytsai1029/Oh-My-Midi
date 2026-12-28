@@ -36,6 +36,8 @@ public final class Renderer {
     private var kept: (subject: Subject, frame: GPUFrame, hasWords: Bool)?
     /// Seconds a new look takes to open out of the dot. Zero cuts.
     public var transition = 0.8
+    /// Whether nobody waits for the picture any more. Asked while a scene prepares something for long.
+    public var isCancelled: () -> Bool = { false }
 
     public init(_ gpu: RenderContext = .shared) {
         self.gpu = gpu
@@ -254,7 +256,7 @@ public final class Renderer {
         hasSettledKeys = abs(lowUnit! - low) + abs(highUnit! - high) < 1e-4
         frame.lowUnit = lowUnit!
         frame.highUnit = highUnit!
-        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot, isStill: transition == 0)
+        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot, isStill: transition == 0, isCancelled: isCancelled)
     }
 
     /// Visible keyboard span in white-key units, never narrower than four octaves.

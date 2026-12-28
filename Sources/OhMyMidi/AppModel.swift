@@ -121,7 +121,11 @@ enum AdjustTab: String, CaseIterable {
         player.onFinish = { [weak self] in self?.finished() }
         midi.onMessage = { [weak self] status, a, b in self?.received(status, a, b) }
         midi.onSourcesChange = { [weak self] in self?.liveSources = $0 }
-        Darkroom.shared.onProgress = { [weak self] in self?.developing = $0 }
+        Darkroom.shared.onProgress = { [weak self] share in
+            guard let self else { return }
+            developing = share
+            if isSavingFrame, let share { notice = "\(tr("Saving the frame…")) \(Int(share * 100))%" }
+        }
         lookFile = LookStore.load()
         UserDefaults.standard.register(defaults: ["volume": 1, "room": Self.standardRoom])
         volume = UserDefaults.standard.float(forKey: "volume")
@@ -521,13 +525,37 @@ enum AdjustTab: String, CaseIterable {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    private(set) var isSavingFrame = false
+
     func saveFrame() {
-        guard let url = destination(.png) else { return }
+        guard !isSavingFrame, let url = destination(.png) else { return }
+        writeFrame(to: url)
+    }
+
+    /// Made aside, because the piano from a new place takes a minute.
+    func writeFrame(to url: URL) {
         let (width, height) = exportSettings.size
         var input = frame(at: CACurrentMediaTime(), dt: 1.0 / 60, scale: Float(min(width, height)) / 900, headroom: 1)
         input.transparent = exportSettings.isTransparent && exportSettings.codec == .prores
         input.titleShade = 0
-        do { try StillRenderer.writePNG(StillRenderer(width: width, height: height).image(input), to: url) } catch { say(tr("The picture could not be saved there.")) }
+        let song = song, lead = leadTrack, hidden = hiddenTracks, isLive = isLive
+        isSavingFrame = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in if isSavingFrame { notice = tr("Saving the frame…") } }
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            // The notes on screen may be coloured anew meanwhile.
+            if !isLive {
+                let field = SongField(device: RenderContext.shared.device, song: song)
+                field.setLead(track: lead)
+                field.recolor(input.look, hidden: hidden)
+                input.field = field
+            }
+            var isSaved = true
+            do { try StillRenderer.writePNG(StillRenderer(width: width, height: height).image(input), to: url) } catch { isSaved = false }
+            DispatchQueue.main.async { [self] in
+                isSavingFrame = false
+                say(tr(isSaved ? "The frame is saved." : "The picture could not be saved there."))
+            }
+        }
     }
 
     // MARK: Tracks
