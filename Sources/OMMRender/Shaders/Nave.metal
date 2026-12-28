@@ -7,6 +7,8 @@
 #define NAVE_SWAY f.p[5]
 
 constant float HALL = 7.0, ROOF = 8.5, NOW = 9.0;
+// How much of a fin is left past the place where it sounds. `lamps` in MatterScenes.swift uses the same lengths.
+constant float TAIL = 1.4, LEAD_TAIL = 3.2;
 
 // Written music comes towards the eye. Played music has no future, so it leaves from here and recedes.
 inline float naveZ(float t, constant Frame &f) { return NOW + (f.isLive > 0 ? f.time - t : t - f.time) * NAVE_SPEED; }
@@ -51,10 +53,12 @@ vertex NaveOut naveFinVertex(uint vid [[vertex_id]], uint iid [[instance_id]], c
     bool lead = n.flags & Lead;
     float z0 = naveZ(n.start, f), z1 = naveZ(shownEnd(n, f), f);
     if (f.isLive > 0) { float t = z0; z0 = z1; z1 = t; }
+    // Music that has sounded is used up, or held chords would pile up in front of the melody.
+    else z0 = max(z0, min(NOW - (lead ? LEAD_TAIL : TAIL), z1 - 0.24));
     z1 = max(z0 + 0.12, z1 - 0.12);
     float height = lead ? 2.3 : 0.35 + 0.8 * n.velocity;
     // Spent fins sink back into the floor before they crowd the foreground.
-    float spent = f.isLive > 0 ? 0.0 : saturate((f.time - n.end) * 2.2);
+    float spent = f.isLive > 0 ? 0.0 : saturate((f.time - n.end) * (lead ? 2.2 : 4.5));
     height *= 1 - spent * spent * (3 - 2 * spent);
     float3 p = float3(naveX(n.pitch, f) + c.x * (lead ? 0.055 : 0.035), (c.y * 0.5 + 0.5) * height, mix(z0, z1, c.z * 0.5 + 0.5));
     NaveOut o;
@@ -125,7 +129,8 @@ fragment float4 naveFragment(NaveOut in [[stage_in]], constant Frame &f [[buffer
         float3 bright = in.color.rgb * (f.isLight > 0 ? 1.0 : 1.25);
         // Glass carries light along itself, so the fin glows ahead of the part being played.
         float carry = in.lit * exp(-max(0.0, p.z - NOW) * 0.22);
-        c = mix(waiting + waiting * glow * 0.6, bright, max(along, carry * 0.92));
+        if (in.kind == 1 && f.isLive == 0) along *= smoothstep(NOW - TAIL * 1.15, NOW - 0.2, p.z);
+        c = mix(waiting + waiting * glow * 0.6, bright, max(along, p.z > NOW ? carry * 0.92 : 0.0));
     } else {
         c += (f.isLight > 0 ? c * glow * 1.1 : (albedo * 1.4 + 0.025) * glow * 1.3);
     }

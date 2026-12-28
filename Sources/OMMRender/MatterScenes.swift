@@ -307,7 +307,7 @@ final class NaveScene: SceneRenderer {
             let lead = n.flags & 2 != 0
             let t = (n.pitch - f.lowPitch) / max(1, f.highPitch - f.lowPitch)
             let isLive = f.isLive > 0
-            let near = isLive ? Self.now : Self.now + (n.start - time) * speed
+            let near = isLive ? Self.now : max(Self.now - (lead ? 3.2 : 1.4), Self.now + (n.start - time) * speed)
             let far = min(Self.now + 3, Self.now + (isLive ? time - n.start : n.end - time) * speed)
             let fade = n.end > time ? min(1, (time - n.start) * 30) : exp(-(time - n.end) * 9)
             var power = (lead ? 1.6 : 0.22) * (0.4 + n.velocity) * fade * f.s.0.x
