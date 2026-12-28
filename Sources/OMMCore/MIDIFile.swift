@@ -37,18 +37,23 @@ public enum MIDIFile {
             fixedTempo = 1_000_000
         }
 
-        var raw = RawFile()
-        var chunkIndex = 0
+        var chunks: [Range<Int>] = []
         while reader.remaining >= 8 {
             let tag = reader.tag()
             let length = Int(reader.u32())
             let end = min(reader.bytes.count, reader.position + length)
             if tag == "MTrk" {
-                parseTrack(&reader, end: end, chunk: chunkIndex, into: &raw)
-                chunkIndex += 1
+                chunks.append(reader.position..<max(reader.position, end))
             }
             reader.position = end
         }
+        var parts = [RawFile](repeating: RawFile(), count: chunks.count)
+        parts.withUnsafeMutableBufferPointer { parts in
+            let base = parts.baseAddress
+            inParallel(chunks.count, run: 1) { range in for chunk in range { base![chunk] = parseTrack(reader, chunks[chunk], chunk: chunk) } }
+        }
+        var raw = RawFile()
+        for part in parts { raw.add(part) }
         guard !raw.notes.isEmpty else { throw MIDIFileError.empty }
 
         if let fixedTempo { raw.tempos = [(0, fixedTempo)] }
@@ -56,9 +61,10 @@ public enum MIDIFile {
 
         var trackIDs: [Int: Int] = [:]
         var tracks: [Track] = []
-        for key in Set(raw.notes.map(\.key)).sorted() {
+        let keys = Set(parts.flatMap { part in Set(part.notes.lazy.map(\.key)) }).sorted()
+        for key in keys {
             let chunk = key / 16, channel = UInt8(key % 16)
-            let sharesChunk = raw.notes.contains { $0.key / 16 == chunk && $0.key != key }
+            let sharesChunk = keys.contains { $0 / 16 == chunk && $0 != key }
             let program = raw.programs[key] ?? raw.programs.first { $0.key % 16 == Int(channel) }?.value ?? 0
             var name = raw.names[chunk]?.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)) ?? ""
             if name.isEmpty || sharesChunk || format == 0 {
@@ -68,18 +74,18 @@ public enum MIDIFile {
             tracks.append(Track(id: tracks.count, name: name, channel: channel, program: program))
         }
 
-        let notes = raw.notes.map { note in
+        let notes = raw.notes.parallelMap { note in
             let start = tempo.seconds(atTick: note.start)
             return Note(id: 0, pitch: note.pitch, velocity: note.velocity, channel: UInt8(note.key % 16), track: trackIDs[note.key] ?? 0,
                         start: start, end: max(start + 0.02, tempo.seconds(atTick: note.end)))
         }
-        let events = raw.events.map { event in
+        let events = raw.events.parallelMap { event in
             ControlEvent(time: tempo.seconds(atTick: event.tick), status: event.status, data1: event.data1, data2: event.data2,
                          track: trackIDs[event.key] ?? -1)
         }
         let title = raw.names[0].flatMap { name in
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
-            let usable = trimmed.count > 2 && chunkIndex > 1 && !raw.notes.contains { $0.key / 16 == 0 }
+            let usable = trimmed.count > 2 && chunks.count > 1 && parts[0].notes.isEmpty
             return usable ? trimmed : nil
         }
         return Song(
@@ -99,17 +105,32 @@ public enum MIDIFile {
         var programs: [Int: UInt8] = [:]
         var lyrics: [(tick: Int, text: String)] = []
         var markers: [(tick: Int, text: String)] = []
+
+        /// Appends what a later track holds. Tracks never share a key.
+        mutating func add(_ other: RawFile) {
+            notes += other.notes
+            events += other.events
+            tempos += other.tempos
+            meters += other.meters
+            lyrics += other.lyrics
+            markers += other.markers
+            names.merge(other.names) { first, _ in first }
+            programs.merge(other.programs) { first, _ in first }
+        }
     }
 
-    private static func parseTrack(_ reader: inout Reader, end: Int, chunk: Int, into raw: inout RawFile) {
+    private static func parseTrack(_ whole: Reader, _ range: Range<Int>, chunk: Int) -> RawFile {
+        var reader = whole, raw = RawFile()
+        reader.position = range.lowerBound
+        let end = range.upperBound
         var tick = 0
         var running: UInt8 = 0
-        var held: [Int: [(tick: Int, velocity: UInt8)]] = [:]
+        // Notes that are down, first struck first released, for each channel and pitch.
+        var held = [[(tick: Int, velocity: UInt8)]](repeating: [], count: 2048)
 
         func close(_ slot: Int, at tick: Int) {
-            guard var stack = held[slot], !stack.isEmpty else { return }
-            let on = stack.removeFirst()
-            held[slot] = stack
+            guard !held[slot].isEmpty else { return }
+            let on = held[slot].removeFirst()
             raw.notes.append((chunk * 16 + slot / 128, UInt8(slot % 128), on.velocity, on.tick, max(on.tick + 1, tick)))
         }
 
@@ -148,7 +169,7 @@ public enum MIDIFile {
                 let data2 = (kind == 0xC0 || kind == 0xD0) ? 0 : reader.u8() & 0x7F
                 let slot = channel * 128 + Int(data1)
                 switch kind {
-                case 0x90 where data2 > 0: held[slot, default: []].append((tick, data2))
+                case 0x90 where data2 > 0: held[slot].append((tick, data2))
                 case 0x80, 0x90: close(slot, at: tick)
                 default:
                     if kind == 0xC0, raw.programs[chunk * 16 + channel] == nil { raw.programs[chunk * 16 + channel] = data1 }
@@ -156,7 +177,8 @@ public enum MIDIFile {
                 }
             }
         }
-        for slot in held.keys { while !(held[slot] ?? []).isEmpty { close(slot, at: tick) } }
+        for slot in held.indices { while !held[slot].isEmpty { close(slot, at: tick) } }
+        return raw
     }
 
     private static func text(_ bytes: [UInt8]) -> String {

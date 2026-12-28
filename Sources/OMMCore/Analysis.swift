@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 public enum ChordQuality: Int, Sendable, CaseIterable {
@@ -235,7 +236,8 @@ public struct SongAnalysis: Sendable {
         guard edges.count > 1, edges.count <= maxChordWindows else { return [] }
 
         let states: [(root: Int, quality: ChordQuality)] = (0..<12).flatMap { root in ChordQuality.allCases.map { (root, $0) } }
-        let templates = states.map { state in Set(state.quality.intervals.map { ($0 + state.root) % 12 }) }
+        let templates = states.map { state in Set(state.quality.intervals.map { ($0 + state.root) % 12 }).sorted() }
+        let sizes = templates.map { Double($0.count).squareRoot() }
 
         var profiles = [[Double]](repeating: [Double](repeating: 0, count: 12), count: edges.count - 1)
         var basses = [(pitch: Int, weight: Double)](repeating: (200, 0), count: edges.count - 1)
@@ -268,7 +270,9 @@ public struct SongAnalysis: Sendable {
             for s in states.indices {
                 var match = 0.0
                 if total > 0 {
-                    match = templates[s].reduce(0) { $0 + profile[$1] } / (norm * Double(templates[s].count).squareRoot())
+                    var shared = 0.0
+                    for tone in templates[s] { shared += profile[tone] }
+                    match = shared / (norm * sizes[s])
                     match -= states[s].quality.penalty
                     if basses[w].pitch % 12 == states[s].root, basses[w].pitch < 200 {
                         match += states[s].quality.roughness > 0.5 ? 0.02 : 0.09
@@ -308,33 +312,37 @@ public struct SongAnalysis: Sendable {
 
     private static func makeCurves(_ notes: [Note], chords: [Chord], key: Key, duration: Double) -> [Signal: [Float]] {
         let count = Int(min(duration + 3, maxCurveSeconds) * rate) + 2
-        var impulses: [Signal: [Float]] = [:]
-        for signal in [Signal.loudness, .bass, .mids, .treble, .attack, .density] { impulses[signal] = [Float](repeating: 0, count: count) }
-        var heightSum = [Float](repeating: 0, count: count), heightWeight = heightSum
+        let silence = [Float](repeating: 0, count: count)
+        var loudness = silence, attack = silence, density = silence, bass = silence, mids = silence, treble = silence
+        var heightSum = silence, heightWeight = silence
 
         for note in notes {
             let i = Int(note.start * rate)
             guard i < count else { continue }
             let v = Float(note.velocity) / 127
             let hold = Float(min(1, 0.5 + note.duration * 0.4))
-            impulses[.loudness]![i] += v * v * hold
-            impulses[.attack]![i] += v * v
-            impulses[.density]![i] += 1
+            loudness[i] += v * v * hold
+            attack[i] += v * v
+            density[i] += 1
             let isDrum = note.channel == 9
-            let low = isDrum ? note.pitch <= 36 : note.pitch < 48
-            let high = isDrum ? note.pitch >= 42 : note.pitch >= 72
-            impulses[low ? .bass : high ? .treble : .mids]![i] += v * hold
+            if isDrum ? note.pitch <= 36 : note.pitch < 48 { bass[i] += v * hold }
+            else if isDrum ? note.pitch >= 42 : note.pitch >= 72 { treble[i] += v * hold }
+            else { mids[i] += v * hold }
             if !isDrum {
                 heightSum[i] += v * Float(note.pitch)
                 heightWeight[i] += v
             }
         }
 
-        let decays: [(Signal, Float)] = [(.loudness, 0.9), (.bass, 0.45), (.mids, 0.4), (.treble, 0.3), (.attack, 0.14), (.density, 1.2)]
-        var curves: [Signal: [Float]] = [:]
-        for (signal, seconds) in decays {
-            curves[signal] = envelope(impulses[signal]!, decay: seconds, rise: signal == .attack ? 0 : 0.03)
+        let decays: [(Signal, [Float], Float)] = [(.loudness, loudness, 0.9), (.bass, bass, 0.45), (.mids, mids, 0.4), (.treble, treble, 0.3), (.attack, attack, 0.14), (.density, density, 1.2)]
+        var shaped = [[Float]](repeating: [], count: decays.count)
+        shaped.withUnsafeMutableBufferPointer { shaped in
+            let base = shaped.baseAddress!
+            inParallel(decays.count, run: 1) { range in
+                for index in range { base[index] = envelope(decays[index].1, decay: decays[index].2, rise: decays[index].0 == .attack ? 0 : 0.03) }
+            }
         }
+        var curves = Dictionary(uniqueKeysWithValues: zip(decays.map(\.0), shaped))
 
         var height = [Float](repeating: 0.5, count: count)
         var sum: Float = 0, weight: Float = 0
@@ -379,7 +387,8 @@ public struct SongAnalysis: Sendable {
             shown = level > shown ? shown + (level - shown) * follow : level
             return shown
         }
-        let active = out.filter { $0 > 0.01 }.sorted()
+        var active = out.filter { $0 > 0.01 }
+        vDSP.sort(&active, sortOrder: .ascending)
         guard !active.isEmpty else { return out }
         let reference = max(0.05, active[min(active.count - 1, Int(Double(active.count) * 0.98))])
         for i in out.indices { out[i] = min(1, pow(out[i] / reference, 0.8) * 0.9) }

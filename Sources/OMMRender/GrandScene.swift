@@ -105,15 +105,22 @@ final class GrandPictures {
         let thumbnail = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 960] as CFDictionary
         guard let image = small ? CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnail) : CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw CocoaError(.fileReadCorruptFile) }
         let width = image.width, height = image.height
+        func upload(_ format: MTLPixelFormat, _ bytes: UnsafeRawPointer, _ row: Int) -> MTLTexture {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: width, height: height, mipmapped: false)
+            let texture = gpu.device.makeTexture(descriptor: descriptor)!
+            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: bytes, bytesPerRow: row)
+            return finished(texture, gpu)
+        }
+        // Full pictures unpack to ten bits per channel, which the GPU reads as they are.
+        if image.bitsPerComponent == 10, image.bitsPerPixel == 32, image.bitmapInfo.pixelFormat == .RGB101010, image.bitmapInfo.byteOrder == .order32Little, let data = image.dataProvider?.data {
+            return withExtendedLifetime(data) { upload(.bgr10a2Unorm, CFDataGetBytePtr(data), image.bytesPerRow) }
+        }
         // Drawn in its own colour space, so the stored numbers come through unchanged.
         let info = CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 16, bytesPerRow: width * 8, space: image.colorSpace ?? CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: info)
         else { throw CocoaError(.fileReadCorruptFile) }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Unorm, width: width, height: height, mipmapped: false)
-        let wide = gpu.device.makeTexture(descriptor: descriptor)!
-        wide.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: context.data!, bytesPerRow: width * 8)
-        return finished(wide, gpu)
+        return withExtendedLifetime(context) { upload(.rgba16Unorm, context.data!, width * 8) }
     }
 
     // MARK: Shared copies. A full set takes about 480 MB, so only scenes in use keep one.
@@ -171,6 +178,9 @@ class GrandScene: SceneRenderer {
     }()
 
     var isRoll: Bool { false }
+    /// The stage drifts, and pictures from the darkroom are replaced as they develop.
+    var isStill: Bool { isRoll && !usesDarkroom && hasFadedIn }
+    private var hasFadedIn = false
 
     required init(_ gpu: RenderContext) {
         self.gpu = gpu
@@ -233,9 +243,10 @@ class GrandScene: SceneRenderer {
             c.commands.pass([target], clear: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)) { _ in }
             return
         }
-        if linear?.width != target.width || linear?.height != target.height { linear = gpu.texture(target.width, target.height) }
+        if linear?.width != target.width || linear?.height != target.height { linear = gpu.texture(target.width, target.height, usage: .drawn) }
         let linear = linear!
         var info = place(c, pictures)
+        hasFadedIn = c.input.wall - (readyAt ?? 0) >= 0.7
         info.fade = Float(min(1, max(0, (c.input.wall - (readyAt ?? 0)) / 0.7)))
         var hands = hands(c)
         // Until there are pictures of pressed keys, the keys stay up.
@@ -263,7 +274,7 @@ class GrandScene: SceneRenderer {
 
         lumen.resize(c.size)
         c.frame.lightExtent = lumen.extent
-        lumen.solve(c.commands, reach: c.frame.s.0.y) { encoder in
+        lumen.solve(c.commands, reach: c.frame.s.0.y, isTinted: false) { encoder in
             bind(encoder, lumen.extent)
             encoder.setRenderPipelineState(gpu.render("Grand", "grandWireLightVertex", "grandWireLight", formats: Lumen.formats))
             encoder.setVertexBuffer(pictures.wires, offset: 0, index: 0)

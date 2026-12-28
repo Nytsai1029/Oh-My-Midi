@@ -15,10 +15,25 @@ public final class Renderer {
     private var hdr: MTLTexture!, frozen: MTLTexture!, wordLayer: MTLTexture!, veilLayer: MTLTexture!
     private let spot: MTLBuffer
     private var bloomDown: [MTLTexture] = [], bloomUp: [MTLTexture] = []
-    private var lowUnit: Float?, highUnit: Float?
+    private var lowUnit: Float?, highUnit: Float?, hasSettledKeys = false
     private var opening: (from: SIMD2<Float>, started: Double)?
     private var currentLook: Look?
     private var chapter = 0
+
+    /// Everything a picture depends on besides the wall clock, which only film grain and scenes that move by themselves follow.
+    private struct Subject: Equatable {
+        var look: Look, time: Double, chapter: Int, field: ObjectIdentifier, revision: Int, scale: Float, isPlaying: Bool, transparent: Bool
+        var title: String, composer: String, titleIsSettled: Bool, lyric: String?
+
+        init(_ input: FrameInput) {
+            look = input.look; time = input.time; chapter = input.chapter
+            field = ObjectIdentifier(input.field); revision = input.field.revision
+            scale = input.scale; isPlaying = input.isPlaying; transparent = input.transparent
+            title = input.title; composer = input.composer; titleIsSettled = input.titleIsSettled; lyric = input.lyric?.text
+        }
+    }
+    /// The picture that is still in the textures, before the film stage, if it can be used again.
+    private var kept: (subject: Subject, frame: GPUFrame, hasWords: Bool)?
     /// Seconds a new look takes to open out of the dot. Zero cuts.
     public var transition = 0.8
 
@@ -33,6 +48,7 @@ public final class Renderer {
         scenes = [:]
         opening = nil
         currentLook = nil
+        kept = nil
         lowUnit = nil
     }
 
@@ -65,9 +81,10 @@ public final class Renderer {
     private func resize(_ width: Int, _ height: Int) {
         guard size != SIMD2(width, height) else { return }
         size = SIMD2(width, height)
-        hdr = gpu.texture(width, height)
+        hdr = gpu.texture(width, height, usage: .drawn)
         frozen = nil
         opening = nil
+        kept = nil
         wordLayer = nil
         bloomDown = []
         bloomUp = []
@@ -83,6 +100,12 @@ public final class Renderer {
 
     public func draw(_ input: FrameInput, to target: MTLTexture, commands: MTLCommandBuffer, output: Output) {
         resize(target.width, target.height)
+        let subject = Subject(input)
+        if var kept, kept.subject == subject {
+            kept.frame.follow(input)
+            self.kept = kept
+            return develop(kept.frame, iris: 1, hasWords: kept.hasWords, to: target, commands: commands, output: output)
+        }
         if let current = currentLook, current.scene != input.look.scene || current.id != input.look.id || chapter != input.chapter {
             if transition > 0 { freeze(commands, at: input.wall) }
             if current.scene != input.look.scene { scenes[current.scene] = nil }
@@ -98,25 +121,38 @@ public final class Renderer {
             iris = t * t * (3 - 2 * t)
             if t >= 1 { self.opening = nil }
         }
-        scene(input.look.scene).draw(context, into: hdr)
+        let scene = scene(input.look.scene)
+        scene.draw(context, into: hdr)
 
-        encodeBloom(commands, threshold: input.look.palette.isLight ? 1.05 : 0.55)
+        if context.frame.s.1.y > 0 { encodeBloom(commands, threshold: input.look.palette.isLight ? 1.05 : 0.55) }
         let hasWords = words.draw(context) {
             if wordLayer == nil {
-                wordLayer = gpu.texture(size.x, size.y)
-                veilLayer = gpu.texture(size.x, size.y, .r8Unorm)
+                wordLayer = gpu.texture(size.x, size.y, usage: .drawn)
+                veilLayer = gpu.texture(size.x, size.y, .r8Unorm, usage: .drawn)
             }
             return (wordLayer, veilLayer)
         }
+        kept = opening == nil && scene.isStill && hasSettledKeys ? (subject, context.frame, hasWords) : nil
+        develop(context.frame, iris: iris, hasWords: hasWords, to: target, commands: commands, output: output)
+    }
 
+    /// Whether drawing now would only repeat what `draw` last put on the screen.
+    public func wouldRepeat(_ input: FrameInput) -> Bool {
+        guard let kept, kept.frame.s.1.z <= 0, kept.subject == Subject(input) else { return false }
+        return kept.frame.titleShade == input.titleShade && kept.frame.titleBar == input.titleBar && kept.frame.headroom == input.headroom
+    }
+
+    /// The film stage, which turns the finished scene into what is shown.
+    private func develop(_ frame: GPUFrame, iris: Float, hasWords: Bool, to target: MTLTexture, commands: MTLCommandBuffer, output: Output) {
+        var frame = frame
         struct Info { var mode: Float; var iris: Float; var from: SIMD2<Float> }
         var info = Info(mode: output == .display ? 0 : 1, iris: iris, from: opening?.from ?? SIMD2(0.5, 0.5))
         commands.pass([target]) { encoder in
             encoder.setRenderPipelineState(gpu.render("Post", "fullscreenVertex", "finalFragment", formats: [target.pixelFormat]))
-            encoder.setFragmentBytes(&context.frame, length: MemoryLayout<GPUFrame>.stride, index: 0)
+            encoder.setFragmentBytes(&frame, length: MemoryLayout<GPUFrame>.stride, index: 0)
             encoder.setFragmentBytes(&info, length: 16, index: 1)
             encoder.setFragmentTexture(hdr, index: 0)
-            encoder.setFragmentTexture(bloomUp[0], index: 1)
+            encoder.setFragmentTexture(frame.s.1.y > 0 ? bloomUp[0] : gpu.black, index: 1)
             encoder.setFragmentTexture(hasWords ? wordLayer : gpu.black, index: 2)
             encoder.setFragmentTexture(iris < 1 ? frozen : gpu.black, index: 3)
             encoder.setFragmentTexture(hasWords ? veilLayer : gpu.black, index: 4)
@@ -126,7 +162,7 @@ public final class Renderer {
 
     /// Keeps the last picture on screen while the next one opens over it.
     private func freeze(_ commands: MTLCommandBuffer, at wall: Double) {
-        if frozen == nil { frozen = gpu.texture(size.x, size.y) }
+        if frozen == nil { frozen = gpu.texture(size.x, size.y, usage: .drawn) }
         let blit = commands.makeBlitCommandEncoder()!
         blit.copy(from: hdr, to: frozen)
         blit.endEncoding()
@@ -162,7 +198,6 @@ public final class Renderer {
         frame.size = SIMD2(Float(size.x), Float(size.y))
         frame.lightExtent = frame.size
         frame.time = Float(input.time)
-        frame.wall = Float(input.wall)
         frame.dt = Float(input.dt)
         frame.scale = input.scale
         let ground = LinearColor(hex: palette.ground)
@@ -192,12 +227,10 @@ public final class Renderer {
         frame.bpm = Float(input.field.bpm(at: max(0, input.time)))
         frame.duration = Float(input.field.duration)
         frame.trackCount = Int32(input.field.trackCount)
-        frame.headroom = input.headroom
+        frame.follow(input)
         frame.playing = input.isPlaying ? 1 : 0
         frame.transparent = input.transparent ? 1 : 0
-        frame.titleBar = input.titleBar
         frame.isLive = input.field is LiveField ? 1 : 0
-        frame.titleShade = input.titleShade
         frame.keyTonic = Float(input.field.key.tonic)
         if let chord = input.field.chord(at: input.time) {
             frame.chordRoot = Int32(chord.root)
@@ -213,6 +246,7 @@ public final class Renderer {
         let follow = lowUnit == nil ? 1 : min(1, Float(input.dt) * 7)
         lowUnit = (lowUnit ?? low) + (low - (lowUnit ?? low)) * follow
         highUnit = (highUnit ?? high) + (high - (highUnit ?? high)) * follow
+        hasSettledKeys = abs(lowUnit! - low) + abs(highUnit! - high) < 1e-4
         frame.lowUnit = lowUnit!
         frame.highUnit = highUnit!
         return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot, isStill: transition == 0)
@@ -228,5 +262,15 @@ public final class Renderer {
         if low < full.0 { high = min(full.1, high + full.0 - low); low = min(full.0, floor(keyUnit(range.lowerBound))) }
         if high > full.1 { low = max(full.0, low - (high - full.1)); high = max(full.1, floor(keyUnit(range.upperBound)) + 1) }
         return (max(0, low), min(75, high))
+    }
+}
+
+private extension GPUFrame {
+    /// Takes over what can change while the music stands still.
+    mutating func follow(_ input: FrameInput) {
+        wall = Float(input.wall)
+        headroom = input.headroom
+        titleBar = input.titleBar
+        titleShade = input.titleShade
     }
 }

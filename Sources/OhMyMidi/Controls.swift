@@ -91,7 +91,8 @@ struct ValueRow: View {
             Rectangle().fill(theme.ink.opacity(isActive ? 0.9 : isChanged ? 0.65 : 0.35)).frame(width: 2, height: 7).offset(x: (width - 2) * here)
                 // The rounded ends would cut it to a speck.
                 .opacity(here * width > 6 && here * width < width - 6 ? 1 : 0)
-            if let live { LiveMark(width: width, share: { share(live($0)) }) }
+            // Where the music is holding the value.
+            if let live { Follower(color: theme.accent) { CGRect(x: (width - 4) * share(live($0.signals)), y: Metric.row - 9, width: 4, height: 9) } }
         }
     }
 
@@ -118,15 +119,6 @@ struct ValueRow: View {
         if let new = readout.value(typed) { set(new) }
         isTyping = false
     }
-}
-
-/// Where the music is holding a value.
-private struct LiveMark: View {
-    let width: CGFloat
-    let share: (SignalFrame) -> CGFloat
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    var body: some View { Rectangle().fill(theme.accent).frame(width: 4, height: 9).offset(x: (width - 4) * share(model.clock.signals)) }
 }
 
 /// One of a few options. All of them show if they fit beside the name or below it; otherwise the line opens a menu.

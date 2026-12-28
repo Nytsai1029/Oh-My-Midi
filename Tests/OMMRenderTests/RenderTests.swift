@@ -164,6 +164,51 @@ import OMMGrand
     }
 }
 
+/// While the music stands still the renderer keeps the picture it has. It must never be out of date.
+@Suite(.serialized) struct KeptPictureTests {
+    private static let song = Composer.compose(seed: 7, mood: .voyage)
+    private func pixels(_ renderer: StillRenderer, _ input: FrameInput) -> Data { renderer.image(input).dataProvider!.data! as Data }
+
+    @Test(arguments: ["Daylight", "Zenith", "Real Piano", "Harmony Map", "White Nave", "Meadow"]) func isNeverOutOfDate(name: String) {
+        let field = SongField(device: RenderContext.shared.device, song: Self.song)
+        let look = LookLibrary.builtIn.first { $0.name == name }!
+        field.recolor(look, hidden: [])
+        let renderer = StillRenderer(width: 480, height: 300)
+        var input = FrameInput(field: field, look: look, time: 40, dt: 1.0 / 60, wall: 40)
+        input.title = "Meridian"
+        func check(_ label: String) {
+            let kept = pixels(renderer, input), fresh = pixels(StillRenderer(width: 480, height: 300), input)
+            #expect(kept == fresh, "\(name) after \(label)")
+        }
+        check("the first frame")
+        // Only the grain and scenes that move by themselves follow the wall clock.
+        input.wall += 0.4; check("a pause")
+        input.time = 70; check("a jump")
+        input.wall += 0.4; check("another pause")
+        field.recolor(look, hidden: [0]); check("hiding a track")
+        input.look.set(Schema.shared[9], 0.5); check("changing the exposure")
+        input.title = "Another"; input.time = 1; check("a new title")
+    }
+
+    @Test func restsOnlyWhenNothingChanges() {
+        let field = SongField(device: RenderContext.shared.device, song: Self.song), renderer = StillRenderer(width: 480, height: 300)
+        func rests(_ name: String, _ change: (inout FrameInput) -> Void) -> Bool {
+            let look = LookLibrary.builtIn.first { $0.name == name }!
+            var input = FrameInput(field: field, look: look, time: 40, dt: 1.0 / 60, wall: 40)
+            _ = renderer.image(input)
+            change(&input)
+            return renderer.renderer.wouldRepeat(input)
+        }
+        #expect(rests("Zenith") { $0.wall += 1 })
+        #expect(!rests("Zenith") { $0.time += 0.01 })
+        #expect(!rests("Zenith") { $0.titleShade = 0.5 })
+        #expect(!rests("Zenith") { $0.look.palette = LookLibrary.palettes[0] })
+        // Film grain moves, and so does the light in the nave.
+        #expect(!rests("Daylight") { $0.wall += 1 })
+        #expect(!rests("White Nave") { $0.wall += 1 })
+    }
+}
+
 @Suite struct LiveTests {
     @Test func namesWhatIsHeld() {
         #expect(SongAnalysis.chord(of: [48, 60, 64, 67], at: 0)?.name(flats: false) == "C")

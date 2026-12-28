@@ -167,6 +167,11 @@ extension MTLComputeCommandEncoder {
     }
 }
 
+extension MTLTextureUsage {
+    /// For pictures no kernel writes to, which the GPU can then keep compressed.
+    static let drawn: MTLTextureUsage = [.renderTarget, .shaderRead]
+}
+
 extension MTLCommandBuffer {
     func pass(_ targets: [MTLTexture], clear: MTLClearColor? = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0), depth: MTLTexture? = nil,
               resolve: MTLTexture? = nil, _ body: (MTLRenderCommandEncoder) -> Void) {

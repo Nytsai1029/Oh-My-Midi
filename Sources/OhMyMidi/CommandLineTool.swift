@@ -14,16 +14,16 @@ enum CommandLineTool {
             do { try IconArt.writeIconset(to: URL(fileURLWithPath: arguments[2])) } catch { print(error); exit(1) }
             return true
         }
-        if arguments.count > 1, arguments[1] == "bench" {
-            bench()
-            return true
-        }
-        guard arguments.count > 1, ["snapshot", "export"].contains(arguments[1]) else { return false }
+        guard arguments.count > 1, ["snapshot", "export", "bench"].contains(arguments[1]) else { return false }
         var options: [String: String] = [:]
         var index = 2
         while index + 1 < arguments.count {
             options[arguments[index].trimmingCharacters(in: CharacterSet(charactersIn: "-"))] = arguments[index + 1].replacingOccurrences(of: "+", with: " ")
             index += 2
+        }
+        if arguments[1] == "bench" {
+            bench(options)
+            return true
         }
         let song = song(options["song"] ?? "voyage")
         let size = (options["size"] ?? "1600x1000").split(separator: "x").compactMap { Int($0) }
@@ -93,16 +93,22 @@ enum CommandLineTool {
         return true
     }
 
-    /// GPU time per look at the native resolution of a 14-inch MacBook Pro.
-    private static func bench() {
-        let song = song("voyage")
-        for look in LookLibrary.builtIn {
-            let field = SongField(device: RenderContext.shared.device, song: song)
+    /// GPU and CPU time per look at the native resolution of a 14-inch MacBook Pro, and the time it takes to open the song.
+    private static func bench(_ options: [String: String]) {
+        func timed<T>(_ label: String, _ work: () -> T) -> T {
+            let start = Date(), result = work()
+            print("\(label.padding(toLength: 18, withPad: " ", startingAt: 0)) \(String(format: "%8.2f", Date().timeIntervalSince(start) * 1000)) ms")
+            return result
+        }
+        let song = timed("open") { song(options["song"] ?? "voyage") }
+        let field = timed("prepare") { SongField(device: RenderContext.shared.device, song: song) }
+        timed("colour") { field.recolor(LookLibrary.builtIn[0], hidden: []) }
+        for look in LookLibrary.builtIn where options["look"] == nil || look.name == options["look"] {
             field.recolor(look, hidden: [])
-            var input = FrameInput(field: field, look: look, time: 66, dt: 1.0 / 60, wall: 66)
+            var input = FrameInput(field: field, look: look, time: Double(options["time"] ?? "") ?? 66, dt: 1.0 / 60, wall: 66)
             input.scale = 2
             let cost = StillRenderer(width: 3024, height: 1800).cost(input)
-            print("\(look.name.padding(toLength: 18, withPad: " ", startingAt: 0)) \(String(format: "%5.2f", cost * 1000)) ms")
+            print("\(look.name.padding(toLength: 18, withPad: " ", startingAt: 0)) \(String(format: "%5.2f", cost.gpu * 1000)) ms GPU \(String(format: "%6.3f", cost.cpu * 1000)) ms CPU")
         }
     }
 

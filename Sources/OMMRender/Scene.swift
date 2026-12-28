@@ -71,6 +71,12 @@ final class SceneContext {
 protocol SceneRenderer: AnyObject {
     init(_ gpu: RenderContext)
     func draw(_ c: SceneContext, into target: MTLTexture)
+    /// Whether the picture last drawn would come out the same for as long as the music stands still.
+    var isStill: Bool { get }
+}
+
+extension SceneRenderer {
+    var isStill: Bool { true }
 }
 
 extension MTLRenderCommandEncoder {
@@ -101,6 +107,7 @@ final class Lumen {
     private static let thickness = 480 / Float(rows)
 
     private var emission: MTLTexture!, tint: MTLTexture!
+    private var rows: MTLTexture!, clear: MTLTexture!
     private var front: MTLTexture!, back: MTLTexture!
     private var size = SIMD2<Float>()
     private(set) var extent = SIMD2<Float>()
@@ -115,27 +122,32 @@ final class Lumen {
         let factor = size.y / Float(Self.rows)
         let columns = (Int((size.x / factor).rounded(.up)) + block - 1) / block * block
         extent = SIMD2(Float(columns), Float(Self.rows)) * factor
-        emission = gpu.texture(columns, Self.rows, mips: true)
-        tint = gpu.texture(columns, Self.rows, mips: true)
+        emission = gpu.texture(columns, Self.rows, mips: true, usage: .drawn)
+        tint = gpu.texture(columns, Self.rows, mips: true, usage: .drawn)
+        rows = gpu.texture(columns / 8, Self.rows / 8, .r16Float)
+        clear = gpu.texture(columns / 8, Self.rows / 8, .r16Float)
         front = gpu.texture(columns, Self.rows)
         back = gpu.texture(columns, Self.rows)
     }
 
     static let formats: [MTLPixelFormat] = [.rgba16Float, .rgba16Float]
 
-    func solve(_ commands: MTLCommandBuffer, reach: Float, draw: (MTLRenderCommandEncoder) -> Void) {
+    /// `isTinted` says whether anything drawn filters light instead of only giving it off.
+    func solve(_ commands: MTLCommandBuffer, reach: Float, isTinted: Bool, draw: (MTLRenderCommandEncoder) -> Void) {
         commands.pass([emission, tint], draw)
         let blit = commands.makeBlitCommandEncoder()!
         blit.generateMipmaps(for: emission)
-        blit.generateMipmaps(for: tint)
+        if isTinted { blit.generateMipmaps(for: tint) }
         blit.endEncoding()
 
-        struct Info { var index: Int32, count: Int32, base: Float, reach: Float, thickness: Float, pad = SIMD3<Float>() }
+        struct Info { var index: Int32, count: Int32, base: Float, reach: Float, thickness: Float, tinted: Int32 }
         let encoder = commands.makeComputeCommandEncoder()!
+        encoder.dispatch(gpu.compute("Lumen", "lumenRows"), textures: [rows, emission])
+        encoder.dispatch(gpu.compute("Lumen", "lumenClear"), textures: [clear, rows])
         for index in stride(from: Self.cascades - 1, through: 0, by: -1) {
-            var info = Info(index: Int32(index), count: Int32(Self.cascades), base: 2, reach: 0.03 * (1 - reach) * (1 - reach), thickness: Self.thickness)
+            var info = Info(index: Int32(index), count: Int32(Self.cascades), base: 2, reach: 0.03 * (1 - reach) * (1 - reach), thickness: Self.thickness, tinted: isTinted ? 1 : 0)
             encoder.setBytes(&info, length: MemoryLayout<Info>.stride, index: 0)
-            encoder.dispatch(gpu.compute("Lumen", "lumenCascade"), textures: [back, front, emission, tint])
+            encoder.dispatch(gpu.compute("Lumen", "lumenCascade"), textures: [back, front, emission, tint, clear])
             swap(&front, &back)
         }
         encoder.endEncoding()
@@ -153,6 +165,8 @@ class LitScene: SceneRenderer {
     }
 
     func prepare(_ c: SceneContext) {}
+    /// Whether `drawLight` draws glass.
+    func isTinted(_ c: SceneContext) -> Bool { false }
     func drawLight(_ encoder: MTLRenderCommandEncoder, _ c: SceneContext) {}
     func drawColor(_ encoder: MTLRenderCommandEncoder, _ c: SceneContext) {}
 
@@ -160,7 +174,7 @@ class LitScene: SceneRenderer {
         lumen.resize(c.size)
         c.frame.lightExtent = lumen.extent
         prepare(c)
-        lumen.solve(c.commands, reach: c.frame.s.0.y) { encoder in
+        lumen.solve(c.commands, reach: c.frame.s.0.y, isTinted: isTinted(c)) { encoder in
             encoder.setFrame(&c.frame)
             var extent = lumen.extent
             encoder.setVertexBytes(&extent, length: 8, index: 2)
@@ -205,6 +219,9 @@ final class RollScene: LitScene {
         sparks = c.field.window(from: c.time - 1.4, to: c.time)
         beats = c.field.beats(from: from, to: to)
     }
+
+    /// Notes that wait filter light like glass, whatever they are made of.
+    override func isTinted(_ c: SceneContext) -> Bool { true }
 
     override func drawLight(_ encoder: MTLRenderCommandEncoder, _ c: SceneContext) {
         encoder.setRenderPipelineState(gpu.render("Roll", "rollNoteVertex", "rollNoteLight", formats: Lumen.formats))

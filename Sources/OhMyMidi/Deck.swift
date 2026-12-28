@@ -111,7 +111,7 @@ private struct TimeLabel: View {
     }
     var body: some View {
         HStack(spacing: 6) {
-            Text(Self.text(min(model.clock.time, model.song.duration))).foregroundStyle(theme.ink).fontWeight(.medium)
+            Text(Self.text(min(Double(model.clock.second), model.song.duration))).foregroundStyle(theme.ink).fontWeight(.medium)
             Text(Self.text(model.song.duration)).foregroundStyle(theme.quiet)
         }
         .font(.body13).monospacedDigit()
@@ -135,7 +135,7 @@ struct ScoreStrip: View {
             ZStack(alignment: .topLeading) {
                 if let art {
                     Image(decorative: art, scale: 2).opacity(0.34)
-                    Image(decorative: art, scale: 2).mask(alignment: .leading) { PlayedMask(width: size.width) }
+                    Follower(image: art) { clock in CGRect(x: 0, y: 0, width: played(clock.time) * size.width, height: size.height) }
                 }
                 if let loop = model.loop {
                     Rectangle().fill(theme.ink.opacity(0.10))
@@ -151,7 +151,14 @@ struct ScoreStrip: View {
                         .fixedSize().padding(.horizontal, 6).frame(height: 18).background(theme.ground)
                         .offset(x: min(max(0, hover - 24), size.width - 80), y: -20)
                 }
-                StripDot(size: size)
+                if model.look.value(Schema.dot) > 0.01 {
+                    Follower(color: theme.accent, radius: 5) { clock in
+                        let y = StripArt.y(model.melodyHeight(at: clock.time), range: model.song.pitchRange, height: size.height)
+                        return CGRect(x: played(clock.time) * size.width - 5, y: y - 5, width: 10, height: 10)
+                    }
+                } else {
+                    Follower(color: theme.accent, radius: 1) { clock in CGRect(x: played(clock.time) * size.width - 1, y: 0, width: 2, height: size.height) }
+                }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .contentShape(.rect)
@@ -182,6 +189,8 @@ struct ScoreStrip: View {
         .accessibilityAdjustableAction { model.nudge($0 == .increment ? 5 : -5) }
     }
 
+    private func played(_ time: Double) -> Double { min(1, max(0, time / max(1, model.song.duration))) }
+
     private func caption(at time: Double) -> String {
         let chord = model.song.analysis.chord(at: time)?.name(flats: model.song.analysis.key.usesFlats)
         let bar = model.song.tempo.position(at: time).bar + 1
@@ -193,29 +202,6 @@ struct ScoreStrip: View {
         art = StripArt.draw(model.song, lead: model.leadNotes, hidden: model.hiddenTracks, palette: model.look.palette,
                             trackColors: model.look.mapping == .track ? Dictionary(uniqueKeysWithValues: model.song.tracks.map { ($0.id, model.trackColor($0.id)) }) : [:],
                             size: size)
-    }
-}
-
-private struct PlayedMask: View {
-    let width: CGFloat
-    @Environment(AppModel.self) private var model
-    var body: some View { Rectangle().frame(width: max(0, min(1, model.clock.time / max(1, model.song.duration))) * width) }
-}
-
-private struct StripDot: View {
-    let size: CGSize
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    var body: some View {
-        let time = model.clock.time
-        let x = min(1, max(0, time / max(1, model.song.duration))) * size.width
-        let pitch = model.melodyHeight(at: time)
-        if model.look.value(Schema.dot) > 0.01 {
-            Circle().fill(theme.accent).frame(width: 10, height: 10)
-                .offset(x: x - 5, y: StripArt.y(pitch, range: model.song.pitchRange, height: size.height) - 5)
-        } else {
-            Capsule().fill(theme.accent).frame(width: 2, height: size.height).offset(x: x - 1)
-        }
     }
 }
 

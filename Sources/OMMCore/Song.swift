@@ -198,6 +198,8 @@ public struct Song: Identifiable, Sendable {
     public private(set) var byPitch: [[Int]] = []
     /// A file with nothing but drums is drawn as if its drums were notes; otherwise there would be nothing to see.
     public private(set) var isOnlyDrums = false
+    /// Lowest and highest note, drums aside.
+    public private(set) var pitchRange = 36...84
     /// Note indices of the melody, in order and never overlapping in onset.
     public private(set) var lead: [Int] = []
 
@@ -206,32 +208,38 @@ public struct Song: Identifiable, Sendable {
         self.title = title
         self.composer = composer
         self.tempo = tempo
-        self.events = events.sorted { $0.time < $1.time }
+        self.events = events.withUnsafeBufferPointer { events in order(events.count, start: { events[$0].time }, rank: { _ in 0 }).map { events[Int($0)] } }
         self.lyrics = lyrics
         self.markers = markers
 
-        var sorted = notes.sorted { ($0.start, $0.pitch) < ($1.start, $1.pitch) }
+        let order = notes.withUnsafeBufferPointer { notes in order(notes.count, start: { notes[$0].start }, rank: { notes[$0].pitch }) }
+        var sorted = notes.withUnsafeBufferPointer { notes in order.parallelMap { notes[Int($0)] } }
         for index in sorted.indices { sorted[index].id = index }
-        Song.assignVoices(&sorted)
+        let members = Song.byTrack(sorted)
+        Song.assignVoices(&sorted, members: members)
         self.notes = sorted
 
         var tracks = tracks
-        for index in tracks.indices { tracks[index].noteCount = 0 }
-        let slots = Dictionary(tracks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for note in sorted {
-            guard let slot = slots[note.track] else { continue }
-            tracks[slot].noteCount += 1
-            tracks[slot].lowest = min(tracks[slot].lowest, note.pitch)
-            tracks[slot].highest = max(tracks[slot].highest, note.pitch)
+        for index in tracks.indices {
+            let own = members[tracks[index].id] ?? []
+            tracks[index].noteCount = own.count
+            for id in own {
+                tracks[index].lowest = min(tracks[index].lowest, sorted[Int(id)].pitch)
+                tracks[index].highest = max(tracks[index].highest, sorted[Int(id)].pitch)
+            }
         }
         self.tracks = tracks
-        self.duration = sorted.map(\.end).max() ?? 0
 
         var latest = 0.0
         reach = sorted.map { latest = max(latest, $0.end); return latest }
+        // Not the last reach: a piece can end before zero.
+        self.duration = sorted.lazy.map(\.end).max() ?? 0
         byPitch = Array(repeating: [], count: 128)
         for note in sorted { byPitch[Int(note.pitch)].append(note.id) }
         isOnlyDrums = sorted.allSatisfy { $0.channel == 9 }
+        var low = Int.max, high = Int.min
+        for note in sorted where isPitched(note) { low = min(low, Int(note.pitch)); high = max(high, Int(note.pitch)) }
+        if low <= high { pitchRange = low...high }
         pedal = Song.pedalSpans(self.events, end: duration)
         analysis = SongAnalysis(notes: sorted, tempo: tempo, duration: duration, drumTracks: Set(tracks.filter(\.isDrums).map(\.id)), pedal: pedal)
         lead = MelodyFinder.find(in: self, track: nil)
@@ -241,12 +249,6 @@ public struct Song: Identifiable, Sendable {
     public mutating func setLead(track: Int?) { lead = MelodyFinder.find(in: self, track: track) }
 
     public func isPitched(_ note: Note) -> Bool { note.channel != 9 || isOnlyDrums }
-
-    public var pitchRange: ClosedRange<Int> {
-        let melodic = notes.lazy.filter { isPitched($0) }
-        guard let low = melodic.map(\.pitch).min(), let high = melodic.map(\.pitch).max() else { return 36...84 }
-        return Int(low)...Int(high)
-    }
 
     /// Indices of notes that may overlap the window. Every overlapping note is inside; a few extras can be too.
     public func window(from: Double, to: Double) -> Range<Int> {
@@ -278,31 +280,52 @@ public struct Song: Identifiable, Sendable {
         return spans.sorted { $0.start < $1.start }
     }
 
+    /// Positions of the notes of each track, in order.
+    static func byTrack(_ notes: [Note]) -> [Int: [Int32]] {
+        guard let low = notes.lazy.map(\.track).min(), let high = notes.lazy.map(\.track).max() else { return [:] }
+        var lists = [[Int32]](repeating: [], count: high - low + 1)
+        for index in notes.indices { lists[notes[index].track - low].append(Int32(index)) }
+        return Dictionary(uniqueKeysWithValues: lists.indices.lazy.filter { !lists[$0].isEmpty }.map { ($0 + low, lists[$0]) })
+    }
+
     /// Greedy voice separation: each note continues the free line whose last pitch is nearest.
-    private static func assignVoices(_ notes: inout [Note]) {
-        struct Line { var last: Int; var pitch: Int; var end: Double; var voice: Int }
-        var lines: [Int: [Line]] = [:]
-        for index in notes.indices where notes[index].channel != 9 {
-            let note = notes[index]
-            var open = lines[note.track] ?? []
-            var best = -1, bestCost = Double.infinity
-            for (slot, line) in open.enumerated() {
-                let gap = note.start - line.end
-                guard gap > -0.06, gap < 1.6, note.start > notes[line.last].start + 0.02 else { continue }
-                let cost = Double(abs(line.pitch - Int(note.pitch))) + max(0, gap) * 5
-                if cost < bestCost { bestCost = cost; best = slot }
+    private static func assignVoices(_ notes: inout [Note], members: [Int: [Int32]]) {
+        struct Line { var last: Int; var start: Double; var end: Double; var voice: Int }
+        let tracks = members.values.sorted { $0.count > $1.count }
+        notes.withUnsafeMutableBufferPointer { buffer in
+            let notes = buffer.baseAddress!
+            // A line never leaves its track, so tracks can be followed at the same time.
+            inParallel(tracks.count, run: 1) { range in
+                for track in range {
+                    // Kept by the pitch they stopped on, because only nearby lines can be continued.
+                    var open = [[Line]](repeating: [], count: 128), voices = 0
+                    for index in tracks[track].lazy.map(Int.init) where notes[index].channel != 9 {
+                        let note = notes[index]
+                        let pitch = Int(note.pitch)
+                        var best = (pitch: -1, slot: 0), bestCost = 15.0, bestVoice = Int.max
+                        for distance in 0..<15 where Double(distance) <= bestCost {
+                            for near in distance == 0 ? [pitch] : [pitch - distance, pitch + distance] where (0..<128).contains(near) {
+                                // Later notes are no closer to a line that has already been silent for too long.
+                                open[near].removeAll { note.start - $0.end >= 1.6 }
+                                for slot in open[near].indices {
+                                    let line = open[near][slot], gap = note.start - line.end
+                                    guard gap > -0.06, note.start > line.start + 0.02 else { continue }
+                                    let cost = Double(distance) + max(0, gap) * 5
+                                    if cost < bestCost || cost == bestCost && line.voice < bestVoice { (best, bestCost, bestVoice) = ((near, slot), cost, line.voice) }
+                                }
+                            }
+                        }
+                        if bestCost < 15 {
+                            notes[open[best.pitch].remove(at: best.slot).last].next = index
+                        } else {
+                            bestVoice = voices
+                            voices += 1
+                        }
+                        notes[index].voice = bestVoice
+                        open[pitch].append(Line(last: index, start: note.start, end: note.end, voice: bestVoice))
+                    }
+                }
             }
-            if best >= 0, bestCost < 15 {
-                notes[open[best].last].next = index
-                notes[index].voice = open[best].voice
-                open[best].last = index
-                open[best].pitch = Int(note.pitch)
-                open[best].end = note.end
-            } else {
-                notes[index].voice = open.count
-                open.append(Line(last: index, pitch: Int(note.pitch), end: note.end, voice: open.count))
-            }
-            lines[note.track] = open
         }
     }
 }

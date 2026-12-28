@@ -5,6 +5,7 @@ import OMMCore
 import simd
 
 final class InkScene: SceneRenderer {
+    let isStill = false
     private struct Splat { var at: SIMD2<Float>, radius: Float, push: Float, dye: SIMD4<Float> }
     private struct Drop { var at: SIMD2<Float>, radius: Float, born: Double, color: SIMD4<Float>, feedsUntil: Double }
 
@@ -108,6 +109,7 @@ final class InkScene: SceneRenderer {
 }
 
 final class GardenScene: SceneRenderer {
+    let isStill = false
     private struct Bed { var start: Float, end: Float, before: Float, crowd: Float }
     private let gpu: RenderContext
 
@@ -279,6 +281,7 @@ final class LatticeScene: LitScene {
 }
 
 final class NaveScene: SceneRenderer {
+    let isStill = false
     private struct Lamp { var a: SIMD4<Float>, color: SIMD4<Float> }
     private let gpu: RenderContext
     private var color: MTLTexture?, depth: MTLTexture?
@@ -405,6 +408,7 @@ public enum LabSource {
 }
 
 final class LabScene: SceneRenderer {
+    let isStill = false
     private let gpu: RenderContext
     private var source: String?
     private var pipeline: MTLRenderPipelineState?

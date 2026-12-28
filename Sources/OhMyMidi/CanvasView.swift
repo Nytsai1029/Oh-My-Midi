@@ -16,6 +16,7 @@ final class MetalCanvas: NSView {
     private let renderer = Renderer()
     private var link: CADisplayLink?
     private var last = 0.0
+    private var drawnSize = CGSize.zero, repeats = 0
     private let inFlight = DispatchSemaphore(value: 3)
     private var cost = 0.004
     private var isSlow = false
@@ -84,16 +85,27 @@ final class MetalCanvas: NSView {
     }
 
     @objc private func step(_ link: CADisplayLink) {
-        guard window?.occlusionState.contains(.visible) == true || Inspector.isActive, inFlight.wait(timeout: .now()) == .success else { return }
-        guard let drawable = metalLayer.nextDrawable(), let commands = RenderContext.shared.queue.makeCommandBuffer() else {
-            inFlight.signal()
+        guard window?.occlusionState.contains(.visible) == true || Inspector.isActive else {
+            repeats = 0
             return
         }
+        guard inFlight.wait(timeout: .now()) == .success else { return }
         let host = link.targetTimestamp
         let dt = last == 0 ? 1.0 / 60 : min(0.1, max(0, host - last))
         last = host
         let headroom = Float(window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1)
         let input = model.frame(at: host, dt: dt, scale: Float(scale), headroom: headroom)
+        // The system may drop a frame, so a finished picture is sent several times before the canvas rests.
+        repeats = drawnSize == metalLayer.drawableSize && renderer.wouldRepeat(input) ? repeats + 1 : 0
+        guard repeats <= 30 else {
+            inFlight.signal()
+            return
+        }
+        guard let drawable = metalLayer.nextDrawable(), let commands = RenderContext.shared.queue.makeCommandBuffer() else {
+            inFlight.signal()
+            return
+        }
+        drawnSize = metalLayer.drawableSize
         renderer.draw(input, to: drawable.texture, commands: commands, output: .display)
         commands.addCompletedHandler { [weak self] buffer in
             let spent = buffer.gpuEndTime - buffer.gpuStartTime

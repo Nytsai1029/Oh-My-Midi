@@ -157,6 +157,15 @@ struct ExportSettings: Equatable {
         let length = job.range.upperBound - job.range.lowerBound
         let total = Int((length * Double(fps)).rounded(.up))
         let lyrics = job.song.lyricLines
+        // The GPU works on the next frames while earlier ones are written. The images have to live until their frame is done.
+        var underway: [(commands: MTLCommandBuffer, buffer: CVPixelBuffer, image: CVMetalTexture, index: Int)] = []
+        func writeOldest() throws {
+            let done = underway.removeFirst()
+            done.commands.waitUntilCompleted()
+            if !adaptor.append(done.buffer, withPresentationTime: CMTime(value: CMTimeValue(done.index), timescale: CMTimeScale(fps))) {
+                throw writer.error ?? CocoaError(.fileWriteUnknown)
+            }
+        }
         for index in 0..<total {
             guard wait(for: input, writer) else { if isStopped { return }; throw writer.error ?? CocoaError(.fileWriteUnknown) }
             try autoreleasepool {
@@ -176,15 +185,17 @@ struct ExportSettings: Equatable {
                 frame.lyric = lyrics.last { $0.start <= time && time < $0.end }
                 renderer.draw(frame, to: texture, commands: commands, output: .file)
                 commands.commit()
-                commands.waitUntilCompleted()
-                if !adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: CMTimeScale(fps))) {
-                    throw writer.error ?? CocoaError(.fileWriteUnknown)
-                }
+                underway.append((commands, buffer, image, index))
+                if underway.count == 3 { try writeOldest() }
             }
             if index % 6 == 0 {
                 let share = Double(index) / Double(total)
                 DispatchQueue.main.async { if self.progress != nil { self.progress = share } }
             }
+        }
+        while !underway.isEmpty {
+            guard wait(for: input, writer) else { if isStopped { return }; throw writer.error ?? CocoaError(.fileWriteUnknown) }
+            try writeOldest()
         }
     }
 

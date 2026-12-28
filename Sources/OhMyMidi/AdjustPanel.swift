@@ -403,7 +403,7 @@ private struct SignalChip: View {
         VStack(spacing: 6) {
             ZStack(alignment: .bottom) {
                 Capsule().fill(theme.faint).frame(width: 2, height: 22)
-                Circle().fill(theme.ink).frame(width: 6, height: 6).offset(y: -CGFloat(model.clock.signals[signal]) * 16)
+                Follower(color: theme.ink, radius: 3) { CGRect(x: 0, y: 16 - CGFloat($0.signals[signal]) * 16, width: 6, height: 6) }.frame(width: 6)
             }
             .frame(height: 22)
             Text(tr(signal.name, in: "signal")).font(.system(size: 10)).foregroundStyle(theme.quiet).fixedSize()

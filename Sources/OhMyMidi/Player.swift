@@ -58,7 +58,13 @@ final class Player {
         return isPlaying ? anchorSong + (hostTime - anchorHost - latency) * rate : anchorSong
     }
 
-    private var latency: Double { engine.isRunning ? engine.outputNode.presentationLatency : 0 }
+    /// Asked for once a second, because the answer comes from the audio system's own process.
+    private var latency: Double {
+        guard engine.isRunning else { return 0 }
+        if host - measured.at > 1 { measured = (engine.outputNode.presentationLatency, host) }
+        return measured.latency
+    }
+    private var measured = (latency: 0.0, at: -10.0)
 
     var rate = 1.0 {
         didSet {
@@ -154,6 +160,7 @@ final class Player {
     private func startEngine() {
         guard !engine.isRunning else { return }
         do {
+            measured.at = -10
             try engine.start()
             synth.preload(programs)
         } catch { NSLog("Audio engine did not start: \(error.localizedDescription)") }

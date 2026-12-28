@@ -21,8 +21,18 @@ enum AdjustTab: String, CaseIterable {
 
 /// Values that change every frame, kept apart so that only the views showing them refresh.
 @Observable final class Clock {
-    var time = 0.0
-    var signals = SignalFrame()
+    @ObservationIgnored private(set) var time = 0.0
+    @ObservationIgnored private(set) var signals = SignalFrame()
+    /// For views, which should not be laid out again for every frame.
+    private(set) var second = 0
+    @ObservationIgnored let followers = NSHashTable<FollowerView>.weakObjects()
+
+    func move(to time: Double, _ signals: SignalFrame) {
+        self.time = time
+        self.signals = signals
+        if second != Int(max(0, time)) { second = Int(max(0, time)) }
+        for follower in followers.allObjects { follower.follow() }
+    }
 }
 
 @Observable final class AppModel {
@@ -498,8 +508,7 @@ enum AdjustTab: String, CaseIterable {
         input.title = isLive ? "" : song.shownTitle
         input.composer = isLive ? "" : song.shownComposer
         if !song.lyrics.isEmpty, !isLive { input.lyric = lyrics.last { $0.start <= time && time < $0.end } }
-        clock.time = time
-        clock.signals = field.signals(at: time)
+        if clock.time != time || isLive { clock.move(to: time, field.signals(at: time)) }
         return input
     }
 }

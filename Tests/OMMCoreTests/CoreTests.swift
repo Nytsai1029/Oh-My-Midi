@@ -79,6 +79,51 @@ private func smf(_ track: [UInt8], division: UInt16 = 480) -> Data {
     }
 }
 
+@Suite struct SpeedTests {
+    /// The plain version of what `Song` does with shortcuts: every note looks at every line of its track.
+    private func voices(_ notes: [Note]) -> [(voice: Int, next: Int)] {
+        struct Line { var last: Int; var pitch: Int; var end: Double }
+        var lines: [Int: [Line]] = [:], out = notes.map { _ in (voice: 0, next: -1) }
+        for (index, note) in notes.enumerated() where note.channel != 9 {
+            var best = -1, bestCost = Double.infinity
+            for (slot, line) in (lines[note.track] ?? []).enumerated() {
+                let gap = note.start - line.end
+                guard gap > -0.06, gap < 1.6, note.start > notes[line.last].start + 0.02 else { continue }
+                let cost = Double(abs(line.pitch - Int(note.pitch))) + max(0, gap) * 5
+                if cost < bestCost { bestCost = cost; best = slot }
+            }
+            if best >= 0, bestCost < 15 { out[lines[note.track]![best].last].next = index } else { best = lines[note.track, default: []].count; lines[note.track, default: []].append(Line(last: 0, pitch: 0, end: 0)) }
+            out[index].voice = best
+            lines[note.track]![best] = Line(last: index, pitch: Int(note.pitch), end: note.end)
+        }
+        return out
+    }
+
+    /// Long enough to be split over several threads, on a coarse grid so that ties are common.
+    @Test func followsVoicesLikeThePlainVersion() {
+        var random = SplitMix(seed: 5)
+        let notes = (0..<20_000).map { _ in
+            let start = Double(Int.random(in: 0..<2400, using: &random)) / 8
+            return Note(id: 0, pitch: .random(in: 21...108, using: &random), velocity: 80, channel: .random(in: 7...10, using: &random), track: .random(in: 0..<3, using: &random),
+                        start: start, end: start + Double(Int.random(in: 1...12, using: &random)) / 8)
+        }
+        let song = Song(title: "", notes: notes, tracks: (0..<3).map { Track(id: $0, name: "", channel: 0, program: 0) }, tempo: TempoMap(ticksPerQuarter: 480, tempoEvents: [], meterEvents: []))
+        let sorted = notes.sorted { ($0.start, $0.pitch) < ($1.start, $1.pitch) }
+        #expect(song.notes.map(\.end) == sorted.map(\.end) && song.notes.map(\.track) == sorted.map(\.track))
+        let plain = voices(song.notes)
+        #expect(song.notes.map(\.voice) == plain.map(\.voice))
+        #expect(song.notes.map(\.next) == plain.map(\.next))
+        #expect(song.tracks.map(\.noteCount).reduce(0, +) == notes.count)
+    }
+
+    @Test func ordersLikeAStableSort() {
+        var random = SplitMix(seed: 9)
+        let items = (0..<5000).map { _ in (start: Double(Int.random(in: -40...40, using: &random)) / 7, rank: UInt8.random(in: 0...3, using: &random)) } + [(start: -0.0, rank: 0), (start: 0.0, rank: 0)]
+        let plain = items.indices.sorted { (items[$0].start, items[$0].rank) < (items[$1].start, items[$1].rank) }
+        #expect(order(items.count, start: { items[$0].start }, rank: { items[$0].rank }).map(Int.init) == plain)
+    }
+}
+
 @Suite struct AnalysisTests {
     @Test func findsKeys() {
         #expect(Composer.preludeInC().analysis.key == Key(tonic: 0, isMinor: false))
@@ -107,5 +152,17 @@ private func smf(_ track: [UInt8], division: UInt16 = 480) -> Data {
     @Test func composerIsDeterministic() {
         #expect(Composer.compose(seed: 42).notes == Composer.compose(seed: 42).notes)
         #expect(Composer.compose(seed: 42).title == Composer.compose(seed: 42).title)
+    }
+}
+
+private struct SplitMix: RandomNumberGenerator {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ z >> 30) &* 0xBF58476D1CE4E5B9
+        z = (z ^ z >> 27) &* 0x94D049BB133111EB
+        return z ^ z >> 31
     }
 }

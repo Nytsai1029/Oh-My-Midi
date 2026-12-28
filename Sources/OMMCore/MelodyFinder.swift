@@ -11,25 +11,26 @@ enum MelodyFinder {
             return topLine(backbone.isEmpty ? melodic : backbone)
         }
         if let chosen { return topLine(melodic.filter { $0.track == chosen }) }
-        let tracks = Set(melodic.map(\.track))
+        let tracks = Song.byTrack(melodic)
         guard tracks.count > 1 else { return topLine(melodic) }
 
-        let scores = Dictionary(uniqueKeysWithValues: tracks.map { id in
-            (id, score(melodic.filter { $0.track == id }, name: song.tracks.first { $0.id == id }?.name ?? ""))
+        let scores = Dictionary(uniqueKeysWithValues: tracks.map { id, members in
+            (id, score(members.map { melodic[Int($0)] }, name: song.tracks.first { $0.id == id }?.name ?? ""))
         })
         // A passage is long enough to hold a phrase, so the lead does not flicker between parts.
         let passage = max(3.0, song.duration / 400)
-        var chunks: [Int: [Note]] = [:]
-        for note in melodic { chunks[Int(note.start / passage), default: []].append(note) }
         var result: [Note] = []
         var current: Int?
-        for index in chunks.keys.sorted() {
-            let present = Dictionary(grouping: chunks[index]!, by: \.track)
-            let best = present.keys.max { a, b in
+        var rest = melodic[...]
+        while let first = rest.first {
+            let index = Int(first.start / passage)
+            let chunk = rest.prefix { Int($0.start / passage) == index }
+            rest = rest[chunk.endIndex...]
+            let best = Set(chunk.lazy.map(\.track)).max { a, b in
                 (scores[a]! + (a == current ? 0.8 : 0), b) < (scores[b]! + (b == current ? 0.8 : 0), a)
             }!
             current = best
-            result += present[best]!
+            result += chunk.lazy.filter { $0.track == best }
         }
         return topLine(result)
     }
@@ -55,7 +56,7 @@ enum MelodyFinder {
         var line: [Note] = []
         // Recent high point. Notes far below it are accompaniment even when nothing higher is held.
         var crest = 0.0, crestTime = 0.0
-        for note in notes.sorted(by: { ($0.start, $1.pitch) < ($1.start, $0.pitch) }) {
+        for note in order(notes.count, start: { notes[$0].start }, rank: { 127 - notes[$0].pitch }).lazy.map({ notes[Int($0)] }) {
             let height = Double(note.pitch)
             crest = max(height, crest - max(0, note.start - crestTime - 1.2) * 4)
             if height >= crest { crestTime = note.start }

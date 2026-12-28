@@ -8,6 +8,8 @@ public class NoteField {
     let device: MTLDevice
     public fileprivate(set) var buffer: MTLBuffer
     public fileprivate(set) var count = 0
+    /// Goes up when notes change their colour or part.
+    fileprivate(set) var revision = 0
     public var duration: Double { 0 }
     public var trackCount: Int { 1 }
     var pitchRange: ClosedRange<Int> { 36...84 }
@@ -82,15 +84,19 @@ public final class SongField: NoteField {
         barTimes = allBeats.filter(\.isBar).map(\.time)
         super.init(device: device, capacity: song.notes.count)
         count = song.notes.count
-        for (index, note) in song.notes.enumerated() {
-            notes[index] = GPUNote(start: Float(note.start), end: Float(note.end), pitch: Float(note.pitch), velocity: Float(note.velocity) / 127,
-                                   color: SIMD4(1, 1, 1, 1), track: Int32(note.track), voice: Int32(note.voice), next: Int32(note.next),
-                                   flags: song.isPitched(note) ? 0 : 1)
+        let drawn = notes
+        inParallel(count) { range in
+            for index in range {
+                let note = song.notes[index]
+                drawn[index] = GPUNote(start: Float(note.start), end: Float(note.end), pitch: Float(note.pitch), velocity: Float(note.velocity) / 127,
+                                       color: SIMD4(1, 1, 1, 1), track: Int32(note.track), voice: Int32(note.voice), next: Int32(note.next),
+                                       flags: song.isPitched(note) ? 0 : 1)
+            }
         }
         applyLead(hidden: [])
     }
 
-    public func setLead(track: Int?) { song.setLead(track: track) }
+    public func setLead(track: Int?) { song.setLead(track: track); revision += 1 }
 
     /// The melody's track first, so that it takes the palette's strongest colour, then file order.
     private var trackOrder: [Int] {
@@ -102,8 +108,8 @@ public final class SongField: NoteField {
     public var slots: [Int: Int] { Dictionary(trackOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a }) }
 
     private func applyLead(hidden: Set<Int>) {
+        for index in path { notes[index].flags &= ~2 }
         path = song.lead.filter { !hidden.contains(song.notes[$0].track) }
-        for index in 0..<count { notes[index].flags &= ~2 }
         for index in path { notes[index].flags |= 2 }
     }
 
@@ -225,13 +231,17 @@ public final class SongField: NoteField {
     }
 
     public override func recolor(_ look: Look, hidden: Set<Int>) {
+        revision += 1
         applyLead(hidden: hidden)
         let painter = Painter(look, pitchRange: song.pitchRange, trackIDs: trackOrder)
-        for index in 0..<count {
-            let note = song.notes[index]
-            let chord = look.mapping == .harmony ? song.analysis.chord(at: note.start + 0.01) : nil
-            notes[index].color = hidden.contains(note.track) ? .zero
-                : painter.color(note, isLead: notes[index].flags & 2 != 0, chord: chord, key: key)
+        let song = song, key = key, drawn = notes, isHarmony = look.mapping == .harmony, hidesAny = !hidden.isEmpty
+        inParallel(count) { range in
+            for index in range {
+                let note = song.notes[index]
+                let chord = isHarmony ? song.analysis.chord(at: note.start + 0.01) : nil
+                drawn[index].color = hidesAny && hidden.contains(note.track) ? .zero
+                    : painter.color(note, isLead: drawn[index].flags & 2 != 0, chord: chord, key: key)
+            }
         }
     }
 }
@@ -427,15 +437,12 @@ struct Painter {
     let accent: SIMD3<Float>, ink: SIMD3<Float>
     let mapping: ColorMapping
     let pitchRange: ClosedRange<Int>
-    let slots: [Int: Int]
-    private let look: Look
-    /// The palette from end to end, and round in a circle, worked out once because files can hold a million notes.
-    private let ramp: [SIMD3<Float>], wheel: [SIMD3<Float>]
+    /// The palette from end to end, round in a circle, and by track, worked out once because files can hold a million notes.
+    private let ramp: [SIMD3<Float>], wheel: [SIMD3<Float>], tracks: [(slot: Int, color: SIMD3<Float>)]
     /// How strongly notes show before they sound.
     private let waiting: Float
 
     init(_ look: Look, pitchRange: ClosedRange<Int>, trackIDs: [Int]) {
-        self.look = look
         colors = look.palette.colors.map { LinearColor(hex: $0).rgb }
         accent = LinearColor(hex: look.palette.accent).rgb
         ink = LinearColor(hex: look.palette.ink).rgb
@@ -443,7 +450,11 @@ struct Painter {
         mapping = look.mapping == .track && trackIDs.count == 1 && look.trackColors.isEmpty ? .register : look.mapping
         self.pitchRange = pitchRange
         waiting = look.scene == .roll ? look.value(Schema.scene(.roll).first { $0.key == "waiting" }!) : 1
-        slots = Dictionary(trackIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let slots = Dictionary(trackIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        tracks = (0...(trackIDs.max() ?? 0)).map { id in
+            let slot = slots[id] ?? id
+            return (slot, LinearColor(hex: look.trackColor(slot: slot)).rgb)
+        }
         let colors = colors
         func sample(_ steps: Int, _ span: Float) -> [SIMD3<Float>] {
             guard !colors.isEmpty else { return [.zero] }
@@ -457,16 +468,17 @@ struct Painter {
     }
 
     func color(_ note: Note, isLead: Bool, chord: Chord?, key: OMMCore.Key) -> SIMD4<Float> {
-        let slot = slots[note.track] ?? note.track
         if mapping == .lead || colors.isEmpty {
-            return isLead ? SIMD4(accent, min(1, 0.62 * waiting)) : SIMD4(ink, min(1, [0.20, 0.30, 0.14, 0.25, 0.17][slot % 5] * waiting))
+            return isLead ? SIMD4(accent, min(1, 0.62 * waiting)) : SIMD4(ink, min(1, Self.presence[tracks[note.track].slot % 5] * waiting))
         }
-        return SIMD4(chroma(note, slot: slot, chord: chord, key: key), min(1, 0.55 * waiting))
+        return SIMD4(chroma(note, chord: chord, key: key), min(1, 0.55 * waiting))
     }
 
-    private func chroma(_ note: Note, slot: Int, chord: Chord?, key: OMMCore.Key) -> SIMD3<Float> {
+    private static let presence: [Float] = [0.20, 0.30, 0.14, 0.25, 0.17]
+
+    private func chroma(_ note: Note, chord: Chord?, key: OMMCore.Key) -> SIMD3<Float> {
         switch mapping {
-        case .lead, .track: return LinearColor(hex: look.trackColor(slot: slot)).rgb
+        case .lead, .track: return tracks[note.track].color
         case .pitch: return around(Float(note.pitchClass * 7 % 12) / 12)
         case .register: return along(Float(Int(note.pitch) - pitchRange.lowerBound) / Float(max(1, pitchRange.count - 1)))
         case .velocity: return along((Float(note.velocity) / 127 - 0.2) / 0.75)
