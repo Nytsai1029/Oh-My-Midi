@@ -46,6 +46,7 @@ func timed<T>(_ label: String, _ work: () throws -> T) rethrows -> T {
 
 let assets = URL(fileURLWithPath: option("assets") ?? "Sources/OMMRender/Grand")
 let studio = Studio(shader: assets.appending(path: "Trace.metal"), denoiser: option("denoiser").map { URL(fileURLWithPath: $0) })
+studio.hasLid = option("lid") == "1"
 if option("denoiser") != nil, !studio.hasDenoiser { print("The denoiser could not be loaded; pictures will keep some grain.") }
 let views: [(name: String, view: View)] = [("overhead", .overhead), ("keys", .keyboard)]
 
@@ -74,7 +75,7 @@ case "bake":
     }
 default:
     print("""
-    GrandBake still [--view overhead|keys | --around TURN,TILT,DISTANCE,X,Y,Z] [--size WxH] [--samples N] [--region X,Y,W,H] [--press NOTES] [--mix A,B,C] [--exposure E] [--out FILE]
+    GrandBake still [--view overhead|keys | --around TURN,TILT,DISTANCE,X,Y,Z] [--lid 1] [--size WxH] [--samples N] [--region X,Y,W,H] [--press NOTES] [--mix A,B,C] [--exposure E] [--out FILE]
     GrandBake bake [--view overhead|keys] [--size WxH] [--samples N] [--out DIR]     0 samples rewrites only the maps
     Both take --denoiser DIR, a folder with the libraries of Open Image Denoise, and --assets DIR.
     """)

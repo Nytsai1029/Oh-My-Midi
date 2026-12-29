@@ -186,6 +186,7 @@
 "Name" = "Name";
 "Cancel" = "Abbrechen";
 "Place" = "Platz";
+"Lid" = "Deckel";
 "place:Top" = "Oben";
 "place:Middle" = "Mitte";
 "place:Bottom" = "Unten";

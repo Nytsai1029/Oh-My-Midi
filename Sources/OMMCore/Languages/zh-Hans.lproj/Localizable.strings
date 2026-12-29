@@ -186,6 +186,7 @@
 "Name" = "名称";
 "Cancel" = "取消";
 "Place" = "位置";
+"Lid" = "顶盖";
 "place:Top" = "上";
 "place:Middle" = "中间";
 "place:Bottom" = "下";

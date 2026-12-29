@@ -267,7 +267,7 @@ private struct ShapeTab: View {
                 }
                 if scene.isReal { CameraSection() }
                 ForEach(Schema.sections(scene)) { section in
-                    let specs = section.specs.filter { model.look.camera == nil || !["zoom", "position"].contains($0.key) }
+                    let specs = section.specs.filter { (model.look.camera == nil && !model.look.hasLid) || !["zoom", "position"].contains($0.key) }
                     part(tr(section.name, in: "scene"), key: section.name == scene.name ? "own" : section.name.lowercased(), specs)
                 }
                 part(tr("Film"), key: "film", Schema.lens)
@@ -368,18 +368,19 @@ private struct CameraSection: View {
             row(tr("Turn"), \.turn, PianoCamera.turns, Readout(unit: "°", digits: 0))
             row(tr("Tilt"), \.tilt, PianoCamera.tilts, Readout(unit: "°", digits: 0))
             row(tr("Distance"), \.distance, PianoCamera.distances, Readout(unit: " m", digits: 1))
+            SwitchRow(name: tr("Lid"), isOn: Binding(get: { model.look.hasLid }, set: { model.setLid($0) }))
         }
         .animation(.settle, value: model.developing)
         .animation(.quick, value: model.look.camera == nil)
     }
 
-    private var camera: PianoCamera { model.look.camera ?? .above(model.look.scene) }
+    private var camera: PianoCamera { model.look.standpoint }
 
     private func row(_ name: String, _ path: WritableKeyPath<PianoCamera, Float>, _ range: ClosedRange<Float>, _ readout: Readout) -> some View {
-        let above = PianoCamera.above(model.look.scene)
+        let above = PianoCamera.above(model.look.scene, hasLid: model.look.hasLid)
         return ValueRow(name: name, range: range, standard: above[keyPath: path], value: Binding(get: { camera[keyPath: path] }, set: { value in
             model.edit { look in
-                var camera = look.camera ?? above
+                var camera = look.standpoint
                 camera[keyPath: path] = value
                 look.camera = camera
             }

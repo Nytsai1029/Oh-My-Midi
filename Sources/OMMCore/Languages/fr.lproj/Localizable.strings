@@ -186,6 +186,7 @@
 "Name" = "Nom";
 "Cancel" = "Annuler";
 "Place" = "Emplacement";
+"Lid" = "Couvercle";
 "place:Top" = "En haut";
 "place:Middle" = "Au milieu";
 "place:Bottom" = "En bas";

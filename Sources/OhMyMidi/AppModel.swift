@@ -504,9 +504,17 @@ enum AdjustTab: String, CaseIterable {
     /// The place the camera is in, or nil after it was moved by hand.
     var cameraPlace: Int? {
         guard let camera = look.camera else { return 0 }
-        return PianoCamera.places.firstIndex { $0.camera == camera }.map { $0 + 1 }
+        return PianoCamera.places.indices.first { PianoCamera.place($0, hasLid: look.hasLid) == camera }.map { $0 + 1 }
     }
-    func setCamera(_ place: Int) { edit { $0.camera = place == 0 ? nil : PianoCamera.places[place - 1].camera } }
+    func setCamera(_ place: Int) { edit { $0.camera = place == 0 ? nil : PianoCamera.place(place - 1, hasLid: $0.hasLid) } }
+    /// A camera in one of the ready places moves to where it takes in the lid; one placed by hand stays.
+    func setLid(_ isOn: Bool) {
+        let place = cameraPlace ?? 0
+        edit {
+            $0.hasLid = isOn
+            if place > 0 { $0.camera = PianoCamera.place(place - 1, hasLid: isOn) }
+        }
+    }
 
     func saveLook() {
         var copy = look
@@ -742,7 +750,7 @@ enum LookStore {
     @ObservationIgnored private let queue = DispatchQueue(label: "thumbnails", qos: .utility)
     @ObservationIgnored private lazy var still = StillRenderer(width: 384, height: 240)
 
-    static func key(_ look: Look) -> String { "\(look.scene)|\(look.palette.hashValue)|\(look.mapping)|\(look.values.hashValue)|\(look.shader.hashValue)|\(look.camera.hashValue)|\(look.backdrop.hashValue)" }
+    static func key(_ look: Look) -> String { "\(look.scene)|\(look.palette.hashValue)|\(look.mapping)|\(look.values.hashValue)|\(look.shader.hashValue)|\(look.camera.hashValue)|\(look.hasLid)|\(look.backdrop.hashValue)" }
 
     func invalidate() {
         generation += 1

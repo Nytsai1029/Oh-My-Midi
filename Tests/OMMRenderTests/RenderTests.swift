@@ -736,6 +736,21 @@ import OMMGrand
         #expect(abs(middle.x - 0.5) < 0.01 && abs(middle.y - 0.5) < 0.01)
     }
 
+    @Test func lidCoversTheStrings() throws {
+        var look = LookLibrary.builtIn[0]
+        look.hasLid = true
+        #expect(try JSONDecoder().decode(Look.self, from: JSONEncoder().encode(look)).hasLid)
+        #expect(PianoCamera.place(2, hasLid: true) != PianoCamera.places[2].camera && PianoCamera.place(0, hasLid: true) == PianoCamera.places[0].camera)
+        // Seen from above, the bass strings are behind it. It must not share its stored pictures with the open piano.
+        let view = look.standpoint.view(aspect: 1.5), order = Darkroom.Order(view: view, width: 360, height: 240, samples: 1), lidded = Darkroom.Order(view: view, width: 360, height: 240, samples: 1, hasLid: true)
+        #expect(order.name != lidded.name)
+        let studio = Studio(shader: GrandPictures.assets.appending(path: "Trace.metal"), denoiser: nil)
+        func open() throws -> Int { try studio.preview(PianoCamera.above(.grand).view(aspect: 1.5), width: 360, height: 240, samples: 1).keys.count { $0 == 254 } }
+        let without = try open()
+        studio.hasLid = true
+        #expect(try without > 500 && open() * 5 < without)
+    }
+
     @Test func dampersFollowThePedal() {
         let field = SongField(device: Self.gpu.device, song: song([60], pedal: 1.5...4))
         #expect(field.pedal(at: 1.4) == 0 && field.pedal(at: 3) == 1 && field.pedal(at: 4.1) == 0)

@@ -177,7 +177,7 @@ final class MetalCanvas: NSView {
 
     private func camera(_ move: (inout PianoCamera) -> Void) {
         model.edit { look in
-            var camera = look.camera ?? .above(look.scene)
+            var camera = look.standpoint
             move(&camera)
             look.camera = camera
         }

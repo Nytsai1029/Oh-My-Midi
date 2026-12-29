@@ -10,7 +10,7 @@ struct Pose {
     var hasStrings = true
 }
 
-/// Builds the instrument. `still` never moves; `moving` depends on the pose.
+/// Builds the instrument. `still` never moves, `moving` depends on the pose, and `lid` may be on or off.
 enum Grand {
     static func still() -> Mesh {
         var m = Mesh()
@@ -75,21 +75,84 @@ enum Grand {
         m.box(V3(-0.6135, 0.1965, 0.001), V3(0.6135, 0.2050, 0.0062), round: 0.0012, .redFelt, part: 1)
         // Stretcher between the fallboard and the plate.
         m.box(V3(-0.7465, 0.2520, 0.060), V3(0.7465, 0.3180, 0.214), round: 0.0045, .lacquer, part: 9)
-        // Lid hinges left on the spine, where the lid has been taken off.
-        for y in [Float(0.62), 1.36, 2.10] {
-            m.box(V3(-0.7800, y - 0.045, Plan.rimTop - 0.001), V3(-0.7510, y + 0.045, Plan.rimTop + 0.0022), round: 0.0008, .brass, part: 1)
-            m.tube([V3(-0.7835, y - 0.045, Plan.rimTop + 0.002), V3(-0.7835, y + 0.045, Plan.rimTop + 0.002)], radius: 0.0038, .brass, part: 2)
-            for o in [Float(-0.030), 0, 0.030] { screw(&m, V3(-0.7650 + (o == 0 ? 0.006 : -0.004), y + o, Plan.rimTop + 0.0022), radius: 0.0040, .brass, turn: o * 90 + y) }
-        }
         // Dark well under the hammers.
         m.box(V3(-0.745, 0.30, -0.10), V3(0.745, 0.817, -0.035), round: 0.001, .darkWood, part: 1)
         m.box(V3(-0.700, 0.602, 0.010), V3(0.700, 0.637, 0.036), round: 0.003, .darkWood, part: 2)
     }
 
-    private static func screw(_ m: inout Mesh, _ at: V3, radius r: Float, _ material: Material, turn: Float) {
-        m.lathe([V2(r, -0.001), V2(r, r * 0.12), V2(r * 0.94, r * 0.22), V2(r * 0.55, r * 0.34), V2(0, r * 0.38)], at: at, sides: 22, material)
+    private static func screw(_ m: inout Mesh, _ at: V3, radius r: Float, _ material: Material, turn: Float, up: Bool = true) {
+        let side: Float = up ? 1 : -1
+        m.lathe([V2(r, -0.001), V2(r, r * 0.12), V2(r * 0.94, r * 0.22), V2(r * 0.55, r * 0.34), V2(0, r * 0.38)], at: at, axis: V3(0, 0, side), sides: 22, material)
         let c = cos(turn), s = sin(turn)
-        m.box(V3(-r * 0.86, -r * 0.10, 0), V3(r * 0.86, r * 0.10, r * 0.40), round: 0.0001, steps: 1, .slot) { p in at + V3(p.x * c - p.y * s, p.x * s + p.y * c, p.z) }
+        m.box(V3(-r * 0.86, -r * 0.10, 0), V3(r * 0.86, r * 0.10, r * 0.40), round: 0.0001, steps: 1, .slot) { p in at + V3(p.x * c - p.y * s, p.x * s + p.y * c, p.z * side) }
+    }
+
+    // MARK: Lid
+
+    /// The hinges on the spine, and the raised lid when it is on. Its front part is folded back over the rest.
+    static func lid(isOn: Bool) -> Mesh {
+        var m = Mesh()
+        let axis = V3(-0.7835, 0, Plan.rimTop + 0.002)
+        // The front part reaches past the first hinge of the bare piano, so with the lid on that one sits farther back.
+        let hinges: [Float] = [isOn ? 0.72 : 0.62, 1.36, 2.10]
+        func leaf(_ y: Float, up: Bool) {
+            let z = Plan.rimTop + (up ? 0.0022 : 0.0035)
+            m.box(V3(-0.7800, y - 0.045, up ? z - 0.0032 : z), V3(-0.7510, y + 0.045, up ? z : z + 0.0032), round: 0.0008, .brass, part: 1)
+            for o in [Float(-0.030), 0, 0.030] { screw(&m, V3(-0.7650 + (o == 0 ? 0.006 : -0.004), y + o, z), radius: 0.0040, .brass, turn: o * 90 + y, up: up) }
+        }
+        for y in hinges {
+            leaf(y, up: true)
+            m.tube([V3(axis.x, y - 0.045, axis.z), V3(axis.x, y + 0.045, axis.z)], radius: 0.0038, .brass, part: 2)
+        }
+        guard isOn else { return m }
+        let still = m
+        m = Mesh()
+
+        // Built lying closed, then turned about the hinges.
+        let fold: Float = 0.66, low = Plan.rimTop + 0.0055, thick: Float = 0.022, high = low + thick, corner: Float = 0.010, side = Plan.halfWidth + 0.010
+        var outline = arc(V2(axis.x + corner, fold + corner), corner, 270, 180)
+        outline += Plan.inset(Plan.rim, -0.010).filter { $0.y > fold + corner + 0.02 }.map { V2(max($0.x, axis.x), $0.y) }
+        outline += arc(V2(side - corner, fold + corner), corner, 0, -90)
+        slab(&m, outline, around: V2(-0.30, 1.20), low, high, part: 60)
+        let near = fold + 0.002, far = near + 0.430
+        slab(&m, arc(V2(axis.x + corner, near + corner), corner, 270, 180) + arc(V2(axis.x + corner, far - corner), corner, 180, 90)
+             + arc(V2(side - corner, far - corner), corner, 90, 0) + arc(V2(side - corner, near + corner), corner, 0, -90), around: V2(0, (near + far) / 2), high + 0.003, high + 0.003 + thick, part: 61)
+        m.tube([V3(axis.x + 0.012, fold - 0.001, high + 0.0015), V3(side - 0.012, fold - 0.001, high + 0.0015)], radius: 0.0034, .brass, part: 3)
+        for y in hinges { leaf(y, up: false) }
+        // Rubber buttons keep the lid off the rim.
+        let rest = Plan.inset(Plan.rim, 0.019)
+        for (x, y) in [(Float(0.766), Float(0.90)), (0.51, 1.40), (0.14, 2.14), (-0.34, 2.72)] {
+            let at = rest.min { length($0 - V2(x, y)) < length($1 - V2(x, y)) }!
+            m.lathe([V2(0.0085, 0), V2(0.0085, 0.0035), V2(0.0070, 0.0050), V2(0, 0.0050)], at: V3(at, low), axis: V3(0, 0, -1), .darkFelt, part: 1)
+        }
+        // The prop stands square to the lid, on a pivot inside the rim.
+        let angle: Float = 42 * .pi / 180, foot = V3(0.726, 0.800, 0.232), reach = (foot.x - axis.x) * cos(angle) + (foot.z - axis.z) * sin(angle), socket = V3(axis.x + reach, foot.y, low)
+        m.lathe([V2(0.024, 0), V2(0.024, 0.0025), V2(0.018, 0.0035), V2(0.017, 0.011), V2(0.0125, 0.011), V2(0.0115, 0.003), V2(0, 0.003)], at: socket, axis: V3(0, 0, -1), sides: 40, .brass, part: 4)
+        m.turn(about: axis, by: angle)
+
+        let head = Mesh.turned(socket, about: axis, by: angle), along = normalize(head - foot), across = V3(along.z, 0, -along.x), tall = length(head - foot)
+        m.box(V3(-0.0095, -0.0170, -0.018), V3(0.0095, 0.0170, tall - 0.004), round: 0.0040, .lacquer, part: 62) { p in
+            foot + across * p.x + V3(0, p.y * mix(1, 0.60, smoothstep(0.15, 1, p.z / tall)), 0) + along * p.z
+        }
+        m.box(V3(0.7385, foot.y - 0.030, foot.z - 0.024), V3(0.7475, foot.y + 0.030, foot.z + 0.018), round: 0.0015, .brass, part: 5)
+        for s in [Float(-1), 1] {
+            m.box(V3(foot.x - 0.013, foot.y + s * 0.0205 - 0.0025, foot.z - 0.015), V3(0.7420, foot.y + s * 0.0205 + 0.0025, foot.z + 0.013), round: 0.0010, .brass, part: 6)
+            m.lathe([V2(0.0060, 0), V2(0.0060, 0.0015), V2(0.0035, 0.0030), V2(0, 0.0032)], at: V3(foot.x, foot.y + s * 0.0228, foot.z), axis: V3(0, s, 0), .brass, part: 7)
+        }
+        m.append(still)
+        return m
+    }
+
+    /// A board with rounded edges. Every point of the outline, which runs clockwise, must be in sight of `middle`.
+    private static func slab(_ m: inout Mesh, _ outline: [V2], around middle: V2, _ low: Float, _ high: Float, part: Int) {
+        let r: Float = 0.0035, lip = -r - 0.006
+        let profile = [V2(lip, low)] + arc(V2(-r, low + r), r, -90, 0) + arc(V2(-r, high - r), r, 0, 90) + [V2(lip, high)]
+        let first = m.positions.count, count = outline.count
+        m.sweep(outline, closed: true, profile: profile, .lacquer, part: part)
+        for (row, z) in [(0, low), (profile.count - 1, high)] {
+            let edge = (0..<count).map { m.positions[first + $0 * profile.count + row] }
+            m.append(edge + [V3(middle, z)], [V3](repeating: V3(0, 0, z == low ? -1 : 1), count: count + 1), (0..<count).flatMap { [UInt32($0), UInt32(($0 + 1) % count), UInt32(count)] }, .lacquer, part: part)
+        }
     }
 
     // MARK: Iron and wood

@@ -34,7 +34,7 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 
 - Colour by track, melody, pitch, register, velocity or harmony, and pick any track's colour yourself.
 - Every scene has its own values, plus light, surface and film controls, down to colour temperature, faded blacks and cinema bars. Drag a value anywhere along its bar, hold Shift for small steps, click the number to type, or double-click to reset it.
-- Move the real piano's camera: drag the picture to turn it, scroll or pinch to move closer, hold Option to slide, or set its position, height and angles by number. The app traces the new view in the background and sharpens it while you watch. **Adjust → Shape** has ready places such as Pianist, Audience and Strings.
+- Move the real piano's camera: drag the picture to turn it, scroll or pinch to move closer, hold Option to slide, or set its position, height and angles by number. The app traces the new view in the background and sharpens it while you watch. **Adjust → Shape** has ready places such as Pianist, Audience and Strings, and a switch for the lid.
 - **Melody ball** adds a ball that hops along the tune and lands exactly on each note.
 - Drag a signal such as Bass, Tension or Beat onto any value, and the music moves it. The coloured mark on the slider shows where the music is holding it.
 - Set ground, ink and accent, or drop a photo on the window to take its colours.

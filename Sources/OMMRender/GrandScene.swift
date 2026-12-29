@@ -155,7 +155,7 @@ final class GrandPictures {
 }
 
 /// A real instrument. As a stage scene it shows the whole piano; as a roll it looks at the keyboard, with notes coming in over the strings.
-/// From above it uses pictures that ship with the app. Any other camera goes to the darkroom.
+/// From above, and without its lid, it uses pictures that ship with the app. Everything else goes to the darkroom.
 class GrandScene: SceneRenderer {
     private struct Info {
         var origin = SIMD2<Float>(), dx = SIMD2<Float>(), dy = SIMD2<Float>()
@@ -196,13 +196,15 @@ class GrandScene: SceneRenderer {
     /// Finds the pictures for this frame. Stills wait for finished ones; on screen the lights come up once there is something to show.
     private func prepare(_ c: SceneContext, isTall: Bool) -> Bool {
         let small = max(c.size.x, c.size.y) < 900
-        if let camera = c.input.look.camera {
+        let look = c.input.look
+        // The pictures that ship with the app have no lid.
+        if let camera = look.camera ?? (look.hasLid ? .above(look.scene, hasLid: true, isTall: isTall) : nil) {
             let aspect = c.size.x / c.size.y, shape: (Int, Int) = aspect > 1.2 ? (3, 2) : aspect > 0.83 ? (1, 1) : (2, 3)
             let view = camera.view(aspect: Float(shape.0) / Float(shape.1))
             // About as large as the window or the export, in steps, so that resizing seldom asks for a new one.
             let need = max(c.size.x / Float(shape.0), c.size.y / Float(shape.1)) * (shape == (1, 1) ? 0.45 : 1) * 0.85
             let unit = small ? 200 : [640, 800, 960].first { Float($0) >= need } ?? 1280, side = shape == (1, 1) ? unit * 9 / 4 : unit
-            let order = Darkroom.Order(view: view, width: shape.0 * side / 4 * 4, height: shape.1 * side / 4 * 4, samples: small ? 24 : 64)
+            let order = Darkroom.Order(view: view, width: shape.0 * side / 4 * 4, height: shape.1 * side / 4 * 4, samples: small ? 24 : 64, hasLid: look.hasLid)
             if c.isStill {
                 if shown != order.name { pictures = try? Darkroom.shared.develop(order, gpu: gpu, isCancelled: c.isCancelled); shown = order.name }
                 readyAt = -100

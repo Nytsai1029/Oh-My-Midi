@@ -25,6 +25,24 @@ struct Mesh {
         materials += [UInt32](repeating: material.rawValue | UInt32(part & 0xFFFF) << 8, count: i.count / 3)
     }
 
+    mutating func append(_ other: Mesh) {
+        let base = UInt32(positions.count)
+        positions += other.positions
+        normals += other.normals
+        indices += other.indices.map { $0 + base }
+        materials += other.materials
+    }
+
+    /// Turns everything about a line along the instrument, lifting the treble side.
+    mutating func turn(about axis: V3, by angle: Float) {
+        positions = positions.map { Self.turned($0, about: axis, by: angle) }
+        normals = normals.map { Self.turned($0, about: .zero, by: angle) }
+    }
+    static func turned(_ p: V3, about axis: V3, by angle: Float) -> V3 {
+        let d = p - axis, c = cos(angle), s = sin(angle)
+        return axis + V3(d.x * c - d.z * s, d.y, d.x * s + d.z * c)
+    }
+
     static func smoothNormals(_ p: [V3], _ i: [UInt32]) -> [V3] {
         var n = [V3](repeating: .zero, count: p.count)
         for t in stride(from: 0, to: i.count, by: 3) {

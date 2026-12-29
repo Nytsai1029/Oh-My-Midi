@@ -128,6 +128,8 @@ public final class Studio {
     private var tracer: Tracer?, still: Mesh?
     /// Which pose the tracer holds now.
     private var staged: String?
+    /// Whether the next pictures show the lid.
+    public var hasLid = false
 
     /// `shader` is Trace.metal. `denoiser` is a folder with the libraries of Open Image Denoise.
     public init(shader: URL, denoiser: URL?) {
@@ -144,7 +146,8 @@ public final class Studio {
         self.tracer = tracer
         let still = still ?? Grand.still()
         self.still = still
-        if staged != name { tracer.load([still, Grand.moving(pose)]); staged = name }
+        let name = hasLid ? name + " with lid" : name
+        if staged != name { tracer.load([still, Grand.lid(isOn: hasLid), Grand.moving(pose)]); staged = name }
         return tracer
     }
 

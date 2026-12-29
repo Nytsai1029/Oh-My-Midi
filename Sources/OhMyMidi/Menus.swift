@@ -137,6 +137,8 @@ private struct CameraMenu: View {
                 ForEach(AppModel.cameraPlaces.indices, id: \.self) { Text(tr(AppModel.cameraPlaces[$0], in: "camera")).tag($0) }
             }
             .pickerStyle(.inline).labelsHidden()
+            Divider()
+            Toggle(tr("Lid"), isOn: Binding(get: { model.look.hasLid }, set: { model.setLid($0) }))
         }
     }
 }

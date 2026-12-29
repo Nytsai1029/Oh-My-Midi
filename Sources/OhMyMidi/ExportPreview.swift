@@ -12,7 +12,7 @@ import SwiftUI
         /// Whether the notes have to be coloured anew.
         func sharesNotes(with other: Subject) -> Bool {
             var mine = look
-            mine.words = other.look.words; mine.backdrop = other.look.backdrop; mine.camera = other.look.camera
+            mine.words = other.look.words; mine.backdrop = other.look.backdrop; mine.camera = other.look.camera; mine.hasLid = other.look.hasLid
             return song.id == other.song.id && mine == other.look && hidden == other.hidden && lead == other.lead
         }
     }

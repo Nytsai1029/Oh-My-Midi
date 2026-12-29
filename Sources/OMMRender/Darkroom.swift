@@ -9,11 +9,12 @@ public final class Darkroom: @unchecked Sendable {
         var view: View
         var width: Int, height: Int
         var samples: Int
+        var hasLid = false
         /// Names the files of this order. The leading number changes whenever the model or the light does.
         var name: String {
             let v = view
             let numbers = [v.eye.x, v.eye.y, v.eye.z, v.right.x, v.right.y, v.up.x, v.up.y, v.up.z, v.spread.x, v.spread.y].map { String(Int(($0 * 10_000).rounded())) }
-            return "2_" + (numbers + ["\(width)x\(height)", "\(samples)"]).joined(separator: "_")
+            return "2_" + (numbers + ["\(width)x\(height)", "\(samples)"] + (hasLid ? ["lid"] : [])).joined(separator: "_")
         }
     }
 
@@ -35,12 +36,13 @@ public final class Darkroom: @unchecked Sendable {
     }
     private static let shelf = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "io.github.nytsai1029.ohmymidi/Grand")
 
-    private func open() -> Studio {
+    /// The studio, set up for an order, or left as it was for the last one.
+    private func open(_ order: Order? = nil) -> Studio {
         lastUse = Date()
-        if let studio { return studio }
-        let fresh = Studio(shader: GrandPictures.assets.appending(path: "Trace.metal"), denoiser: Self.denoiser)
-        studio = fresh
-        return fresh
+        let studio = studio ?? Studio(shader: GrandPictures.assets.appending(path: "Trace.metal"), denoiser: Self.denoiser)
+        self.studio = studio
+        if let order { studio.hasLid = order.hasLid }
+        return studio
     }
 
     // MARK: On screen
@@ -86,7 +88,7 @@ public final class Darkroom: @unchecked Sendable {
             lock.unlock()
             if let ready = stored(order, gpu) { deliver(order, ready, isComplete: true); continue }
             do {
-                let studio = open()
+                let studio = open(order)
                 let small = 420.0 / Double(min(order.width, order.height)), width = Int(Double(order.width) * small) / 4 * 4, height = Int(Double(order.height) * small) / 4 * 4
                 deliver(order, try GrandPictures(studio.preview(order.view, width: width, height: height), gpu: gpu), isComplete: false)
                 // While the camera is being moved there is always a newer order; only a resting one is worth developing.
@@ -146,7 +148,7 @@ public final class Darkroom: @unchecked Sendable {
 
     private func make(_ order: Order, gpu: RenderContext, isCancelled: () -> Bool) throws -> GrandPictures? {
         if let ready = stored(order, gpu) { return ready }
-        let studio = open(), isLarge = order.width * order.height > 1_000_000
+        let studio = open(order), isLarge = order.width * order.height > 1_000_000
         defer { lastUse = Date(); if isLarge { report(nil) } }
         guard let negative = try studio.develop(order.view, width: order.width, height: order.height, samples: order.samples, isCancelled: isCancelled, progress: { if isLarge { self.report($1) } })
         else { return nil }
@@ -159,7 +161,7 @@ public final class Darkroom: @unchecked Sendable {
     private func stored(_ order: Order, _ gpu: RenderContext) -> GrandPictures? {
         let folder = Self.shelf.appending(path: order.name)
         guard FileManager.default.fileExists(atPath: folder.appending(path: "plan.json").path), let pictures = try? GrandPictures(folder: folder, small: false, gpu: gpu) else { return nil }
-        if pictures.cover == nil, let cover = try? open().cover(pictures.sheet) {
+        if pictures.cover == nil, let cover = try? open(order).cover(pictures.sheet) {
             pictures.cover(with: cover, gpu: gpu)
             try? (Data(cover) as NSData).compressed(using: .lzfse).write(to: folder.appending(path: "cover.bin"))
         }

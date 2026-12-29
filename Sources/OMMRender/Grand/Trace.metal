@@ -408,7 +408,8 @@ inline ray sight(constant Camera &camera, uint2 gid) {
     return ray(camera.origin.xyz, normalize(camera.forward.xyz + camera.right.xyz * ndc.x - camera.up.xyz * ndc.y), 0.0, 100.0);
 }
 
-// Which key each pixel shows: note number, 255 for parts that hide every string, 254 for bass strings, which hide the tenor ones below, or 0.
+// Which key each pixel shows: note number, 255 for parts that hide every string, 253 for those that keep its glow in as well,
+// 254 for bass strings, which hide the tenor ones below, or 0.
 kernel void keyMap(texture2d<uint, access::write> out [[texture(0)]], constant Camera &camera [[buffer(0)]],
                    const device uint *materials [[buffer(5)]], primitive_acceleration_structure world [[buffer(7)]], uint2 gid [[thread_position_in_grid]]) {
     ray r = sight(camera, gid);
@@ -420,7 +421,7 @@ kernel void keyMap(texture2d<uint, access::write> out [[texture(0)]], constant C
     float level = r.direction.z < -1e-4 ? (0.130 - r.origin.z) / r.direction.z : 1e9;
     bool isWire = material == Steel || (material == Copper && (id >> 8) < 900);
     bool hides = !isWire && (missed || hit.distance < level - 0.010 / max(0.05, -r.direction.z) || ((material == Damper || material == WhiteFelt) && r.origin.z + r.direction.z * hit.distance > 0.125));
-    uint value = material == WhiteKey || material == BlackKey ? (id >> 8) & 0xFF : hides ? 255 : material == Copper && isWire ? 254 : 0;
+    uint value = material == WhiteKey || material == BlackKey ? (id >> 8) & 0xFF : hides ? (missed || material == Lacquer || material == Mahogany || material == Floor ? 253 : 255) : material == Copper && isWire ? 254 : 0;
     out.write(uint4(value), gid);
 }
 

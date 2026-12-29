@@ -186,6 +186,7 @@
 "Name" = "이름";
 "Cancel" = "취소";
 "Place" = "자리";
+"Lid" = "뚜껑";
 "place:Top" = "위";
 "place:Middle" = "중간";
 "place:Bottom" = "아래";

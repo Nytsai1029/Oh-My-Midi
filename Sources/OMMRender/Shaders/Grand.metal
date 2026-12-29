@@ -186,7 +186,7 @@ inline float openness(float2 uv, float wound, constant GrandInfo &g, texture2d<u
     float open = 0;
     for (int i = 0; i < 4; i++) {
         uint id = keys.read(uint2(clamp(uv * g.picture + float2(i & 1, i >> 1) - 0.5, float2(0), g.picture - 1))).r;
-        open += id == 255 || (id == 254 && wound < 0.5) ? 0.0 : 0.25;
+        open += id == 255 || id == 253 || (id == 254 && wound < 0.5) ? 0.0 : 0.25;
     }
     return open;
 }
@@ -201,8 +201,10 @@ fragment float4 grandWireFragment(GrandWire in [[stage_in]], constant Frame &f [
 }
 // Light carried by a sounding string.
 fragment float4 grandGlowFragment(GrandWire in [[stage_in]], constant Frame &f [[buffer(1)]], constant GrandInfo &g [[buffer(4)]], texture2d<uint> keys [[texture(6)]]) {
-    // Bright metal above a glowing string still catches a little of it.
-    float open = mix(0.05, 1.0, openness(in.axis + in.normal * in.local.y, in.wound, g, keys));
+    float2 uv = in.axis + in.normal * in.local.y;
+    float open = openness(uv, in.wound, g, keys);
+    // Bright metal above a glowing string still catches a little of it. The case and the lid do not.
+    if (keys.read(uint2(clamp(uv * g.picture, float2(0), g.picture - 1))).r != 253) open = mix(0.05, 1.0, open);
     float reach = in.swing * swingShape(in), d = abs(in.local.y), s = f.scale;
     float core = smeared(d, max(in.radius, 0.6), reach), halo = 0.10 * exp(-max(0.0, d - reach) / (2.6 * s)) + 0.03 * exp(-d / (9 * s));
     float ends = smoothstep(0.0, 0.015, in.local.x) * smoothstep(1.0, 0.985, in.local.x);

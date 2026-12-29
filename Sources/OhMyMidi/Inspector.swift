@@ -147,10 +147,11 @@ enum Inspector {
             model.writeFrame(to: folder.appending(path: value + ".png"))
             while model.isSavingFrame { try? await Task.sleep(for: .milliseconds(10)); pause = max(pause, -last.timeIntervalSinceNow); last = Date() }
             print("frame \(value): \(String(format: "%.1f s, longest pause %.2f s", -began.timeIntervalSinceNow, pause)), notice \(model.notice ?? "none")")
-        case "camera": model.edit { look in
+        case "camera": // turn+tilt+distance+x+y+z, or the name of a place
             let v = value.split(separator: "+").compactMap { Float($0) }
-            if v.count == 6 { look.camera = PianoCamera(turn: v[0], tilt: v[1], distance: v[2], x: v[3], y: v[4], z: v[5]) }
-        }
+            if v.count == 6 { model.edit { $0.camera = PianoCamera(turn: v[0], tilt: v[1], distance: v[2], x: v[3], y: v[4], z: v[5]) } }
+            else { model.setCamera(AppModel.cameraPlaces.firstIndex(of: value) ?? 0) }
+        case "lid": model.setLid(value == "on")
         case "stall": // the longest time the app did not react since the last time this was asked
             if watch == nil {
                 let new = Watch()
@@ -283,7 +284,6 @@ enum Inspector {
             getrusage(RUSAGE_SELF, &after)
             func seconds(_ r: rusage) -> Double { Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
             print("CPU \(value): \(Int((seconds(after) - seconds(before)) / 2 * 100))% of one core")
-        case "camera": model.setCamera(AppModel.cameraPlaces.firstIndex(of: value) ?? 0)
         case "developed": // waits until the piano's picture is finished, and says how long that took
             let started = Date.now
             waits = []

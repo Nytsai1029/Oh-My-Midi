@@ -207,9 +207,15 @@ public struct PianoCamera: Codable, Hashable, Sendable {
         ("Tail", PianoCamera(turn: -158, tilt: 32, distance: 3.4, y: 1.25)),
     ]
 
-    /// The free camera closest to the fixed one above the keys or above the whole instrument.
-    public static func above(_ scene: SceneKind) -> PianoCamera {
-        scene == .keys ? PianoCamera(turn: 0, tilt: 90, distance: 1.62, y: 0.405, z: 0.1) : PianoCamera(turn: 90, tilt: 90, distance: 3.3, y: 1.335, z: 0.1)
+    /// Two of them have to stand elsewhere to take in the lid.
+    private static let withLid = ["Audience": PianoCamera(turn: 68, tilt: 15, distance: 4.8, y: 1.15, z: 0.25), "Tail": PianoCamera(turn: 140, tilt: 17, distance: 4.6, y: 1.25, z: 0.27)]
+    public static func place(_ index: Int, hasLid: Bool) -> PianoCamera { hasLid ? withLid[places[index].name] ?? places[index].camera : places[index].camera }
+
+    /// The free camera closest to the fixed one above the keys or above the whole instrument. The raised lid comes nearer to it, and so needs more room.
+    public static func above(_ scene: SceneKind, hasLid: Bool = false, isTall: Bool = false) -> PianoCamera {
+        // Tall pictures stand the whole instrument on its keyboard.
+        if isTall { return PianoCamera(turn: 0, tilt: 90, distance: 4.4, y: 1.335, z: 0.1) }
+        return scene == .keys ? PianoCamera(turn: 0, tilt: 90, distance: 1.62, y: 0.405, z: 0.1) : PianoCamera(turn: 90, tilt: 90, distance: hasLid ? 3.8 : 3.3, y: 1.335, z: 0.1)
     }
 
     /// Moves round the point it looks at.
@@ -470,6 +476,10 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
     public var trackColors: [Int: String] = [:]
     /// The real piano's camera, or nil for the fixed one above it.
     public var camera: PianoCamera?
+    /// Whether the real piano has its lid on, raised on its prop.
+    public var hasLid = false
+    /// Where the real piano is seen from, by whichever camera.
+    public var standpoint: PianoCamera { camera ?? .above(scene, hasLid: hasLid) }
     public var backdrop: Backdrop?
 
     public init(_ name: String, _ scene: SceneKind, _ palette: Palette, _ mapping: ColorMapping = .lead,
@@ -502,6 +512,7 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
         shader = try c.decodeIfPresent(String.self, forKey: .shader) ?? ""
         trackColors = try c.decodeIfPresent([Int: String].self, forKey: .trackColors) ?? [:]
         camera = try c.decodeIfPresent(PianoCamera.self, forKey: .camera)
+        hasLid = try c.decodeIfPresent(Bool.self, forKey: .hasLid) ?? false
         backdrop = try c.decodeIfPresent(Backdrop.self, forKey: .backdrop)
     }
 
