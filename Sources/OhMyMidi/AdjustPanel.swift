@@ -11,7 +11,7 @@ struct AdjustPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(AdjustTab.allCases, id: \.self) { tab in
-                    Button(tr(tab.rawValue)) { model.tab = tab }.buttonStyle(.word(isOn: model.tab == tab))
+                    Button(tr(tab.rawValue)) { model.tab = tab }.buttonStyle(.tab(isOn: model.tab == tab))
                         .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
                 }
             }
@@ -92,7 +92,7 @@ private struct LookTab: View {
     }
 
     private func well(_ name: String, _ path: WritableKeyPath<Palette, String>) -> some View {
-        VStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
             Swatch(name: name, hex: model.look.palette[keyPath: path]) { hex in
                 model.edit { look in
                     // The upper ground follows the lower one until it is given a colour of its own.
@@ -144,7 +144,7 @@ private struct BackdropSection: View {
 
     private func row(_ name: String, _ value: Float, _ standard: Float, set: @escaping (inout Backdrop, Float) -> Void) -> some View {
         ValueRow(name: name, range: 0...1, standard: standard, value: Binding(get: { value }, set: { new in model.edit { look in if look.backdrop != nil { set(&look.backdrop!, new) } } }),
-                 readout: Readout(scale: 100, unit: "%", digits: 0))
+                 readout: Readout(scale: 100, digits: 0))
     }
 }
 
@@ -309,7 +309,7 @@ private struct ShapeTab: View {
             let key = model.look.storageKey(spec)
             VStack(spacing: 2) {
                 ValueRow(name: name(spec), range: spec.range, standard: spec.standard,
-                         value: Binding(get: { model.look.value(spec) }, set: { value in model.edit { $0.set(spec, value) } }),
+                         value: Binding(get: { model.look.value(spec) }, set: { value in model.edit { $0.set(spec, value) } }), readout: Readout(spec.unit),
                          live: patches.isEmpty ? nil : { [look = model.look] in look.resolved(spec, $0) },
                          isTarget: target == key)
                 .background { GeometryReader { Color.clear.preference(key: RowFrames.self, value: [key: $0.frame(in: .named("shape"))]) } }
@@ -330,13 +330,13 @@ private struct SceneGrid: View {
             ForEach(scenes) { scene in
                 let isOn = scene == model.look.scene
                 Button { model.edit { $0.scene = scene } } label: {
-                    Text(tr(scene.name, in: "scene")).font(.body13).fontWeight(isOn ? .medium : .regular).foregroundStyle(isOn ? theme.ground : theme.quiet)
+                    Text(tr(scene.name, in: "scene")).font(.body13).fontWeight(isOn ? .medium : .regular).foregroundStyle(isOn ? theme.ink : theme.quiet)
                         .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, scenes.count > 3 ? 8 : 4)
                         .frame(maxWidth: .infinity, alignment: scenes.count > 3 ? .leading : .center).frame(height: Metric.row)
-                        .background(isOn ? theme.ink : theme.wash, in: .rect(cornerRadius: Metric.corner))
-                        .contentShape(.rect)
+                        .background(theme.wash, in: .rect(cornerRadius: Metric.corner))
+                        .overlay { if isOn { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(theme.ink.opacity(0.9), lineWidth: 2) } }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.list())
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
@@ -430,24 +430,39 @@ private struct SignalDock: View {
     @Binding var cable: Cable?
     let drop: (Signal) -> Void
     @Environment(\.theme) private var theme
+    /// Most looks do without, so the values get the room until someone asks.
+    @AppStorage("folded.signals") private var isFolded = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("Drag a signal onto a value")).font(.small).foregroundStyle(theme.quiet).padding(.horizontal, 8)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
-                ForEach(Signal.allCases) { signal in
-                    SignalChip(signal: signal)
-                        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("shape")).onChanged { drag in
-                            cable = Cable(signal: signal, from: drag.startLocation, to: drag.location)
-                        }.onEnded { _ in
-                            drop(signal)
-                            cable = nil
-                        })
+            Button { withAnimation(.quick) { isFolded.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Text(tr("Signals")).font(.heading).foregroundStyle(theme.ink)
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.quiet).rotationEffect(.degrees(isFolded ? 180 : 0))
+                    Spacer(minLength: 8)
+                    if !isFolded { Text(tr("Drag a signal onto a value")).font(.small).foregroundStyle(theme.quiet).lineLimit(1) }
+                }
+                .padding(.horizontal, 8).frame(height: Metric.row)
+            }
+            .buttonStyle(.list())
+            .help(tr("Drag a signal onto a value"))
+            .accessibilityValue(tr(isFolded ? "Folded" : "Open", in: "section"))
+            if !isFolded {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
+                    ForEach(Signal.allCases) { signal in
+                        SignalChip(signal: signal)
+                            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("shape")).onChanged { drag in
+                                cable = Cable(signal: signal, from: drag.startLocation, to: drag.location)
+                            }.onEnded { _ in
+                                drop(signal)
+                                cable = nil
+                            })
+                    }
                 }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 16)
+        .padding(.vertical, 8)
         .background(theme.wash)
     }
 }
@@ -518,7 +533,6 @@ private struct WordsTab: View {
                     if item.isOn, model.openWord == item.kind { details(item) }
                 }
             }
-            Text(tr("Drag words in the picture to place them.")).font(.small).foregroundStyle(theme.quiet).padding(8).padding(.top, 8)
         }
     }
 
@@ -542,7 +556,7 @@ private struct WordsTab: View {
                 ValueRow(name: tr("Weight"), range: 0...1, standard: standard(item).weight, value: binding(item.kind, \.weight), readout: Readout(scale: 100, digits: 0))
                 ValueRow(name: tr("Letter spacing"), range: -0.1...0.6, standard: 0, value: binding(item.kind, \.spacing), readout: Readout(scale: 100, digits: 0))
             }
-            ValueRow(name: tr("Opacity"), range: 0.05...1, standard: 1, value: binding(item.kind, \.opacity), readout: Readout(scale: 100, unit: "%", digits: 0))
+            ValueRow(name: tr("Opacity"), range: 0.05...1, standard: 1, value: binding(item.kind, \.opacity), readout: Readout(scale: 100, digits: 0))
             if isText || item.isSymbol {
                 HStack(spacing: 8) {
                     Text(tr("Colour")).font(.body13).foregroundStyle(theme.quiet).padding(.leading, 8)
@@ -556,7 +570,12 @@ private struct WordsTab: View {
                 }
                 .frame(height: Metric.row)
             }
-            PlacePicker(x: item.x, y: item.y) { x, y in withAnimation(.settle) { change(item.kind) { $0.x = x; $0.y = y } } }.padding(.vertical, 4)
+            HStack(alignment: .top, spacing: 8) {
+                Text(tr("Place")).font(.body13).foregroundStyle(theme.quiet).padding(.leading, 8).frame(height: Metric.row)
+                Spacer(minLength: 0)
+                PlacePicker(x: item.x, y: item.y) { x, y in withAnimation(.settle) { change(item.kind) { $0.x = x; $0.y = y } } }
+            }
+            .help(tr("Drag words in the picture to place them."))
             if isText {
                 SwitchRow(name: tr("Italic"), isOn: binding(item.kind, \.isItalic))
                 SwitchRow(name: tr("Capitals"), isOn: binding(item.kind, \.isUppercase))
@@ -615,7 +634,7 @@ private struct WordHeader: View {
                 .accessibilityLabel(name).accessibilityAddTraits(.isToggle).accessibilityValue(tr(item.isOn ? "On" : "Off"))
         }
         .padding(.horizontal, 8)
-        .frame(height: 32)
+        .frame(height: Metric.row)
         .background(theme.ink.opacity(hovers ? 0.06 : 0), in: .rect(cornerRadius: Metric.corner))
         .onHover { hovers = $0 }
     }

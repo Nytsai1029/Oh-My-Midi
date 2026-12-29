@@ -28,17 +28,19 @@ struct LibraryPanel: View {
         @Bindable var model = model
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Row(title: tr("Open a file")) { model.openPanel() }
-                Row(title: tr("Play live"), isOn: model.isLive) { model.goLive(); model.showsLibrary = false }
+                HStack(spacing: 8) {
+                    Button(tr("Open…")) { model.openPanel() }.buttonStyle(.bar)
+                    Button(tr("Play live")) { model.goLive(); model.showsLibrary = false }.buttonStyle(.bar(isOn: model.isLive))
+                }
 
                 GroupLabel(tr("Pieces"))
-                Row(title: tr("Prelude in C major"), detail: "J. S. Bach") { pick(Composer.preludeInC()) }
-                Row(title: tr("Canon in D"), detail: "J. Pachelbel") { pick(Composer.canonInD()) }
+                Row(title: tr("Prelude in C major"), detail: "J. S. Bach", isOn: isOpen(Self.prelude)) { pick(Self.prelude) }
+                Row(title: tr("Canon in D"), detail: "J. Pachelbel", isOn: isOpen(Self.canon)) { pick(Self.canon) }
 
                 if !model.recents.isEmpty {
                     GroupLabel(tr("Recent"))
                     ForEach(model.recents, id: \.self) { url in
-                        Row(title: url.deletingPathExtension().lastPathComponent) { model.open(url); model.showsLibrary = false }
+                        Row(title: url.deletingPathExtension().lastPathComponent, isOn: !model.isLive && model.songFile == url) { model.open(url); model.showsLibrary = false }
                             .contextMenu {
                                 Button(tr("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                                 Button(tr("Delete")) { model.forget(url) }
@@ -78,6 +80,8 @@ struct LibraryPanel: View {
         return Float(found) - 1...Float(found) + 1
     }
 
+    private static let prelude = Composer.preludeInC(), canon = Composer.canonInD()
+    private func isOpen(_ song: Song) -> Bool { !model.isLive && model.song.id == song.id }
     private func pick(_ song: Song) { model.load(song); model.showsLibrary = false }
 
     private struct Row: View {
@@ -86,7 +90,6 @@ struct LibraryPanel: View {
         var isOn = false
         let action: () -> Void
         @Environment(\.theme) private var theme
-        @State private var hovers = false
 
         var body: some View {
             Button(action: action) {
@@ -98,11 +101,8 @@ struct LibraryPanel: View {
                 .font(.body13)
                 .padding(.horizontal, 8)
                 .frame(height: Metric.row)
-                .background(theme.ink.opacity(hovers ? 0.07 : 0), in: .rect(cornerRadius: Metric.corner))
-                .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .onHover { hovers = $0 }
+            .buttonStyle(.list(isOn: isOn))
             .accessibilityAddTraits(isOn ? .isSelected : [])
         }
     }

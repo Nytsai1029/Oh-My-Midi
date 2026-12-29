@@ -26,7 +26,7 @@ struct ExportPanel: View {
             .scrollIndicators(.never)
             .scrollBounceBehavior(.basedOnSize)
             .padding(.top, Metric.topBar)
-            footer.padding(.horizontal, 16).padding(.bottom, 16)
+            footer.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .disabled(model.isLive)

@@ -8,7 +8,15 @@ struct Shell: View {
     @State private var chromeIsAwake = true
     @State private var sleepTask: Task<Void, Never>?
 
-    private var theme: Theme { Theme(model.look.palette) }
+    /// Which sections are folded. Self-tests start with none of it and leave nothing behind for the app.
+    private static let store: UserDefaults = {
+        if AppModel.remembers { return .standard }
+        let name = "OhMyMidi.test", store = UserDefaults(suiteName: name)!
+        store.removePersistentDomain(forName: name)
+        return store
+    }()
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var theme: Theme { Theme(model.look.palette, isStrong: contrast == .increased) }
     private var showsChrome: Bool { !model.isPresenting || chromeIsAwake }
 
     var body: some View {
@@ -17,7 +25,7 @@ struct Shell: View {
                 VStack(spacing: 0) {
                     ZStack(alignment: .topLeading) {
                         CanvasView(model: model).contextMenu { PictureMenu(model: model) }
-                        if showsChrome { TopBar().transition(.opacity) }
+                        if showsChrome { TopBar().environment(\.theme, theme.overPicture).transition(.opacity) }
                         if model.showsShaderEditor { ShaderEditor().transition(.move(edge: .leading)) }
                         if model.showsLibrary { LibraryPanel().transition(.move(edge: .leading)) }
                         if let notice = model.notice { Notice(text: notice) }
@@ -44,6 +52,7 @@ struct Shell: View {
         .background(theme.ground)
         .environment(model)
         .environment(\.theme, theme)
+        .defaultAppStorage(Self.store)
         .preferredColorScheme(theme.isLight ? .light : .dark)
         .tint(theme.ink)
         .ignoresSafeArea()
@@ -108,13 +117,13 @@ private struct TopBar: View {
             Spacer().frame(width: 24)
             if !model.showsLibrary {
                 ForEach(Mode.allCases, id: \.self) { mode in
-                    Button(tr(mode.rawValue)) { model.set(mode) }.buttonStyle(.word(isOn: model.mode == mode))
+                    Button(tr(mode.rawValue)) { model.set(mode) }.buttonStyle(.tab(isOn: model.mode == mode))
                         .accessibilityAddTraits(model.mode == mode ? .isSelected : [])
                 }
             }
             Spacer(minLength: 24)
-            Button(export) { model.panel = model.panel == .export ? nil : .export }.buttonStyle(.word(isOn: model.panel == .export)).monospacedDigit()
-            Button(tr("Adjust")) { model.panel = model.panel == .adjust ? nil : .adjust }.buttonStyle(.word(isOn: model.panel == .adjust))
+            Button(export) { model.panel = model.panel == .export ? nil : .export }.buttonStyle(.tab(isOn: model.panel == .export)).monospacedDigit()
+            Button(tr("Adjust")) { model.panel = model.panel == .adjust ? nil : .adjust }.buttonStyle(.tab(isOn: model.panel == .adjust))
         }
         .padding(.leading, model.isPresenting ? 14 : 84)
         .padding(.trailing, 14)

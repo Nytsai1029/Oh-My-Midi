@@ -14,6 +14,18 @@ struct Readout {
     /// Seconds as minutes and seconds.
     var isTime = false
 
+    init(scale: Float = 1, unit: String = "", digits: Int? = nil, isTime: Bool = false) { self.scale = scale; self.unit = unit; self.digits = digits; self.isTime = isTime }
+    init(_ unit: ParameterSpec.Unit) {
+        switch unit {
+        case .share: self.init(scale: 100, digits: 0)
+        case .count: self.init(digits: 0)
+        case .seconds: self.init(unit: " s", digits: 1)
+        case .metres: self.init(unit: " m", digits: 1)
+        case .times: self.init(unit: "×", digits: 2)
+        case .stops: self.init(unit: " EV", digits: 1)
+        }
+    }
+
     func text(_ value: Float) -> String {
         if isTime { return TimeLabel.text(Double(value)) }
         let v = value * scale
@@ -89,14 +101,11 @@ struct ValueRow: View {
         // Marks stay at the foot of the bar, clear of the words.
         return ZStack(alignment: .bottomLeading) {
             Rectangle().fill(theme.ink.opacity(isTarget ? 0.16 : hovers ? 0.09 : 0.06))
-            Group {
-                Rectangle().fill(theme.ink.opacity(0.08))
-                Rectangle().fill(theme.ink.opacity(isActive ? 0.9 : isChanged ? 0.65 : 0.35)).frame(height: 2)
-            }
-            .frame(width: width * abs(here - zero), alignment: .bottom).offset(x: width * min(here, zero))
-            Rectangle().fill(theme.ink.opacity(isActive ? 0.9 : isChanged ? 0.65 : 0.35)).frame(width: 2, height: 7).offset(x: (width - 2) * here)
-                // The rounded ends would cut it to a speck.
-                .opacity(here * width > 6 && here * width < width - 6 ? 1 : 0)
+            Rectangle().fill(theme.ink.opacity(0.08)).frame(width: width * abs(here - zero)).offset(x: width * min(here, zero))
+            // In the middle of its bar a value of nothing still needs something to see.
+            let length = max(width * abs(here - zero), zero > 0 ? 8 : 0)
+            Rectangle().fill(isActive || isChanged ? theme.ink.opacity(0.9) : theme.mark).frame(width: length, height: 2)
+                .offset(x: abs(here - zero) * width < length ? width * zero - length / 2 : width * min(here, zero))
             // Where the music is holding the value.
             if let live { Follower(color: theme.accent) { CGRect(x: (width - 4) * share(live($0.signals)), y: Metric.row - 9, width: 4, height: 9) } }
         }
@@ -166,13 +175,12 @@ struct Segments: View {
             ForEach(options.indices, id: \.self) { index in
                 let isOn = index == selection
                 Button { selection = index } label: {
-                    Text(options[index]).font(.body13).fontWeight(isOn ? .medium : .regular).foregroundStyle(isOn ? theme.ground : theme.quiet)
+                    Text(options[index]).font(.body13).fontWeight(isOn ? .medium : .regular).foregroundStyle(isOn ? theme.ink : theme.quiet)
                         .fixedSize().padding(.horizontal, 8)
                         .frame(maxWidth: fills ? .infinity : nil).frame(height: Metric.row)
-                        .background { if isOn { RoundedRectangle(cornerRadius: Metric.corner).fill(theme.ink).matchedGeometryEffect(id: "on", in: space) } }
-                        .contentShape(.rect)
+                        .background { if isOn { ChosenBar().matchedGeometryEffect(id: "on", in: space) } }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.list())
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
@@ -222,7 +230,6 @@ struct SwitchRow: View {
     let name: String
     @Binding var isOn: Bool
     @Environment(\.theme) private var theme
-    @State private var hovers = false
 
     var body: some View {
         Button { withAnimation(.quick) { isOn.toggle() } } label: {
@@ -233,11 +240,8 @@ struct SwitchRow: View {
             }
             .padding(.horizontal, 8)
             .frame(height: Metric.row)
-            .background(theme.ink.opacity(hovers ? 0.06 : 0), in: .rect(cornerRadius: Metric.corner))
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .onHover { hovers = $0 }
+        .buttonStyle(.list())
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(tr(isOn ? "On" : "Off"))
     }
@@ -278,7 +282,7 @@ struct PanelSection<Content: View>: View {
                     HStack(spacing: 6) {
                         Text(title).font(.heading).foregroundStyle(theme.ink)
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.quiet)
-                            .rotationEffect(.degrees(isFolded ? -90 : 0)).opacity(hovers || isFolded ? 1 : 0)
+                            .rotationEffect(.degrees(isFolded ? -90 : 0)).opacity(hovers || isFolded ? 1 : 0.6)
                         Spacer(minLength: 0)
                     }
                     .contentShape(.rect)
@@ -300,8 +304,7 @@ struct PanelSection<Content: View>: View {
             .onHover { hovers = $0 }
             if !isFolded { content }
         }
-        .padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.ink.opacity(0.08)).frame(height: 1).padding(.leading, 8) }
+        .padding(.top, 8).padding(.bottom, 12)
     }
 }
 
@@ -511,17 +514,17 @@ struct PlacePicker: View {
                     ForEach(Self.columns, id: \.self) { column in
                         let isHere = abs(x - column) < 0.03 && abs(y - row) < 0.04
                         Button { set(column, row) } label: {
-                            Circle().fill(isHere ? theme.ink : theme.ink.opacity(0.25)).frame(width: isHere ? 8 : 4, height: isHere ? 8 : 4)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+                            Circle().fill(isHere ? theme.ink : theme.mark).frame(width: isHere ? 8 : 4, height: isHere ? 8 : 4)
+                                .frame(width: 48, height: 26)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.list())
                         .accessibilityLabel(Self.name(column, row))
                         .accessibilityAddTraits(isHere ? .isSelected : [])
                     }
                 }
             }
         }
-        .frame(height: 64)
+        .fixedSize()
         .background(theme.wash, in: .rect(cornerRadius: Metric.corner))
         .animation(.quick, value: x)
         .animation(.quick, value: y)

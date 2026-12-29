@@ -41,6 +41,8 @@ final class MetalCanvas: NSView {
         setAccessibilityRole(.image)
         setAccessibilityLabel("Visualization")
         model.shownInk = { [weak self] in self?.renderer.copyInk() }
+        // A new look cuts in instead of opening as a circle. Zero would make this a still.
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { renderer.transition = 0.001 }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

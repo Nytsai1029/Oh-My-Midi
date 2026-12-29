@@ -31,7 +31,6 @@
 "Live notes arrive on one track." = "ライブの音は1つのトラックに入ります。";
 
 /* Library */
-"Open a file" = "ファイルを開く";
 "Play live" = "ライブで弾く";
 "Pieces" = "曲";
 "Prelude in C major" = "前奏曲 ハ長調";
@@ -314,6 +313,7 @@
 "Contrast" = "コントラスト";
 
 /* Signals */
+"Signals" = "信号";
 "Drag a signal onto a value" = "信号を値にドラッグ";
 "Drag to change" = "ドラッグで変更";
 "Disconnect %@" = "%@を外す";

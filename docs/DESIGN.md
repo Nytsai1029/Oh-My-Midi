@@ -37,8 +37,14 @@ The music decides what matters. The app finds the melody and builds the picture 
 
 ## Panels
 
-- Everything sits on 28 pt lines: name on the left, number or choice on the right, edges shared down the whole panel.
+- Everything sits on 28 pt lines: name on the left, number or choice on the right, edges shared down the whole panel. Nothing to click is smaller than 24 pt.
+- What is chosen wears one mark for its kind: a ring round a cell, a line at the foot of a bar or a tab, a soft fill behind a line of a list. A solid block of ink is kept for the one main button.
+- Numbers count from 0 to 100 unless the value has a unit of its own, such as seconds, metres or a zoom.
+- Space and a heading separate sections. No lines between them.
+- What most people never need is folded away under its name. The chevron always shows.
+- Quiet text has a contrast of at least 4.5:1 and marks at least 3:1, on the filled part of a bar too. `Palette.panel` works out the shades for each look, and a mid-tone ground gets a deeper panel. `PaletteTests` enforces both.
+- Increase Contrast and Reduce Motion are respected.
 - Values that were changed show in full ink, untouched ones recede. A section offers to put its values back only when there is something to put back.
 - A value shows its number at all times. It can be dragged anywhere along its bar, typed, or double-clicked to reset.
 - A choice shows all its options if they fit on one line, and opens a menu if they do not.
-- Panels take their colours from the look, so picture and controls read as one surface.
+- Panels take their colours from the look, so picture and controls read as one surface wherever the contrast allows it.

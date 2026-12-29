@@ -91,6 +91,28 @@ public struct Palette: Codable, Hashable, Sendable, Identifiable {
         let (low, high) = (min(y(a), y(b)), max(y(a), y(b)))
         return (high + 0.05) / (low + 0.05)
     }
+
+    /// One colour over another at an opacity, as the interface mixes them.
+    static func over(_ ground: String, _ ink: String, _ opacity: Float) -> String {
+        let a = LinearColor(hex: ground).srgb, b = LinearColor(hex: ink).srgb, m = a + (b - a) * opacity
+        return [m.x, m.y, m.z].map { String(format: "%02X", Int(min(1, max(0, $0)) * 255 + 0.5)) }.joined()
+    }
+
+    /// What panels are painted with, so that everything on them can be read whatever the look's colours.
+    public struct Panel: Sendable {
+        /// The look's own ground, or a deeper one where that leaves no room between full and quiet text.
+        public var ground: String
+        /// Opacity of the ink in quiet text and in marks, here and in quiet text over the picture.
+        public var quiet: Float, mark: Float, quietOverPicture: Float
+    }
+    public var panel: Panel {
+        var ground = ground
+        for depth in stride(from: Float(0.04), through: 0.8, by: 0.04) where Self.contrast(ink, ground) < 7 { ground = Self.over(self.ground, isLight ? "FFFFFF" : "000000", depth) }
+        // Text lies on the filled part of a bar at worst.
+        let bar = Self.over(Self.over(ground, ink, 0.06), ink, 0.08)
+        func least(_ from: Float, _ contrast: Float, on ground: String) -> Float { stride(from: from, to: 1, by: 0.02).first { Self.contrast(Self.over(ground, ink, $0), ground) >= contrast } ?? 1 }
+        return Panel(ground: ground, quiet: least(0.72, 4.5, on: bar), mark: least(0.58, 3, on: bar), quietOverPicture: least(0.72, 4.5, on: self.ground))
+    }
 }
 
 public struct Patch: Codable, Hashable, Sendable, Identifiable {
@@ -253,16 +275,20 @@ public struct Backdrop: Codable, Hashable, Sendable {
 }
 
 public struct ParameterSpec: Hashable, Sendable, Identifiable {
+    /// How a value is told. Most have no unit of their own and count in hundredths.
+    public enum Unit: Sendable { case share, count, seconds, metres, times, stops }
+
     public var key: String
     public var name: String
     public var range: ClosedRange<Float>
     public var standard: Float
     public var options: [String]
+    public var unit = Unit.share
     public var id: String { key }
     public var isChoice: Bool { !options.isEmpty }
 
-    init(_ key: String, _ name: String, _ range: ClosedRange<Float>, _ standard: Float) {
-        self.key = key; self.name = name; self.range = range; self.standard = standard; options = []
+    init(_ key: String, _ name: String, _ range: ClosedRange<Float>, _ standard: Float, _ unit: Unit = .share) {
+        self.key = key; self.name = name; self.range = range; self.standard = standard; self.unit = unit; options = []
     }
     init(_ key: String, _ name: String, options: [String], _ standard: Float = 0) {
         self.key = key; self.name = name; self.options = options; self.standard = standard
@@ -282,7 +308,7 @@ public enum Schema {
         .init("grain", "Grain", 0...1, 0.10),
         .init("vignette", "Vignette", 0...1, 0),
         .init("fringe", "Fringe", 0...1, 0),
-        .init("exposure", "Exposure", -2...2, 0),
+        .init("exposure", "Exposure", -2...2, 0, .stops),
         .init("saturation", "Saturation", -1...1, 0),
         .init("contrast", "Contrast", -0.5...0.5, 0),
         .init("dot", "Melody ball", 0...2, 0),
@@ -312,8 +338,8 @@ public enum Schema {
         switch kind {
         case .roll: [
             .init("direction", "Motion", options: ["Fall", "Rise", "Across"]),
-            .init("seconds", "Look-ahead", 1.2...10, 4),
-            .init("keyboard", "Keyboard", 0...1.6, 1),
+            .init("seconds", "Look-ahead", 1.2...10, 4, .seconds),
+            .init("keyboard", "Size", 0...1.6, 1),
             .init("round", "Corners", 0...1, 0.25),
             .init("width", "Note width", 0.2...1.15, 0.86),
             .init("material", "Material", options: ["Solid", "Glass", "Wire"]),
@@ -324,13 +350,13 @@ public enum Schema {
         ]
         case .keys: [
             .init("direction", "Motion", options: ["Fall", "Rise"]),
-            .init("seconds", "Look-ahead", 1.2...10, 3.5),
+            .init("seconds", "Look-ahead", 1.2...10, 3.5, .seconds),
             .init("width", "Note width", 0.2...1.1, 0.78),
             .init("round", "Corners", 0...1, 0.35),
         ] + studio(softbox: 0.42, lamps: 0.55, room: 0.6, strings: 0.5, keys: 1)
         case .zenith: [
-            .init("seconds", "Look-ahead", 0.25...8, 2.4),
-            .init("keyboard", "Keyboard", 0...1.6, 1),
+            .init("seconds", "Look-ahead", 0.25...8, 2.4, .seconds),
+            .init("keyboard", "Size", 0...1.6, 1),
             .init("border", "Outline", 0...3, 1),
             .init("shade", "Shading", 0...1, 0.8),
             .init("lanes", "Note width", options: ["As the keys", "All equal"]),
@@ -339,7 +365,7 @@ public enum Schema {
             .init("grid", "Bar lines", 0...1, 0),
         ]
         case .stream: [
-            .init("seconds", "Time span", 2...20, 8),
+            .init("seconds", "Time span", 2...20, 8, .seconds),
             .init("playhead", "Playhead", 0.05...0.95, 0.5),
             .init("spread", "Height", 0.2...1, 0.78),
             .init("weight", "Line weight", 0.4...3.5, 1),
@@ -355,12 +381,12 @@ public enum Schema {
             .init("amount", "Movement", 0...3, 1),
         ]
         case .grand: [
-            .init("zoom", "Zoom", 1...2.5, 1),
+            .init("zoom", "Zoom", 1...2.5, 1, .times),
             .init("position", "Position", 0...1, 0.5),
             .init("drift", "Camera drift", 0...1, 0.3),
         ] + studio(softbox: 1, lamps: 1, room: 1, strings: 0.35, keys: 0.5)
         case .line: [
-            .init("seconds", "Time span", 3...20, 9),
+            .init("seconds", "Time span", 3...20, 9, .seconds),
             .init("playhead", "Playhead", 0.05...0.95, 0.38),
             .init("weight", "Line weight", 0.2...3, 1),
             .init("spread", "Height", 0.2...1, 0.56),
@@ -387,7 +413,7 @@ public enum Schema {
             .init("overtones", "Overtones", 0...1, 0.4),
         ]
         case .record: [
-            .init("turn", "Seconds per turn", 4...40, 16),
+            .init("turn", "Seconds per turn", 4...40, 16, .count),
             .init("groove", "Groove", 0...1, 0.5),
             .init("size", "Size", 0.5...2, 1.25),
             .init("offset", "Offset", 0...1, 0.62),
@@ -395,22 +421,22 @@ public enum Schema {
             .init("memory", "Memory", 0...1, 0.75),
         ]
         case .lattice: [
-            .init("zoom", "Zoom", 0.5...2, 1),
+            .init("zoom", "Zoom", 0.5...2, 1, .times),
             .init("follow", "Follow", 0...1, 0.6),
             .init("weight", "Weight", 0.3...2, 1),
             .init("path", "Path", 0...1, 0.7),
             .init("names", "Names", 0...1, 1),
         ]
         case .nave: [
-            .init("speed", "Speed", 2...20, 7),
-            .init("eye", "Eye height", 0.2...3, 1.0),
+            .init("speed", "Speed", 2...20, 7, .count),
+            .init("eye", "Eye height", 0.2...3, 1.0, .metres),
             .init("haze", "Haze", 0...1, 0.45),
             .init("ribs", "Ribs", 0...1, 0.7),
             .init("floor", "Polish", 0...1, 0.45),
             .init("sway", "Camera sway", 0...1, 0.3),
         ]
         case .garden: [
-            .init("bars", "Bars per bed", 2...32, 8),
+            .init("bars", "Bars per bed", 2...32, 8, .count),
             .init("bloom", "Bloom size", 0.4...2, 1),
             .init("stems", "Stems", 0...1, 1),
             .init("wind", "Wind", 0...1, 0.4),

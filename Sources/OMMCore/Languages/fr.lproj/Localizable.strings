@@ -31,7 +31,6 @@
 "Live notes arrive on one track." = "Les notes jouées en direct arrivent sur une seule piste.";
 
 /* Library */
-"Open a file" = "Ouvrir un fichier";
 "Play live" = "Jouer en direct";
 "Pieces" = "Morceaux";
 "Prelude in C major" = "Prélude en do majeur";
@@ -314,6 +313,7 @@
 "Contrast" = "Contraste";
 
 /* Signals */
+"Signals" = "Signaux";
 "Drag a signal onto a value" = "Faites glisser un signal sur une valeur";
 "Drag to change" = "Faites glisser pour modifier";
 "Disconnect %@" = "Déconnecter %@";

@@ -14,6 +14,15 @@ import OMMGrand
         for hex in [palette.ground, palette.ink] { #expect(!["000000", "FFFFFF"].contains(hex)) }
     }
 
+    @Test(arguments: LookLibrary.palettes + [Palette("Own", ground: "888888", ground2: "888888", ink: "999999", accent: "FF0000", colors: ["FF0000"])]) func panelsStayReadable(palette: Palette) {
+        let panel = palette.panel, bar = Palette.over(Palette.over(panel.ground, palette.ink, 0.06), palette.ink, 0.08)
+        #expect(Palette.contrast(Palette.over(bar, palette.ink, panel.quiet), bar) >= 4.5)
+        #expect(Palette.contrast(Palette.over(bar, palette.ink, panel.mark), bar) >= 3)
+        // Most panels are the very colour of the picture.
+        #expect(panel.ground == palette.ground || Palette.contrast(palette.ink, palette.ground) < 7)
+        if palette.name != "Own" { #expect(Palette.contrast(Palette.over(palette.ground, palette.ink, panel.quietOverPicture), palette.ground) >= 4.5) }
+    }
+
     @Test func colourSpacesRoundTrip() {
         for hex in ["D24A2B", "1F1D1A", "EDEAE3", "3F7BE0", "7F7F7F"] {
             #expect(LinearColor(hex: hex).hex == hex)

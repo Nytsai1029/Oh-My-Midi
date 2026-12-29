@@ -33,7 +33,6 @@
 "Live notes arrive on one track." = "Live notes arrive on one track.";
 
 /* Library */
-"Open a file" = "Open a file";
 "Play live" = "Play live";
 "Pieces" = "Pieces";
 "Prelude in C major" = "Prelude in C major";
@@ -316,6 +315,7 @@
 "Contrast" = "Contrast";
 
 /* Signals */
+"Signals" = "Signals";
 "Drag a signal onto a value" = "Drag a signal onto a value";
 "Drag to change" = "Drag to change";
 "Disconnect %@" = "Disconnect %@";

@@ -66,6 +66,8 @@ enum AdjustTab: String, CaseIterable {
     /// Share of the piano's picture that is done, while one is being made.
     private(set) var developing: Double?
     private(set) var recents: [URL] = []
+    /// The file the piece came from, if it is one.
+    private(set) var songFile: URL?
     private(set) var banks = SoundBank.installed()
     private(set) var bank = SoundBank.system
     /// Files of the sounds added by hand, and of those taken off the list. Added ones on a disk that is away stay in here, but not among the `banks`.
@@ -200,6 +202,7 @@ enum AdjustTab: String, CaseIterable {
         case "mid", "midi", "kar", "rmi", "smf":
             do {
                 load(try MIDIFile.load(url))
+                songFile = url
                 remember(url)
             } catch { say(trName(error.localizedDescription)) }
         case "mp3", "wav", "m4a", "aif", "aiff", "flac", "caf":
@@ -231,6 +234,7 @@ enum AdjustTab: String, CaseIterable {
         pause()
         chapter += 1
         self.song = song
+        songFile = nil
         exportSettings.start = nil
         exportSettings.end = nil
         // Names that were typed belong to the piece before, also in the steps that undo leads back to.
@@ -284,7 +288,7 @@ enum AdjustTab: String, CaseIterable {
     }
 
     /// Self-tests must not change what the app remembers.
-    private static let remembers = ProcessInfo.processInfo.environment["OMM_INSPECT"] == nil
+    static let remembers = ProcessInfo.processInfo.environment["OMM_INSPECT"] == nil
 
     func choose(_ bank: SoundBank) {
         do {

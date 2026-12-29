@@ -31,7 +31,6 @@
 "Live notes arrive on one track." = "라이브 음은 한 트랙에 모입니다.";
 
 /* Library */
-"Open a file" = "파일 열기";
 "Play live" = "라이브 연주";
 "Pieces" = "곡";
 "Prelude in C major" = "전주곡 다장조";
@@ -314,6 +313,7 @@
 "Contrast" = "대비";
 
 /* Signals */
+"Signals" = "신호";
 "Drag a signal onto a value" = "신호를 값 위로 드래그하세요";
 "Drag to change" = "드래그하여 변경";
 "Disconnect %@" = "%@ 연결 해제";

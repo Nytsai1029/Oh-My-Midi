@@ -31,7 +31,6 @@
 "Live notes arrive on one track." = "現場演奏的音符都在同一條音軌上。";
 
 /* Library */
-"Open a file" = "打開檔案";
 "Play live" = "現場演奏";
 "Pieces" = "曲目";
 "Prelude in C major" = "C 大調前奏曲";
@@ -314,6 +313,7 @@
 "Contrast" = "對比度";
 
 /* Signals */
+"Signals" = "訊號";
 "Drag a signal onto a value" = "將訊號拖到數值上";
 "Drag to change" = "拖移以更改";
 "Disconnect %@" = "中斷%@";
