@@ -175,12 +175,10 @@ private struct LookCell: View {
                 }
                 .aspectRatio(1.6, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: Metric.corner))
+                .overlay { if isCurrent { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(theme.ink.opacity(0.9), lineWidth: 2) } }
                 .scaleEffect(hovers ? 1.03 : 1)
-                HStack(spacing: 4) {
-                    if isCurrent { Circle().fill(theme.accent).frame(width: 5, height: 5).transition(.scale) }
-                    Text(trName(look.name, in: "look")).font(.small).fontWeight(isCurrent ? .semibold : .regular).foregroundStyle(isCurrent ? theme.ink : theme.quiet).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .frame(height: 14)
+                Text(trName(look.name, in: "look")).font(.small).fontWeight(isCurrent ? .semibold : .regular).foregroundStyle(isCurrent ? theme.ink : theme.quiet).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(height: 14)
             }
             .contentShape(.rect)
         }
