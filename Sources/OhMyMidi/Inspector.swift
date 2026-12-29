@@ -115,7 +115,7 @@ enum Inspector {
             func list(_ menu: NSMenu, _ depth: Int) {
                 // Their items are filled in when they open.
                 menu.delegate?.menuNeedsUpdate?(menu); menu.update()
-                for item in menu.items where !item.isSeparatorItem { print(String(repeating: "  ", count: depth) + item.title); if let sub = item.submenu { list(sub, depth + 1) } }
+                for item in menu.items where !item.isHidden { print(String(repeating: "  ", count: depth) + (item.isSeparatorItem ? "—" : item.isSectionHeader ? "[\(item.title)]" : item.title)); if let sub = item.submenu { list(sub, depth + 1) } }
             }
             if let menu = NSApp.mainMenu { list(menu, 0) }
         case "code": model.edit { $0.shader = value.replacingOccurrences(of: "+", with: " ") }

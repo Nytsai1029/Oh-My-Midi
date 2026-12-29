@@ -15,7 +15,8 @@ struct AdjustPanel: View {
                         .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 14)
+            // Their words begin where the names of the parts do.
+            .padding(.horizontal, 6)
             .frame(height: Metric.topBar)
             switch model.tab {
             case .look: LookTab()
@@ -55,7 +56,6 @@ private struct LookTab: View {
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(model.looks) { look in LookCell(look: look) }
                 }
-                .padding(.horizontal, 8)
                 .padding(.top, 4)
                 .padding(.bottom, 8)
 
@@ -63,7 +63,6 @@ private struct LookTab: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: LookLibrary.palettes.count), spacing: 4) {
                         ForEach(LookLibrary.palettes) { palette in PaletteCell(palette: palette) }
                     }
-                    .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     HStack(spacing: 8) {
                         well(tr("Ground"), \.ground)
@@ -71,7 +70,6 @@ private struct LookTab: View {
                         well(tr("Ink"), \.ink)
                         well(tr("Accent"), \.accent)
                     }
-                    .padding(.horizontal, 8)
                     .padding(.bottom, 8)
                     MenuRow(name: tr("Colour follows"), options: ColorMapping.allCases.map { tr($0.name) }, selection: Binding(
                         get: { ColorMapping.allCases.firstIndex(of: model.look.mapping) ?? 0 },
@@ -313,7 +311,7 @@ private struct ShapeTab: View {
                          live: patches.isEmpty ? nil : { [look = model.look] in look.resolved(spec, $0) },
                          isTarget: target == key)
                 .background { GeometryReader { Color.clear.preference(key: RowFrames.self, value: [key: $0.frame(in: .named("shape"))]) } }
-                ForEach(patches) { PatchRow(patch: $0) }
+                ForEach(patches) { PatchRow(patch: $0).belongsAbove() }
             }
         }
     }
@@ -362,12 +360,16 @@ private struct CameraSection: View {
                             .accessibilityValue("\(Int(share * 100))%")
                     }
                 }
-            row(tr("Position X"), \.x, camera.nearXs, Readout(unit: " m", digits: 2))
-            row(tr("Position Y"), \.y, camera.nearYs, Readout(unit: " m", digits: 2))
-            row(tr("Height"), \.z, PianoCamera.zs, Readout(unit: " m", digits: 2))
-            row(tr("Turn"), \.turn, PianoCamera.turns, Readout(unit: "°", digits: 0))
-            row(tr("Tilt"), \.tilt, PianoCamera.tilts, Readout(unit: "°", digits: 0))
-            row(tr("Distance"), \.distance, PianoCamera.distances, Readout(unit: " m", digits: 1))
+            // The numbers of that place.
+            Group {
+                row(tr("Position X"), \.x, camera.nearXs, Readout(unit: " m", digits: 2))
+                row(tr("Position Y"), \.y, camera.nearYs, Readout(unit: " m", digits: 2))
+                row(tr("Height"), \.z, PianoCamera.zs, Readout(unit: " m", digits: 2))
+                row(tr("Turn"), \.turn, PianoCamera.turns, Readout(unit: "°", digits: 0))
+                row(tr("Tilt"), \.tilt, PianoCamera.tilts, Readout(unit: "°", digits: 0))
+                row(tr("Distance"), \.distance, PianoCamera.distances, Readout(unit: " m", digits: 1))
+            }
+            .belongsAbove()
             SwitchRow(name: tr("Lid"), isOn: Binding(get: { model.look.hasLid }, set: { model.setLid($0) }))
         }
         .animation(.settle, value: model.developing)
@@ -419,6 +421,7 @@ private struct PatchRow: View {
         .foregroundStyle(theme.quiet)
         .padding(.leading, 8)
         .frame(height: 24)
+        .settingBar()
     }
 
     private func change(_ body: (inout Patch) -> Void) {
@@ -437,14 +440,14 @@ private struct SignalDock: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation(.quick) { isFolded.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Text(tr("Signals")).font(.heading).foregroundStyle(theme.ink)
+                    Text(tr("Signals")).font(.section).foregroundStyle(theme.ink)
                     Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.quiet).rotationEffect(.degrees(isFolded ? 180 : 0))
                     Spacer(minLength: 8)
                     if !isFolded { Text(tr("Drag a signal onto a value")).font(.small).foregroundStyle(theme.quiet).lineLimit(1) }
                 }
-                .padding(.horizontal, 8).frame(height: Metric.row)
+                .frame(height: Metric.row).contentShape(.rect)
             }
-            .buttonStyle(.list())
+            .buttonStyle(.plain)
             .help(tr("Drag a signal onto a value"))
             .accessibilityValue(tr(isFolded ? "Folded" : "Open", in: "section"))
             if !isFolded {
@@ -520,6 +523,7 @@ private struct WordsTab: View {
 
     var body: some View {
         TabBody {
+            // Level with the first heading of the other tabs.
             VStack(spacing: 2) {
                 ForEach(model.look.words) { item in
                     WordHeader(name: Self.name(item.kind), item: item, isOpen: model.openWord == item.kind) {
@@ -533,6 +537,7 @@ private struct WordsTab: View {
                     if item.isOn, model.openWord == item.kind { details(item) }
                 }
             }
+            .padding(.top, 6)
         }
     }
 
@@ -549,7 +554,7 @@ private struct WordsTab: View {
             if isText {
                 FontRow(name: tr("Font"), item: item) { family, face in change(item.kind) { $0.family = family; $0.face = face } }
             } else {
-                Segments(options: [tr("Realistic"), tr("Symbol")], selection: Binding(get: { item.isSymbol ? 1 : 0 }, set: { index in change(item.kind) { $0.isSymbol = index == 1 } }), fills: true)
+                Segments(options: [tr("Realistic"), tr("Symbol")], selection: Binding(get: { item.isSymbol ? 1 : 0 }, set: { index in change(item.kind) { $0.isSymbol = index == 1 } }), fills: true).settingBar()
             }
             ValueRow(name: tr("Size"), range: 0.01...0.25, standard: standard(item).size, value: binding(item.kind, \.size), readout: Readout(scale: 1000, digits: 0))
             if isText {
@@ -569,12 +574,14 @@ private struct WordsTab: View {
                         .frame(width: 28, height: Metric.row)
                 }
                 .frame(height: Metric.row)
+                .settingBar()
             }
             HStack(alignment: .top, spacing: 8) {
                 Text(tr("Place")).font(.body13).foregroundStyle(theme.quiet).padding(.leading, 8).frame(height: Metric.row)
                 Spacer(minLength: 0)
                 PlacePicker(x: item.x, y: item.y) { x, y in withAnimation(.settle) { change(item.kind) { $0.x = x; $0.y = y } } }
             }
+            .settingBar()
             .help(tr("Drag words in the picture to place them."))
             if isText {
                 SwitchRow(name: tr("Italic"), isOn: binding(item.kind, \.isItalic))
@@ -620,7 +627,7 @@ private struct WordHeader: View {
         HStack(spacing: 0) {
             Button { item.isOn ? open() : toggle() } label: {
                 HStack(spacing: 6) {
-                    Text(name).font(item.isOn ? .heading : .body13).foregroundStyle(item.isOn ? theme.ink : theme.quiet)
+                    Text(name).font(.section).foregroundStyle(item.isOn || hovers ? theme.ink : theme.quiet)
                     if item.isOn {
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.quiet).rotationEffect(.degrees(isOpen ? 0 : -90))
                     }
@@ -629,13 +636,12 @@ private struct WordHeader: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            Button(action: toggle) { SwitchMark(isOn: item.isOn).contentShape(.rect) }
+            Button(action: toggle) { SwitchMark(isOn: item.isOn, isMain: true).contentShape(.rect) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(name).accessibilityAddTraits(.isToggle).accessibilityValue(tr(item.isOn ? "On" : "Off"))
         }
-        .padding(.horizontal, 8)
-        .frame(height: Metric.row)
-        .background(theme.ink.opacity(hovers ? 0.06 : 0), in: .rect(cornerRadius: Metric.corner))
+        .padding(.trailing, 8)
+        .frame(height: 32)
         .onHover { hovers = $0 }
     }
 }

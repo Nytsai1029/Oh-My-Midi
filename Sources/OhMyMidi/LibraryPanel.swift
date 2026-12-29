@@ -59,7 +59,7 @@ struct LibraryPanel: View {
                         Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
                             .contextMenu { if bank != .system { Button(tr("Delete")) { model.remove(bank) } } }
                     }
-                    if model.bank != .system { SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll) }
+                    if model.bank != .system { SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll).belongsAbove() }
                 }
                 VStack(spacing: 2) {
                     ValueRow(name: tr("Volume", in: "sound"), range: 0...1, standard: 1, value: $model.volume, readout: Readout(scale: 100, digits: 0))

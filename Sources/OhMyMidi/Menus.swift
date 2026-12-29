@@ -45,11 +45,12 @@ struct MenuCommands: Commands {
         }
         CommandGroup(before: .toolbar) {
             Button(tr("Library"), systemImage: "sidebar.left") { model.showsLibrary.toggle() }.keyboardShortcut("b")
-            ForEach(Array(AdjustTab.allCases.enumerated()), id: \.element) { index, tab in
-                Button(tr(tab.rawValue), systemImage: tab.symbol) { model.show(tab) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
-            }
             Button(model.panel == nil ? tr("Show Panel") : tr("Hide Panel"), systemImage: "sidebar.right") { model.panel = model.panel == nil ? .adjust : nil }.keyboardShortcut("i")
-            Divider()
+            Section(tr("Adjust")) {
+                ForEach(Array(AdjustTab.allCases.enumerated()), id: \.element) { index, tab in
+                    Button(tr(tab.rawValue), systemImage: tab.symbol) { model.show(tab) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .option])
+                }
+            }
         }
         CommandMenu(tr("Playback")) {
             Button(tr(model.isPlaying ? "Pause" : "Play"), systemImage: model.isPlaying ? "pause.fill" : "play.fill") { model.togglePlay() }.keyboardShortcut("p")
@@ -65,20 +66,22 @@ struct MenuCommands: Commands {
                 Text(tr("Piano Roll")).tag(Mode.roll).keyboardShortcut("1")
                 Text(tr("Stage")).tag(Mode.stage).keyboardShortcut("2")
             }
-            .pickerStyle(.inline).labelsHidden()
-            Divider()
-            LooksMenu(model: model)
-            Button(tr("Next")) { model.step(1) }.keyboardShortcut("]")
-            Button(tr("Previous")) { model.step(-1) }.keyboardShortcut("[")
-            Button(tr("Surprise Me"), systemImage: "dice") { model.surprise() }.keyboardShortcut("d")
-            Divider()
-            ColourMenu(model: model)
-            if model.look.scene.isReal { CameraMenu(model: model) }
-            Divider()
-            Button(tr("Save Look"), systemImage: "square.and.arrow.down") { model.saveLook() }.keyboardShortcut("s")
-            Button(tr("Share Look…"), systemImage: "square.and.arrow.up.on.square") { model.shareLook() }
-            Divider()
-            Button(tr("Background Picture…"), systemImage: "photo") { model.chooseBackdrop() }.disabled(model.look.scene == .lab)
+            .pickerStyle(.inline)
+            Section {
+                LooksMenu(model: model)
+                Button(tr("Next Look"), systemImage: "chevron.right") { model.step(1) }.keyboardShortcut("]")
+                Button(tr("Previous Look"), systemImage: "chevron.left") { model.step(-1) }.keyboardShortcut("[")
+                Button(tr("Surprise Me"), systemImage: "dice") { model.surprise() }.keyboardShortcut("d")
+            }
+            Section(tr("Adjust")) {
+                ColourMenu(model: model)
+                Button(tr("Background Picture…"), systemImage: "photo") { model.chooseBackdrop() }.disabled(model.look.scene == .lab)
+                if model.look.scene.isReal { CameraMenu(model: model) }
+            }
+            Section {
+                Button(tr("Save Look"), systemImage: "square.and.arrow.down") { model.saveLook() }.keyboardShortcut("s")
+                Button(tr("Share Look…"), systemImage: "square.and.arrow.up.on.square") { model.shareLook() }
+            }
         }
     }
 }
@@ -91,12 +94,14 @@ struct PictureMenu: View {
         if !model.isLive { Button(tr(model.isPlaying ? "Pause" : "Play"), systemImage: model.isPlaying ? "pause.fill" : "play.fill") { model.togglePlay() } }
         Divider()
         LooksMenu(model: model)
-        ColourMenu(model: model)
-        if model.look.scene.isReal { CameraMenu(model: model) }
         Button(tr("Surprise Me"), systemImage: "dice") { model.surprise() }
         Divider()
-        Button(model.panel == .adjust ? tr("Hide Panel") : tr("Show Panel"), systemImage: "sidebar.right") { model.panel = model.panel == .adjust ? nil : .adjust }
+        ColourMenu(model: model)
+        if model.look.scene.isReal { CameraMenu(model: model) }
+        Divider()
         Button(tr("Save Frame…"), systemImage: "photo") { model.saveFrame() }
+        Divider()
+        Button(model.panel == .adjust ? tr("Hide Panel") : tr("Show Panel"), systemImage: "sidebar.right") { model.panel = model.panel == .adjust ? nil : .adjust }
         Button(tr(model.isPresenting ? "Leave Full Screen" : "Full Screen"), systemImage: "arrow.up.left.and.arrow.down.right") { NSApp.mainWindow?.toggleFullScreen(nil) }
     }
 }

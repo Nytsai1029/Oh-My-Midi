@@ -53,7 +53,6 @@ struct ExportPanel: View {
                 Text(tr("about %@", settings.bytes(seconds: range.upperBound - range.lowerBound).formatted(.byteCount(style: .file))))
             }
             .font(.small).monospacedDigit().foregroundStyle(theme.quiet)
-            .padding(.horizontal, 8)
             .accessibilityElement(children: .combine)
         }
         .padding(.bottom, 8)

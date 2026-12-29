@@ -58,7 +58,7 @@ extension Color {
     }
 }
 
-/// 8 pt grid, one corner radius, three type sizes.
+/// 8 pt grid, one corner radius, few type sizes.
 enum Metric {
     /// Every line of a panel.
     static let row: CGFloat = 28
@@ -73,6 +73,21 @@ extension Font {
     static let body13 = Font.system(size: 13)
     static let small = Font.system(size: 11)
     static let heading = Font.system(size: 13, weight: .semibold)
+    /// Names of the parts of a panel, a step above the settings in them.
+    static let section = Font.system(size: 15, weight: .semibold)
+}
+
+// Three levels, told apart by size, by shape and by where they begin: a part's name is bare text at the edge,
+// its settings are bars, and what belongs to a single setting is indented below it.
+extension View {
+    /// A setting's bar.
+    func settingBar() -> some View { modifier(SettingBar()) }
+    /// Belongs to the line above it.
+    func belongsAbove() -> some View { padding(.leading, 16) }
+}
+private struct SettingBar: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View { content.background(theme.wash, in: .rect(cornerRadius: Metric.corner)) }
 }
 
 extension Animation {

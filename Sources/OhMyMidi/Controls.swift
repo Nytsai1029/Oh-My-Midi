@@ -150,11 +150,13 @@ struct ChoiceRow: View {
                 Spacer(minLength: 8)
                 Segments(options: options, selection: $selection)
             }
+            .settingBar()
             if options.count < 5 {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(.body13).foregroundStyle(theme.quiet).lineLimit(1).padding(.leading, 8).frame(height: 24)
                     Segments(options: options, selection: $selection, fills: true)
                 }
+                .settingBar()
             }
             MenuRow(name: name, options: options, selection: $selection)
         }
@@ -163,6 +165,7 @@ struct ChoiceRow: View {
     }
 }
 
+/// Options side by side. They have no ground of their own, but lie on the bar of the setting they belong to.
 struct Segments: View {
     let options: [String]
     @Binding var selection: Int
@@ -184,7 +187,6 @@ struct Segments: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .background(theme.wash, in: .rect(cornerRadius: Metric.corner))
         .animation(.quick, value: selection)
     }
 }
@@ -240,6 +242,7 @@ struct SwitchRow: View {
             }
             .padding(.horizontal, 8)
             .frame(height: Metric.row)
+            .settingBar()
         }
         .buttonStyle(.list())
         .accessibilityAddTraits(.isToggle)
@@ -249,9 +252,11 @@ struct SwitchRow: View {
 
 struct SwitchMark: View {
     let isOn: Bool
+    /// Larger where it stands for a whole part rather than for one setting.
+    var isMain = false
     @Environment(\.theme) private var theme
     var body: some View {
-        Capsule().fill(isOn ? theme.ink : theme.faint).frame(width: 26, height: 16)
+        Capsule().fill(isOn ? theme.ink : theme.faint).frame(width: isMain ? 30 : 24, height: isMain ? 18 : 14)
             .overlay(alignment: isOn ? .trailing : .leading) { Circle().fill(isOn ? theme.ground : theme.ink.opacity(0.6)).padding(3) }
     }
 }
@@ -280,7 +285,7 @@ struct PanelSection<Content: View>: View {
             HStack(spacing: 6) {
                 Button { withAnimation(.quick) { isFolded.toggle() } } label: {
                     HStack(spacing: 6) {
-                        Text(title).font(.heading).foregroundStyle(theme.ink)
+                        Text(title).font(.section).foregroundStyle(theme.ink)
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(theme.quiet)
                             .rotationEffect(.degrees(isFolded ? -90 : 0)).opacity(hovers || isFolded ? 1 : 0.6)
                         Spacer(minLength: 0)
@@ -299,12 +304,11 @@ struct PanelSection<Content: View>: View {
                     .accessibilityLabel(tr("Put these back"))
                 }
             }
-            .padding(.leading, 8)
             .frame(height: Metric.row)
             .onHover { hovers = $0 }
             if !isFolded { content }
         }
-        .padding(.top, 8).padding(.bottom, 12)
+        .padding(.top, 8).padding(.bottom, 16)
     }
 }
 
@@ -319,7 +323,7 @@ struct GroupLabel: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Text(text).font(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
+            Text(text).font(.section).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if let add {
                 Button(action: add) {
@@ -331,7 +335,7 @@ struct GroupLabel: View {
                 .accessibilityLabel(hint)
             }
         }
-        .padding(.leading, 8).padding(.trailing, 2)
+        .padding(.trailing, 2)
         .frame(height: Metric.row)
         .contentShape(.rect)
         .onHover { hovers = $0 }
@@ -525,7 +529,6 @@ struct PlacePicker: View {
             }
         }
         .fixedSize()
-        .background(theme.wash, in: .rect(cornerRadius: Metric.corner))
         .animation(.quick, value: x)
         .animation(.quick, value: y)
         .accessibilityElement(children: .contain)
