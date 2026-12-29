@@ -9,6 +9,7 @@ struct ExportSettings: Codable, Equatable {
     enum Shape: String, CaseIterable, Codable { case wide = "16:9", tall = "9:16", portrait = "4:5", square = "1:1" }
     enum Codec: String, CaseIterable, Codable { case hevc = "HEVC", h264 = "H.264", prores = "ProRes 4444"
         var name: String { self == .prores ? "ProRes" : rawValue }
+        var carriesTransparency: Bool { self != .h264 }
     }
     enum Quality: String, CaseIterable, Codable { case small = "Small", standard = "Standard", high = "High" }
     var shape = Shape.wide
@@ -18,7 +19,7 @@ struct ExportSettings: Codable, Equatable {
     /// Only for the compressed formats.
     var quality = Quality.standard
     var hasSound = true
-    /// Leaves the background out. Only ProRes 4444 can carry it.
+    /// Leaves the background out.
     var isTransparent = false
     var usesLoop = false
     /// Where in the piece it begins and ends. Nil for the very beginning and the end of the last sound.
@@ -35,7 +36,8 @@ struct ExportSettings: Codable, Equatable {
         case .square: (lines, lines)
         }
     }
-    var fileType: AVFileType { codec == .prores ? .mov : .mp4 }
+    /// HEVC with transparency is only defined for QuickTime movies.
+    var fileType: AVFileType { codec == .prores || isTransparent ? .mov : .mp4 }
 
     /// Average for the compressed formats, typical for ProRes.
     var bitsPerSecond: Double {
@@ -129,7 +131,7 @@ struct ExportSettings: Codable, Equatable {
         switch job.settings.codec {
         case .prores: settings[AVVideoCodecKey] = AVVideoCodecType.proRes4444
         case .hevc, .h264:
-            settings[AVVideoCodecKey] = job.settings.codec == .hevc ? AVVideoCodecType.hevc : .h264
+            settings[AVVideoCodecKey] = job.settings.codec == .h264 ? AVVideoCodecType.h264 : job.settings.isTransparent ? .hevcWithAlpha : .hevc
             settings[AVVideoCompressionPropertiesKey] = [AVVideoAverageBitRateKey: Int(job.settings.bitsPerSecond), AVVideoExpectedSourceFrameRateKey: fps]
         }
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
@@ -219,13 +221,15 @@ struct ExportSettings: Codable, Equatable {
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
                 var image: CVMetalTexture?
                 guard let buffer else { throw CocoaError(.fileWriteUnknown) }
+                // Colours are already weakened by their transparency. Editors that are not told would do it again and leave dark edges.
+                if job.settings.isTransparent { CVBufferSetAttachment(buffer, kCVImageBufferAlphaChannelModeKey, kCVImageBufferAlphaChannelMode_PremultipliedAlpha, .shouldPropagate) }
                 CVMetalTextureCacheCreateTextureFromImage(nil, cache, buffer, nil, .bgra8Unorm, width, height, 0, &image)
                 guard let image, let texture = CVMetalTextureGetTexture(image), let commands = gpu.queue.makeCommandBuffer() else { throw CocoaError(.fileWriteUnknown) }
 
                 let time = job.range.lowerBound + Double(index) / Double(fps)
                 var frame = FrameInput(field: field, look: job.look, time: time, dt: 1 / Double(fps), wall: Double(index) / Double(fps))
                 frame.scale = Float(min(width, height)) / 900
-                frame.transparent = job.settings.isTransparent && job.settings.codec == .prores
+                frame.transparent = job.settings.isTransparent && job.settings.codec.carriesTransparency
                 frame.title = job.song.shownTitle
                 frame.composer = job.song.shownComposer
                 frame.lyric = lyrics.last { $0.start <= time && time < $0.end }

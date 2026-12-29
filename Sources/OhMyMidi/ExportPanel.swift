@@ -76,14 +76,16 @@ struct ExportPanel: View {
         PanelSection(tr("File"), key: "exportFile") {
             choice(tr("Format"), ExportSettings.Codec.allCases.map(\.name), ExportSettings.Codec.allCases.firstIndex(of: settings.codec)!) {
                 model.exportSettings.codec = ExportSettings.Codec.allCases[$0]
-                if settings.codec != .prores { model.exportSettings.isTransparent = false }
+                if !settings.codec.carriesTransparency { model.exportSettings.isTransparent = false }
             }
             if settings.codec != .prores {
                 choice(tr("Quality"), ExportSettings.Quality.allCases.map { tr($0.rawValue, in: "export") }, ExportSettings.Quality.allCases.firstIndex(of: settings.quality)!) { model.exportSettings.quality = ExportSettings.Quality.allCases[$0] }
             }
             SwitchRow(name: tr("Sound"), isOn: $model.exportSettings.hasSound)
-            // Only ProRes can carry it.
-            SwitchRow(name: tr("Transparent background"), isOn: Binding(get: { settings.isTransparent }, set: { model.exportSettings.isTransparent = $0; if $0 { model.exportSettings.codec = .prores } }))
+            SwitchRow(name: tr("Transparent background"), isOn: Binding(get: { settings.isTransparent }, set: {
+                model.exportSettings.isTransparent = $0
+                if $0, !settings.codec.carriesTransparency { model.exportSettings.codec = .hevc }
+            }))
         }
     }
 
@@ -147,7 +149,7 @@ struct ExportPanel: View {
 
 
     private func exportMovie() {
-        guard let url = model.destination(settings.codec == .prores ? .quickTimeMovie : .mpeg4Movie) else { return }
+        guard let url = model.destination(settings.fileType == .mov ? .quickTimeMovie : .mpeg4Movie) else { return }
         model.pause()
         model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, fontForAll: model.fontForAll, room: model.room,
                                    recording: model.recording, recordingStart: model.recordingStart, range: range, settings: settings, url: url))

@@ -124,13 +124,15 @@ enum Inspector {
             if value == "stop" { model.exporter.cancel(); return }
             let start = max(0, model.clock.time)
             // "bad" aims at a folder nobody may write to.
-            let url = value == "bad" ? URL(fileURLWithPath: "/System/inside.mp4") : folder.appending(path: "inside.mp4")
+            var url = value == "bad" ? URL(fileURLWithPath: "/System/inside.mp4") : folder.appending(path: "inside.mp4")
             var settings = model.exportSettings
             settings.lines = 1080
+            if settings.fileType == .mov, value != "bad" { url = folder.appending(path: "inside.mov") }
             model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, recording: model.recording, recordingStart: model.recordingStart,
                                        range: value == "part" ? model.exportRange : start...(start + (Double(value) ?? 3)), settings: settings, url: url))
         case "shape": if let shape = ExportSettings.Shape(rawValue: value.replacing("x", with: ":")) { model.exportSettings.shape = shape }
-        case "transparent": model.exportSettings.isTransparent = true; model.exportSettings.codec = .prores
+        case "transparent": model.exportSettings.isTransparent = true
+        case "codec": if let codec = ExportSettings.Codec.allCases.first(where: { $0.name == value }) { model.exportSettings.codec = codec }
         case "part": // from+to, in seconds
             let ends = value.split(separator: "+").compactMap { Double($0) }
             if ends.count == 2 { model.exportSettings.start = ends[0]; model.exportSettings.end = ends[1] }

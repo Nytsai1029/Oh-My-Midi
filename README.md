@@ -50,7 +50,7 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 - Drop a recording of the piece on the window to hear it in place of the synth. The app finds where it begins by comparing it with the notes, and exports it with the picture.
 - **Play live** listens to connected MIDI keyboards and to the Mac's own keys, names the chords you hold, and appears in other apps as a MIDI destination called "Oh My Midi". Takes are saved as MIDI files in `Music/Oh My Midi`, pedal included, and can be replayed or exported.
 - Composes short original pieces on request.
-- Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, wide, tall or square, as a whole or in part. The panel shows the picture in the chosen format, and the background can be left out.
+- Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, wide, tall or square, as a whole or in part. The panel shows the picture in the chosen format. HEVC and ProRes films and PNG frames can leave the background out, to lie over other footage.
 
 ## Languages
 
