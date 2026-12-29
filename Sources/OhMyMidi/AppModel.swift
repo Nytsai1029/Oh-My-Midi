@@ -68,9 +68,12 @@ enum AdjustTab: String, CaseIterable {
     private(set) var recents: [URL] = []
     private(set) var banks = SoundBank.installed()
     private(set) var bank = SoundBank.system
-    /// Files of the sounds added by hand. Those on a disk that is away stay in here, but not among the `banks`.
+    /// Files of the sounds added by hand, and of those taken off the list. Added ones on a disk that is away stay in here, but not among the `banks`.
     private var addedSounds = UserDefaults.standard.stringArray(forKey: "sounds") ?? [] {
         didSet { if Self.remembers { UserDefaults.standard.set(addedSounds, forKey: "sounds") } }
+    }
+    private var removedSounds = UserDefaults.standard.stringArray(forKey: "removedSounds") ?? [] {
+        didSet { if Self.remembers { UserDefaults.standard.set(removedSounds, forKey: "removedSounds") } }
     }
     private(set) var recordingName: String?
     var recordingStart = 0.0 { didSet { player.recordingStart = recordingStart; player.ending = ending } }
@@ -139,7 +142,8 @@ enum AdjustTab: String, CaseIterable {
         if let data = UserDefaults.standard.data(forKey: "export"), let saved = try? JSONDecoder().decode(ExportSettings.self, from: data) { exportSettings = saved }
         recents = (UserDefaults.standard.stringArray(forKey: "recents") ?? []).map(URL.init(fileURLWithPath:))
             .filter { FileManager.default.fileExists(atPath: $0.path) }
-        banks += SoundBank.found(in: addedSounds.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) })
+        banks.removeAll { removedSounds.contains($0.url.path) }
+        banks += SoundBank.found(in: addedSounds.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }).filter { !banks.contains($0) }
         if let path = UserDefaults.standard.string(forKey: "bank"), let saved = banks.first(where: { $0.url.path == path }) { choose(saved) }
     }
 
@@ -250,8 +254,6 @@ enum AdjustTab: String, CaseIterable {
         if autoplay { play() }
     }
 
-    func compose(_ mood: Mood) { load(Composer.compose(seed: UInt64.random(in: 1...9_999_999), mood: mood)) }
-
     /// Finds where in the piece a recording begins.
     private func lineUp(_ url: URL) {
         recordingStart = 0
@@ -308,18 +310,18 @@ enum AdjustTab: String, CaseIterable {
         let new = found.filter { !banks.contains($0) }
         banks += new
         addedSounds += new.map(\.url.path)
+        removedSounds.removeAll(where: addedSounds.contains)
         if found.count > 1 { say(tr("SoundFonts added: %@", "\(new.count)")); return }
         choose(first)
         // One that cannot be played is not worth listing.
         if bank != first { remove(first) }
     }
-    func isAdded(_ bank: SoundBank) -> Bool { addedSounds.contains(bank.url.path) }
-    /// Takes a sound added by hand off the list. Its file stays.
+    /// Takes a sound off the list. Its file stays.
     func remove(_ bank: SoundBank) {
-        guard isAdded(bank) else { return }
         if self.bank == bank { choose(.system) }
         banks.removeAll { $0 == bank }
         addedSounds.removeAll { $0 == bank.url.path }
+        removedSounds.append(bank.url.path)
     }
     func addSoundsPanel() {
         let panel = NSOpenPanel()
@@ -341,6 +343,11 @@ enum AdjustTab: String, CaseIterable {
 
     func show(_ tab: AdjustTab) { self.tab = tab; panel = .adjust }
 
+    /// Takes a piece off the recent ones. Its file stays.
+    func forget(_ url: URL) {
+        recents.removeAll { $0 == url }
+        if Self.remembers { UserDefaults.standard.set(recents.map(\.path), forKey: "recents") }
+    }
     func clearRecents() {
         recents = []
         if Self.remembers { UserDefaults.standard.removeObject(forKey: "recents") }

@@ -305,14 +305,34 @@ struct PanelSection<Content: View>: View {
     }
 }
 
-/// Titles a list.
+/// Titles a list. The button that adds to it shows while the pointer is on the title.
 struct GroupLabel: View {
     let text: String
+    let hint: String
+    let add: (() -> Void)?
     @Environment(\.theme) private var theme
-    init(_ text: String) { self.text = text }
+    @State private var hovers = false
+    init(_ text: String, hint: String = "", add: (() -> Void)? = nil) { self.text = text; self.hint = hint; self.add = add }
+
     var body: some View {
-        Text(text).font(.heading).foregroundStyle(theme.ink).padding(.horizontal, 8).padding(.top, 24).frame(height: 24 + Metric.row, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+        HStack(spacing: 0) {
+            Text(text).font(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if let add {
+                Button(action: add) {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.ink).frame(width: 24, height: 24).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .opacity(hovers ? 1 : 0)
+                .help(hint)
+                .accessibilityLabel(hint)
+            }
+        }
+        .padding(.leading, 8).padding(.trailing, 2)
+        .frame(height: Metric.row)
+        .contentShape(.rect)
+        .onHover { hovers = $0 }
+        .padding(.top, 24)
     }
 }
 

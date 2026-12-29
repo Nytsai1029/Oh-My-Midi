@@ -41,11 +41,6 @@
 "Canon in D" = "Canon in D";
 "J. Pachelbel, arranged" = "J. Pachelbel, arranged";
 "Composed by Oh My Midi" = "Composed by Oh My Midi";
-"Compose a new one" = "Compose a new one";
-"Voyage" = "Voyage";
-"Nocturne" = "Nocturne";
-"Procession" = "Procession";
-"Carousel" = "Carousel";
 "Recent" = "Recent";
 "Sound" = "Sound";
 "Use the synth instead" = "Use the synth instead";
@@ -54,8 +49,7 @@
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "“%@” does not seem to match the notes. Set where it starts under Sound.";
 "Use it for every part" = "Use it for every part";
 "Add SoundFonts…" = "Add SoundFonts…";
-"Files, or folders that hold some" = "Files, or folders that hold some";
-"Remove from List" = "Remove from List";
+"Add SoundFonts from files or folders" = "Add SoundFonts from files or folders";
 
 /* Export */
 "export:Shape" = "Shape";
@@ -363,7 +357,6 @@
 "Language" = "Language";
 "Same as the Mac" = "Same as the Mac";
 "Open…" = "Open…";
-"Compose" = "Compose";
 "Play Live" = "Play Live";
 "Save Look" = "Save Look";
 "Share Look…" = "Share Look…";

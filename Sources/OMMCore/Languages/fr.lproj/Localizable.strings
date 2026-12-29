@@ -39,11 +39,6 @@
 "Canon in D" = "Canon en ré majeur";
 "J. Pachelbel, arranged" = "J. Pachelbel, arrangement";
 "Composed by Oh My Midi" = "Composé par Oh My Midi";
-"Compose a new one" = "Composer un nouveau morceau";
-"Voyage" = "Voyage";
-"Nocturne" = "Nocturne";
-"Procession" = "Procession";
-"Carousel" = "Carrousel";
 "Recent" = "Récents";
 "Sound" = "Son";
 "Use the synth instead" = "Utiliser le synthé";
@@ -52,8 +47,7 @@
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "« %@ » ne semble pas correspondre aux notes. Réglez son début sous « Son ».";
 "Use it for every part" = "L’utiliser pour toutes les parties";
 "Add SoundFonts…" = "Ajouter des SoundFonts…";
-"Files, or folders that hold some" = "Des fichiers, ou des dossiers qui en contiennent";
-"Remove from List" = "Retirer de la liste";
+"Add SoundFonts from files or folders" = "Ajouter des SoundFonts depuis des fichiers ou des dossiers";
 
 /* Export */
 "export:Shape" = "Format d’image";
@@ -361,7 +355,6 @@
 "Language" = "Langue";
 "Same as the Mac" = "Comme sur le Mac";
 "Open…" = "Ouvrir…";
-"Compose" = "Composer";
 "Play Live" = "Jouer en direct";
 "Save Look" = "Enregistrer le style";
 "Share Look…" = "Partager le style…";

@@ -41,7 +41,7 @@ import Testing
                 for option in spec.options { #expect(has(option, kind.rawValue), "\(option)") }
             }
         }
-        for name in ColorMapping.allCases.map(\.name) + Mood.allCases.map(\.name) + WordItem.Face.allCases.map({ $0.rawValue.capitalized }) { #expect(has(name), "\(name)") }
+        for name in ColorMapping.allCases.map(\.name) + WordItem.Face.allCases.map({ $0.rawValue.capitalized }) { #expect(has(name), "\(name)") }
         for name in LookLibrary.builtIn.map(\.name) + LookLibrary.palettes.map(\.name) { #expect(has(name, "look"), "\(name)") }
         for name in PianoCamera.places.map(\.name) { #expect(has(name, "camera"), "\(name)") }
         for name in Signal.allCases.map(\.name) { #expect(has(name, "signal"), "\(name)") }
@@ -65,7 +65,7 @@ import Testing
 
     /// Texts no one shows any more should not be left for translators.
     @Test func hasNoLeftovers() {
-        // Moods and typefaces take their names from their cases.
+        // Typefaces take their names from their cases.
         let words = Set(Self.sources.matches(of: #/\w+/#).map { $0.0.capitalized })
         for key in Self.english.keys {
             let plain = key.contains(#/:\S/#) ? String(key.split(separator: ":", maxSplits: 1)[1]) : key

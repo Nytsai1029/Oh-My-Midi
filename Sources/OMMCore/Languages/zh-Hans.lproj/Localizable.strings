@@ -39,11 +39,6 @@
 "Canon in D" = "D 大调卡农";
 "J. Pachelbel, arranged" = "J. Pachelbel，改编";
 "Composed by Oh My Midi" = "由 Oh My Midi 作曲";
-"Compose a new one" = "创作新曲";
-"Voyage" = "远航";
-"Nocturne" = "夜曲";
-"Procession" = "行列";
-"Carousel" = "旋转木马";
 "Recent" = "最近打开";
 "Sound" = "声音";
 "Use the synth instead" = "改用合成器";
@@ -52,8 +47,7 @@
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "“%@”似乎与音符不符。可在“声音”中设置起始位置。";
 "Use it for every part" = "用于所有声部";
 "Add SoundFonts…" = "添加 SoundFont…";
-"Files, or folders that hold some" = "可以选文件，也可以选装有它们的文件夹";
-"Remove from List" = "从列表中移除";
+"Add SoundFonts from files or folders" = "从文件或文件夹添加 SoundFont";
 
 /* Export */
 "export:Shape" = "画面比例";
@@ -361,7 +355,6 @@
 "Language" = "语言";
 "Same as the Mac" = "与 Mac 相同";
 "Open…" = "打开…";
-"Compose" = "作曲";
 "Play Live" = "现场演奏";
 "Save Look" = "保存外观";
 "Share Look…" = "分享外观…";

@@ -13,10 +13,8 @@ public struct SeededRandom: RandomNumberGenerator, Sendable {
     public mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
 }
 
-public enum Mood: String, CaseIterable, Sendable, Identifiable {
+public enum Mood: String, CaseIterable, Sendable {
     case voyage, nocturne, procession, carousel
-    public var id: String { rawValue }
-    public var name: String { rawValue.capitalized }
 }
 
 public enum Composer {

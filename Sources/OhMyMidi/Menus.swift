@@ -26,7 +26,6 @@ struct MenuCommands: Commands {
                 if !model.recents.isEmpty { Divider() }
                 Button(tr("Clear Menu")) { model.clearRecents() }.disabled(model.recents.isEmpty)
             }
-            Menu(tr("Compose"), systemImage: "wand.and.sparkles") { ForEach(Mood.allCases) { mood in Button(tr(mood.name)) { model.compose(mood) } } }
             Button(tr("Play Live"), systemImage: "pianokeys") { model.goLive() }.keyboardShortcut("l")
         }
         CommandGroup(replacing: .saveItem) {

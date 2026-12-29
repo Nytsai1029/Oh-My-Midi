@@ -39,11 +39,6 @@
 "Canon in D" = "캐논 라장조";
 "J. Pachelbel, arranged" = "J. Pachelbel, 편곡";
 "Composed by Oh My Midi" = "Oh My Midi 작곡";
-"Compose a new one" = "새로 작곡하기";
-"Voyage" = "항해";
-"Nocturne" = "야상곡";
-"Procession" = "행렬";
-"Carousel" = "회전목마";
 "Recent" = "최근 항목";
 "Sound" = "소리";
 "Use the synth instead" = "신시사이저로 바꾸기";
@@ -52,8 +47,7 @@
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "‘%@’은(는) 음표와 맞지 않는 것 같습니다. ‘소리’에서 시작 위치를 정할 수 있습니다.";
 "Use it for every part" = "모든 파트에 사용";
 "Add SoundFonts…" = "사운드폰트 추가…";
-"Files, or folders that hold some" = "파일 또는 파일이 들어 있는 폴더";
-"Remove from List" = "목록에서 제거";
+"Add SoundFonts from files or folders" = "파일이나 폴더에서 사운드폰트 추가";
 
 /* Export */
 "export:Shape" = "화면비";
@@ -361,7 +355,6 @@
 "Language" = "언어";
 "Same as the Mac" = "Mac과 동일";
 "Open…" = "열기…";
-"Compose" = "작곡";
 "Play Live" = "라이브 연주";
 "Save Look" = "룩 저장";
 "Share Look…" = "룩 공유…";

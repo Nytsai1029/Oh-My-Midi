@@ -35,19 +35,18 @@ struct LibraryPanel: View {
                 Row(title: tr("Prelude in C major"), detail: "J. S. Bach") { pick(Composer.preludeInC()) }
                 Row(title: tr("Canon in D"), detail: "J. Pachelbel") { pick(Composer.canonInD()) }
 
-                GroupLabel(tr("Compose a new one"))
-                ForEach(Mood.allCases) { mood in
-                    Row(title: tr(mood.name)) { model.compose(mood); model.showsLibrary = false }
-                }
-
                 if !model.recents.isEmpty {
                     GroupLabel(tr("Recent"))
                     ForEach(model.recents, id: \.self) { url in
                         Row(title: url.deletingPathExtension().lastPathComponent) { model.open(url); model.showsLibrary = false }
+                            .contextMenu {
+                                Button(tr("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                                Button(tr("Delete")) { model.forget(url) }
+                            }
                     }
                 }
 
-                GroupLabel(tr("Sound"))
+                GroupLabel(tr("Sound"), hint: tr("Add SoundFonts from files or folders"), add: model.recordingName == nil ? { model.addSoundsPanel() } : nil)
                 if let name = model.recordingName {
                     Row(title: name, isOn: true) {}
                     ValueRow(name: tr("Starts at"), range: startRange, standard: Float(model.foundStart ?? 0),
@@ -56,11 +55,9 @@ struct LibraryPanel: View {
                 } else {
                     ForEach(model.banks) { bank in
                         Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
-                            .contextMenu { if model.isAdded(bank) { Button(tr("Remove from List")) { model.remove(bank) } } }
+                            .contextMenu { if bank != .system { Button(tr("Delete")) { model.remove(bank) } } }
                     }
                     if model.bank != .system { SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll) }
-                    Row(title: tr("Add SoundFonts…")) { model.addSoundsPanel() }
-                        .help(tr("Files, or folders that hold some"))
                 }
                 VStack(spacing: 2) {
                     ValueRow(name: tr("Volume", in: "sound"), range: 0...1, standard: 1, value: $model.volume, readout: Readout(scale: 100, digits: 0))

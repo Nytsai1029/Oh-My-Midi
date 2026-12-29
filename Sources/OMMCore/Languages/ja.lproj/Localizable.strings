@@ -39,11 +39,6 @@
 "Canon in D" = "カノン ニ長調";
 "J. Pachelbel, arranged" = "J. Pachelbel（編曲）";
 "Composed by Oh My Midi" = "作曲 Oh My Midi";
-"Compose a new one" = "新しく作曲する";
-"Voyage" = "船旅";
-"Nocturne" = "夜想曲";
-"Procession" = "行列";
-"Carousel" = "回転木馬";
 "Recent" = "最近使った曲";
 "Sound" = "サウンド";
 "Use the synth instead" = "シンセに戻す";
@@ -52,8 +47,7 @@
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "「%@」は音符と合わないようです。「サウンド」で開始位置を設定できます。";
 "Use it for every part" = "すべてのパートに使う";
 "Add SoundFonts…" = "サウンドフォントを追加…";
-"Files, or folders that hold some" = "ファイル、またはファイルが入ったフォルダ";
-"Remove from List" = "リストから削除";
+"Add SoundFonts from files or folders" = "ファイルやフォルダからサウンドフォントを追加";
 
 /* Export */
 "export:Shape" = "縦横比";
@@ -361,7 +355,6 @@
 "Language" = "言語";
 "Same as the Mac" = "Macと同じ";
 "Open…" = "開く…";
-"Compose" = "作曲";
 "Play Live" = "ライブで弾く";
 "Save Look" = "ルックを保存";
 "Share Look…" = "ルックを共有…";

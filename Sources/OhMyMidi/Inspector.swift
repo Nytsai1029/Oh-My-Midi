@@ -253,6 +253,26 @@ enum Inspector {
             if name == "drag" { capture(to: folder.appending(path: "drag.png")) }
             await mouse(.leftMouseUp, to, window)
             try? await Task.sleep(for: .milliseconds(250))
+        case "hover": // x+y; handed to whoever tracks the pointer there, as the window only does that for the real one
+            let p = value.split(separator: "+").compactMap { Double($0) }
+            guard p.count == 2, let window = NSApp.windows.first(where: \.isVisible), let content = window.contentView,
+                  let event = NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: p[0], y: content.bounds.height - p[1]), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+            func tell(_ view: NSView) {
+                for area in view.trackingAreas where area.options.contains(.mouseMoved) { (area.owner as? NSResponder)?.mouseMoved(with: event) }
+                view.subviews.forEach(tell)
+            }
+            tell(content)
+        case "context": // x+y, and the words of an item to choose; prints the menu that a right click opens there
+            let parts = value.split(separator: "+", maxSplits: 2).map(String.init), p = parts.prefix(2).compactMap { Double($0) }
+            guard p.count == 2, let window = NSApp.windows.first(where: \.isVisible), let content = window.contentView else { return }
+            let at = NSPoint(x: p[0], y: content.bounds.height - p[1])
+            guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            var view = content.hitTest(at), menu: NSMenu?
+            while let here = view, menu == nil { menu = here.menu(for: event); view = here.superview }
+            menu?.delegate?.menuNeedsUpdate?(menu!); menu?.update()
+            print("context \(value):", menu?.items.map(\.title).joined(separator: ", ") ?? "no menu")
+            if parts.count == 3, let menu, let index = menu.items.firstIndex(where: { $0.title == parts[2] }) { menu.performActionForItem(at: index) }
         case "state":
             print("\(value): mode \(model.mode.rawValue), playing \(model.isPlaying), time \(String(format: "%.1f", model.clock.time)), panel \(model.panel.map { "\($0)" } ?? "none"), tab \(model.tab.rawValue), mapping \(model.look.mapping), bank \(model.bank.name), library \(model.showsLibrary),",
                   "patches \(model.look.patches.map(\.id)), song \(model.song.title), recording \(model.recordingName ?? "none"), loop \(model.loop.map { String(format: "%.1f-%.1f", $0.lowerBound, $0.upperBound) } ?? "none"), look \(model.look.name)")
