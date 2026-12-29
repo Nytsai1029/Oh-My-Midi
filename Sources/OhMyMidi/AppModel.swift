@@ -170,12 +170,7 @@ enum AdjustTab: String, CaseIterable {
     func restart() { seek(-0.6) }
 
     func toggleLoop() {
-        guard loop == nil else { loop = nil; return }
-        let tempo = song.tempo
-        let here = tempo.position(at: max(0, player.position))
-        let bar = 60 / tempo.bpm(at: max(0, player.position)) * Double(tempo.meters.last?.numerator ?? 4)
-        let start = max(0, player.position - here.barPhase * bar)
-        loop = start...min(song.duration, start + bar * 4)
+        loop = loop == nil && !isLive ? song.tempo.bars(4, from: player.position, until: song.duration) : nil
     }
 
     // MARK: Songs

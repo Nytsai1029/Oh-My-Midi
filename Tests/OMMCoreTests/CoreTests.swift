@@ -88,6 +88,20 @@ private func smf(_ track: [UInt8], division: UInt16 = 480) -> Data {
         #expect(map.position(at: map.seconds(atTick: 480 * 4)).bar == 1)
     }
 
+    /// Looping while the last notes rang out used to crash, and 6/8 was counted in quarters.
+    @Test func findsBars() {
+        // 120 quarters a minute: four bars of 4/4 up to 8 s, then bars of 6/8 that last 1.5 s.
+        let map = TempoMap(ticksPerQuarter: 480, tempoEvents: [(0, 500_000)], meterEvents: [(0, 4, 4), (7680, 6, 8)])
+        #expect(map.bars(4, from: -1.2, until: 17) == 0...8)
+        #expect(map.bars(4, from: 2.5, until: 17) == 2...9.5)
+        #expect(map.bars(4, from: 8, until: 17) == 8...14)
+        #expect(map.bars(4, from: 15.6, until: 17) == 15.5...17)
+        #expect(map.bars(4, from: 17, until: 17) == 15.5...17)
+        #expect(map.bars(4, from: 40, until: 17.1) == 15.5...17.1)
+        #expect(map.bars(4, from: 5, until: 0) == nil)
+        #expect(map.bars(4, from: 0.2, until: 0.4) == 0...0.4)
+    }
+
     @Test func voicesNeverOverlapThemselves() {
         let song = Composer.canonInD()
         for note in song.notes where note.next >= 0 {

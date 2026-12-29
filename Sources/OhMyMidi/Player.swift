@@ -187,7 +187,7 @@ final class Player {
         lock.lock(); defer { lock.unlock() }
         guard !isPlaying else { return }
         startEngine()
-        if anchorSong >= duration + ending - 1.55 { anchorSong = -0.6 }
+        if anchorSong >= duration + ending - 1.55 { anchorSong = loop?.lowerBound ?? -0.6 }
         isPlaying = true
         anchorHost = host + 0.05
         restart()

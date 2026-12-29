@@ -171,6 +171,14 @@ public struct TempoMap: Hashable, Sendable {
         }
         return result
     }
+
+    /// Whole bars from the one that sounds at a moment. At the very end, and while the last notes ring out after it, the last bar.
+    public func bars(_ count: Int, from seconds: Double, until end: Double) -> ClosedRange<Double>? {
+        let starts = beats(until: end).filter(\.isBar).map(\.time)
+        guard end > 0, var first = starts.lastIndex(where: { $0 <= seconds + 0.001 }) ?? starts.indices.first else { return nil }
+        if first > 0, end - starts[first] < (starts[first] - starts[first - 1]) / 2 { first -= 1 }
+        return starts[first]...(first + count < starts.count ? starts[first + count] : end)
+    }
 }
 
 /// Largest index in `0..<count` for which `predicate` holds, assuming it is true for a prefix. Returns 0 if none.

@@ -56,7 +56,7 @@ struct MenuCommands: Commands {
             Button(tr(model.isPlaying ? "Pause" : "Play"), systemImage: model.isPlaying ? "pause.fill" : "play.fill") { model.togglePlay() }.keyboardShortcut("p")
             Button(tr("From the Start"), systemImage: "backward.end.fill") { model.restart() }.keyboardShortcut("r")
             Divider()
-            Toggle(tr("Loop Four Bars"), systemImage: "repeat", isOn: Binding(get: { model.loop != nil }, set: { _ in model.toggleLoop() })).keyboardShortcut("l", modifiers: [.command, .shift])
+            Toggle(tr("Loop Four Bars"), systemImage: "repeat", isOn: Binding(get: { model.loop != nil }, set: { _ in model.toggleLoop() })).keyboardShortcut("l", modifiers: [.command, .shift]).disabled(model.isLive)
             SpeedMenu(model: model)
             Divider()
             SoundMenu(model: model)
