@@ -2,6 +2,8 @@
 
 A MIDI visualizer for macOS, written in Swift and Metal.
 
+**[Download the app](https://github.com/Nytsai1029/Oh-My-Midi/releases/latest)** for Macs with Apple silicon and macOS 26 or later. It is not notarized by Apple, so the first time, allow it under **System Settings → Privacy & Security → Open Anyway**.
+
 It finds the melody by itself. Give every track its own colour, or let the melody take the only colour in the picture.
 
 ![A concert grand from above, its sounding strings lit in the colour of each track](docs/images/grand-night.jpg)
