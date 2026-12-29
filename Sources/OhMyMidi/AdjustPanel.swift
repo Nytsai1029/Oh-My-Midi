@@ -46,17 +46,18 @@ private struct TabBody<Content: View>: View {
 
 private struct LookTab: View {
     @Environment(AppModel.self) private var model
-    private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
+    // Three to a row leave colours and background in sight.
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
         VStack(spacing: 0) {
             TabBody {
-                LazyVGrid(columns: columns, spacing: 16) {
+                LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(model.looks) { look in LookCell(look: look) }
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
-                .padding(.bottom, 16)
+                .padding(.bottom, 8)
 
                 PanelSection(tr("Colours"), key: "colours") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 9), spacing: 4) {
@@ -165,7 +166,7 @@ private struct LookCell: View {
 
     var body: some View {
         Button { model.pick(look) } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 ZStack {
                     Color(hex: look.palette.ground)
                     if let image = model.thumbnails.images[Thumbnails.key(look)] {
@@ -175,10 +176,11 @@ private struct LookCell: View {
                 .aspectRatio(1.6, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: Metric.corner))
                 .scaleEffect(hovers ? 1.03 : 1)
-                HStack(spacing: 6) {
-                    if isCurrent { Circle().fill(theme.accent).frame(width: 6, height: 6).transition(.scale) }
-                    Text(trName(look.name, in: "look")).font(.small).fontWeight(isCurrent ? .semibold : .regular).foregroundStyle(isCurrent ? theme.ink : theme.quiet).lineLimit(1)
+                HStack(spacing: 4) {
+                    if isCurrent { Circle().fill(theme.accent).frame(width: 5, height: 5).transition(.scale) }
+                    Text(trName(look.name, in: "look")).font(.small).fontWeight(isCurrent ? .semibold : .regular).foregroundStyle(isCurrent ? theme.ink : theme.quiet).lineLimit(1).minimumScaleFactor(0.8)
                 }
+                .frame(height: 14)
             }
             .contentShape(.rect)
         }
