@@ -168,6 +168,13 @@ inline float3 groundAt(constant Frame &f, float2 uv, float3 plain, texture2d<flo
     return mix(c, plain, f.backdrop.y);
 }
 
+// Takes a colour apart into the ground and the least that has to lie over it.
+inline float4 withoutGround(float3 color, float3 ground) {
+    float3 apart = select((ground - color) / max(ground, 1e-4), (color - ground) / max(1 - ground, 1e-4), color > ground);
+    float cover = saturate(max(apart.r, max(apart.g, apart.b)));
+    return float4(max(color - ground * (1 - cover), 0.0), cover);
+}
+
 // The surface behind a lit scene. `wall` holds height gradient (rg) and albedo variation (b).
 inline float3 wallColor(constant Frame &f, float2 px, Irradiance light, texture2d<float> wall, texture2d<float> backdrop) {
     float2 uv = px / f.size;

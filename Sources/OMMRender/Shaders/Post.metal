@@ -82,7 +82,11 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
     if (f.transparent > 0) {
         float cover = base.a * (1 - behind), most = saturate(max(color.r, max(color.g, color.b))), light = max(0.0, most - cover);
         color /= max(max(cover, most), 1e-5);
-        alpha = cover + (1 - cover) * (f.isLight > 0 ? light : encodeSRGB(float3(light)).r) * smoothstep(0.0, 0.07, light);
+        // Films are laid over others in encoded colours, where a half covered pixel needs another share to look as it does here.
+        float3 full = encodeSRGB(color), none = encodeSRGB(f.ground.rgb), part = encodeSRGB(mix(f.ground.rgb, color, cover)), span = abs(full - none);
+        int k = span.r > span.g ? (span.r > span.b ? 0 : 2) : (span.g > span.b ? 1 : 2);
+        if (span[k] > 0.02) cover = saturate((part[k] - none[k]) / (full[k] - none[k]));
+        alpha = cover + (1 - cover) * (f.isLight > 0 ? light * 0.35 : encodeSRGB(float3(light)).r) * smoothstep(0.0, 0.07, light);
     }
 
     color *= exp2(f.s[Exposure]);

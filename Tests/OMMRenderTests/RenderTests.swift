@@ -247,24 +247,26 @@ import OMMGrand
         #expect(throws: (any Error).self) { try Backdrops.shared.add(URL(fileURLWithPath: "/etc/hosts")) }
     }
 
-    /// Soft edges, rings and letters used to come out dark, because their colour was faded twice.
-    @Test(arguments: ["Stream", "Zenith", "Night Map", "Night Line", "Milk"]) func staysWhiteAtItsEdges(name: String) {
-        var look = LookLibrary.builtIn.first { $0.name == name }!, white = 0, soft = 0, dark = 0
-        look.palette.ink = "#FFFFFF"; look.palette.accent = "#FFFFFF"; look.palette.colors = Array(repeating: "#FFFFFF", count: 8)
-        look.set(Schema.shared.first { $0.key == "grain" }!, 0)
-        if look.scene == .zenith { for key in ["border", "shade"] { look.set(Schema.scene(.zenith).first { $0.key == key }!, 0) } }
+    /// Laid over its own ground, a transparent picture has to look like the ordinary one. Soft edges and rings used to come out dark,
+    /// ink pale, and the shader lab kept its ground.
+    @Test(arguments: ["Stream", "Zenith", "Night Line", "Night Map", "Night Garden", "Sumi", "Milk", "Harp", "Ripple", "Lamplight"]) func looksTheSameOverItsOwnGround(name: String) {
+        var look = LookLibrary.builtIn.first { $0.name == name }!, drawn = 0, off = 0
+        look.palette.ground2 = look.palette.ground
+        for key in ["grain", "relief", "vignette"] { look.set(Schema.shared.first { $0.key == key }!, 0) }
         for i in look.words.indices { look.words[i].isOn = look.words[i].kind == .chord }
         var input = input(look)
+        let renderer = StillRenderer(width: 480, height: 300)
+        let plain = [UInt8](renderer.image(input).dataProvider!.data! as Data)
         input.transparent = true
-        let data = [UInt8](StillRenderer(width: 480, height: 300).image(input).dataProvider!.data! as Data)
-        // Above the keyboards, whose keys are not white all over.
-        for k in 0..<480 * 200 where data[k * 4 + 3] > 8 {
-            let alpha = Int(data[k * 4 + 3]), least = (0..<3).map { Int(data[k * 4 + $0]) }.min()!
-            white += 1
-            if alpha < 240 { soft += 1 }
-            if least < alpha * 88 / 100 - 4 { dark += 1 }
+        let clear = [UInt8](StillRenderer(width: 480, height: 300).image(input).dataProvider!.data! as Data)
+        let hex = Int(look.palette.ground.replacing("#", with: ""), radix: 16)!, ground = [hex & 255, hex >> 8 & 255, hex >> 16]
+        for k in 0..<480 * 300 {
+            let shown = (0..<3).map { Int(plain[k * 4 + $0]) }, over = (0..<3).map { Int(clear[k * 4 + $0]) + (255 - Int(clear[k * 4 + 3])) * ground[$0] / 255 }
+            guard (0..<3).contains(where: { abs(shown[$0] - ground[$0]) > 14 }) else { continue }
+            drawn += 1
+            if (0..<3).contains(where: { abs(shown[$0] - over[$0]) > 24 }) { off += 1 }
         }
-        #expect(soft > 100 && dark * 50 < white, "\(dark) of \(white) too dark, \(soft) soft")
+        #expect(drawn > 1000 && off * 50 < drawn, "\(off) of \(drawn) pixels look different")
     }
 
     /// Light looks used to leave a fog of their wall behind, and the real piano its floor. Lifted blacks veiled the whole picture.

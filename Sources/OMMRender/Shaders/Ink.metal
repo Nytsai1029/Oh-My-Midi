@@ -148,8 +148,7 @@ fragment float4 inkFragment(FullscreenOut in [[stage_in]], constant Frame &f [[b
     float3 color = f.isLight > 0
         ? sheet * pow(clamp(pigment / max(f.ground.rgb, 0.02), 0.004, 1.0), float3(1 - exp(-amount * 1.25)) * 1.04)
         : mix(sheet, pigment, 1 - exp(-amount * 0.95));
-    float cover = 1 - exp(-amount);
-    return float4(f.transparent > 0 ? pigment * cover : color, f.transparent > 0 ? cover : 1);
+    return f.transparent > 0 ? withoutGround(color, sheet) : float4(color, 1);
 }
 vertex DotOut inkDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {
     float2 p = mix(inkPlace(f.dotFrom, f.dotFromTime, f), inkPlace(f.dotTo, f.dotToTime, f), f.dotPhase) * f.size;
