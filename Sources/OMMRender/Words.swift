@@ -16,9 +16,21 @@ struct Page {
     /// Pixels for a place in 0...1. Near an edge it keeps its distance to that edge.
     func column(_ x: Float) -> Float { Self.place(x, left, size.x, size.x) }
     func row(_ y: Float) -> Float { Self.place(y, 0, size.y - bottom, unit) }
-    /// The place that lies some pixels away from another one.
-    func column(_ x: Float, movedBy step: Float) -> Float { Self.find(column(x) + step, left, size.x, size.x) }
-    func row(_ y: Float, movedBy step: Float) -> Float { Self.find(row(y) + step, 0, size.y - bottom, unit) }
+    func row(at pixel: Float) -> Float { Self.find(pixel, 0, size.y - bottom, unit) }
+
+    /// Kept clear around the page when a text would be cut off.
+    var rim: Float { 0.02 * unit }
+    /// Where a text of some width begins. On the left that is its place, on the right it ends there, and it always stays on the page.
+    func edge(_ x: Float, width: Float) -> Float {
+        max(left + rim, min(size.x - rim - width, column(x) - width * min(1, max(0, (x - 0.3) / 0.4))))
+    }
+    /// The place that lets a text begin at a pixel. For wide texts there can be several, and the nearest is taken.
+    func column(edge pixel: Float, width: Float, near x: Float) -> Float {
+        func miss(_ t: Float) -> Float { abs(edge(t, width: width) - pixel) + abs(t - x) }
+        func best(_ low: Float, _ step: Float, _ count: Int) -> Float { (0...count).map { min(0.98, max(0.02, low + Float($0) * step)) }.min { miss($0) < miss($1) }! }
+        let rough = best(0.02, 0.002, 480)
+        return best(rough - 0.002, 0.00002, 200)
+    }
 
     private static func place(_ t: Float, _ low: Float, _ high: Float, _ unit: Float) -> Float {
         let first = low + 0.35 * unit, foot = foot(first, high, unit), last = high - 0.35 * foot
@@ -52,6 +64,8 @@ final class WordPress {
     private var tick = 0
     /// Where each item landed last frame, in 0...1 of the picture.
     private(set) var frames: [WordItem.Kind: CGRect] = [:]
+    /// In pixels: where it begins, how wide it is, and the middle of its capitals.
+    private(set) var spots: [WordItem.Kind: (edge: Float, width: Float, middle: Float)] = [:]
     private(set) var page = Page(size: SIMD2(1, 1))
 
     init(_ gpu: RenderContext) { self.gpu = gpu }
@@ -61,6 +75,7 @@ final class WordPress {
     func draw(_ c: SceneContext, into targets: () -> (letters: MTLTexture, veil: MTLTexture)) -> Bool {
         tick += 1
         frames = [:]
+        spots = [:]
         var infos: [(Slug, Info, WordItem.Kind)] = []
         let size = c.size
         let ink = c.frame.ink
@@ -70,10 +85,13 @@ final class WordPress {
             let color = item.color.map { $0 == "accent" ? c.frame.accent : SIMD4(LinearColor(hex: $0).rgb, 1) } ?? ink
             for line in content(item, c) where !line.text.isEmpty && line.opacity > 0.003 {
                 guard let slug = slug(line.text, item, height: unit, limit: size.x * 0.9 - page.left) else { continue }
-                let align = min(1, max(0, (item.x - 0.3) / 0.4))
-                let origin = SIMD2(page.column(item.x) - slug.pad - (slug.width - slug.pad * 2) * align, page.row(item.y) - slug.middle + line.drift * unit)
+                // Large letters near the top or the bottom move in as far as it takes to show them whole.
+                let highest = slug.middle - slug.top + page.rim, lowest = size.y - page.bottom - page.rim - (slug.bottom - slug.middle)
+                let width = slug.width - slug.pad * 2, edge = page.edge(item.x, width: width), middle = max(highest, min(lowest, page.row(item.y)))
+                let origin = SIMD2(edge - slug.pad, middle - slug.middle + line.drift * unit)
                 infos.append((slug, Info(rect: SIMD4(origin.x, origin.y, slug.width, slug.height), color: color, opacity: line.opacity * item.opacity, blur: line.blur, reach: slug.reach), item.kind))
                 if line.isCurrent {
+                    spots[item.kind] = (edge, width, middle)
                     frames[item.kind] = CGRect(x: Double(origin.x / size.x), y: Double(origin.y / size.y), width: Double(slug.width / size.x), height: Double(slug.height / size.y))
                 }
             }

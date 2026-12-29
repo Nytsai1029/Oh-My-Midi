@@ -133,10 +133,24 @@ import OMMGrand
     @Test(arguments: pages) func movesByWhatItIsAsked(page: Page) {
         for t in stride(from: Float(0.05), through: 0.95, by: 0.05) {
             for step in [Float(-30), 12, 45] {
-                #expect(abs(page.row(page.row(t, movedBy: step)) - page.row(t) - step) < 0.05)
-                #expect(abs(page.column(page.column(t, movedBy: step)) - page.column(t) - step) < 0.05)
+                #expect(abs(page.row(page.row(at: page.row(t) + step)) - page.row(t) - step) < 0.05)
             }
             #expect(page.row(t + 0.05) > page.row(t) && page.column(t + 0.05) > page.column(t))
+        }
+    }
+
+    /// Wide titles used to run against the mouse in the middle of the picture.
+    @Test(arguments: pages, [Float(0.04), 0.3, 0.55, 0.85]) func followsTheMouse(page: Page, share: Float) {
+        let width = (page.size.x - page.left) * share, room = page.size.x - page.left - width - 2 * page.rim
+        for start in stride(from: Float(0), through: 1, by: 0.1) {
+            var x: Float = 0.05, edge = page.left + page.rim + room * start
+            x = page.column(edge: edge, width: width, near: x)
+            for _ in 0..<40 {
+                let step = room / 50 * (start < 0.5 ? 1 : -1)
+                x = page.column(edge: page.edge(x, width: width) + step, width: width, near: x)
+                edge = min(page.size.x - page.rim - width, max(page.left + page.rim, edge + step))
+                #expect(abs(page.edge(x, width: width) - edge) < max(4, room / 30), "from \(start), width \(share)")
+            }
         }
     }
 
@@ -367,6 +381,20 @@ import OMMGrand
         #expect(title { $0.isUppercase = true } != plain)
         #expect(title { $0.color = "accent" } != plain)
         #expect(title { $0.family = "Futura"; $0.weight = 0.1 } != title { $0.family = "Futura"; $0.weight = 1 })
+    }
+
+    /// Large letters dragged to an edge used to be cut in half.
+    @Test(arguments: [Float(0.03), 0.97]) func staysWhole(y: Float) {
+        /// How many pixels of each row the letters darken.
+        func rows(_ place: Float) -> [Int] {
+            let picture = title { $0.size = 0.25; $0.y = place }, empty = title { $0.opacity = 0 }
+            var counts = [Int](repeating: 0, count: 300)
+            for k in 0..<300 * 480 where abs(Int(picture[k * 4 + 1]) - Int(empty[k * 4 + 1])) > 60 { counts[k / 480] += 1 }
+            return counts
+        }
+        let edge = rows(y), middle = rows(0.5)
+        #expect(edge.reduce(0, +) > middle.reduce(0, +) * 97 / 100)
+        #expect(edge[0..<3].allSatisfy { $0 == 0 } && edge[297...].allSatisfy { $0 == 0 })
     }
 }
 

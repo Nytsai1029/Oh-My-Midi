@@ -60,8 +60,10 @@ public final class Renderer {
     public func wordFrame(_ kind: WordItem.Kind) -> CGRect? { words.frames[kind] }
     /// Moves a text by a share of the picture's width and height.
     public func move(_ item: inout WordItem, by share: CGSize) {
-        item.x = min(0.98, max(0.02, words.page.column(item.x, movedBy: Float(share.width) * words.page.size.x)))
-        item.y = min(0.97, max(0.03, words.page.row(item.y, movedBy: Float(share.height) * words.page.size.y)))
+        // From where it shows, which is not where it was put if that would cut it off.
+        let page = words.page, spot = words.spots[item.kind] ?? (page.edge(item.x, width: 0), 0, page.row(item.y))
+        item.x = page.column(edge: spot.edge + Float(share.width) * page.size.x, width: spot.width, near: item.x)
+        item.y = min(0.97, max(0.03, page.row(at: spot.middle + Float(share.height) * page.size.y)))
     }
 
     /// Compile error from the shader lab, if the current source is broken.
