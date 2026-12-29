@@ -160,16 +160,16 @@ import OMMGrand
         input.isPlaying = false
     }
 
-    private func onScreen(_ input: FrameInput) -> [UInt8] {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 480, height: 300, mipmapped: false)
+    private func onScreen(_ input: FrameInput, width: Int = 480) -> [UInt8] {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: 300, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .shared
         let target = gpu.device.makeTexture(descriptor: descriptor)!, commands = gpu.queue.makeCommandBuffer()!
         screen.draw(input, to: target, commands: commands, output: .file)
         commands.commit()
         commands.waitUntilCompleted()
-        var bytes = [UInt8](repeating: 0, count: 480 * 300 * 4)
-        target.getBytes(&bytes, bytesPerRow: 480 * 4, from: MTLRegionMake2D(0, 0, 480, 300), mipmapLevel: 0)
+        var bytes = [UInt8](repeating: 0, count: width * 300 * 4)
+        target.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, 300), mipmapLevel: 0)
         return bytes
     }
     private func saved(_ input: FrameInput) -> [UInt8] { [UInt8](still.image(input).dataProvider!.data! as Data) }
@@ -209,6 +209,41 @@ import OMMGrand
         for _ in 0..<180 { input.wall += 1.0 / 60; _ = onScreen(input) }
         let growth = change(onScreen(input), empty) / before
         #expect(growth < 1.1, "\(growth)")
+    }
+
+    /// It used to flow on and dry up, until the picture was empty.
+    @Test mutating func comesToRestInAPause() {
+        input.look.set(Schema.shared.first { $0.name == "Grain" }!, 0)
+        input.isPlaying = true
+        input.dt = 1.0 / 60
+        for _ in 0..<40 { _ = onScreen(input); input.time += 1.0 / 60; input.wall += 1.0 / 60 }
+        input.isPlaying = false
+        for _ in 0..<120 { input.wall += 1.0 / 60; _ = onScreen(input) }
+        let rested = onScreen(input)
+        #expect(screen.wouldRepeat(input))
+        for _ in 0..<600 { input.wall += 1.0 / 60; _ = onScreen(input) }
+        #expect(change(rested, onScreen(input)) == 0)
+        // It notices new values and wakes up again.
+        input.look.set(Schema.scene(.ink)[1], 2)
+        for _ in 0..<40 { input.wall += 1.0 / 60; _ = onScreen(input) }
+        #expect(change(rested, onScreen(input)) > 0.02)
+    }
+
+    @Test mutating func savesTheInkOfTheWindow() {
+        input.isPlaying = true
+        input.dt = 1.0 / 30
+        input.time = 28
+        for _ in 0..<420 { _ = onScreen(input); input.time += 1.0 / 30; input.wall += 1.0 / 30 }
+        input.isPlaying = false
+        for _ in 0..<80 { input.wall += 1.0 / 30; _ = onScreen(input) }
+        let shown = onScreen(input)
+        #expect(change(shown, saved(input)) > 0.02, "Or there is nothing to test.")
+        // A panel opens and closes.
+        _ = onScreen(input, width: 380)
+        #expect(change(shown, onScreen(input)) == 0)
+        input.ink = screen.copyInk()
+        #expect(input.ink != nil)
+        #expect(change(shown, saved(input)) == 0)
     }
 }
 

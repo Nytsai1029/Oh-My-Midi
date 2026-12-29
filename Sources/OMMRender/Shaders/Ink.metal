@@ -27,7 +27,7 @@ struct Splat { float2 at; float radius, push; float4 dye; };  // at in 0...1, ra
 kernel void inkAdvectVelocity(texture2d<float, access::write> out [[texture(0)]], texture2d<float> velocity [[texture(1)]],
                               constant Frame &f [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
     float2 size = float2(out.get_width(), out.get_height()), uv = (float2(gid) + 0.5) / size;
-    float aspect = size.x / size.y;
+    float aspect = f.size.x / f.size.y;
     float2 v = velocity.sample(linearClamp, uv, level(0)).xy;
     float2 back = uv - v * f.dt / float2(aspect, 1);
     float2 u = velocity.sample(linearClamp, back, level(0)).xy * exp(-f.dt * 0.55);
@@ -46,7 +46,7 @@ kernel void inkForce(texture2d<float, access::write> out [[texture(0)]], texture
                      constant Frame &f [[buffer(0)]], const device Splat *splats [[buffer(1)]], constant int &count [[buffer(2)]], uint2 gid [[thread_position_in_grid]]) {
     int2 p = int2(gid), top = int2(out.get_width(), out.get_height()) - 1;
     float2 size = float2(top + 1), uv = (float2(gid) + 0.5) / size;
-    float aspect = size.x / size.y;
+    float aspect = f.size.x / f.size.y;
     #define V(i_, j_) velocity.read(uint2(clamp(p + int2(i_, j_), int2(0), top))).xy
     #define CURL(i_, j_) (((V(i_ + 1, j_).y - V(i_ - 1, j_).y) - (V(i_, j_ + 1).x - V(i_, j_ - 1).x)) * 0.5)
     float2 u = V(0, 0);
@@ -113,7 +113,7 @@ inline float2 inkFlow(texture2d<float> velocity, float2 uv, float2 aspect, const
 kernel void inkAdvectDye(texture2d<float, access::write> out [[texture(0)]], texture2d<float> dye [[texture(1)]], texture2d<float> velocity [[texture(2)]],
                          constant Frame &f [[buffer(0)]], const device Splat *splats [[buffer(1)]], constant int &count [[buffer(2)]], uint2 gid [[thread_position_in_grid]]) {
     float2 size = float2(out.get_width(), out.get_height()), uv = (float2(gid) + 0.5) / size;
-    float2 aspect = float2(size.x / size.y, 1);
+    float2 aspect = float2(f.size.x / f.size.y, 1);
     float2 mid = uv - inkFlow(velocity, uv, aspect, splats, count) * f.dt * 0.5 / aspect;
     float2 back = uv - inkFlow(velocity, mid, aspect, splats, count) * f.dt / aspect;
     float4 d = sharpSample(dye, back) * exp(-f.dt * mix(0.004, 0.22, INK_DRY * INK_DRY));

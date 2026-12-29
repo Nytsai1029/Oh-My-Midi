@@ -306,7 +306,7 @@ enum Inspector {
             guard let size = canvas()?.bounds.size else { return }
             let width = Int(size.width) * 2, height = Int(size.height) * 2
             if unseen?.renderer.width != width || unseen?.renderer.height != height {
-                let renderer = StillRenderer(width: width, height: height)
+                let renderer = StillRenderer(width: width, height: height, renderer: unseen?.renderer.renderer)
                 renderer.renderer.transition = 0.6
                 unseen = (renderer, nil)
                 // It knows where the texts are, which is what a drag asks for.

@@ -40,6 +40,7 @@ final class MetalCanvas: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         setAccessibilityLabel("Visualization")
+        model.shownInk = { [weak self] in self?.renderer.copyInk() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

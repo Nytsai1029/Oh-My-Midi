@@ -145,6 +145,7 @@ public final class Renderer {
 
     /// The next picture runs the ink up afresh, for it is the only scene with a memory.
     func forgetInk() { scenes[.ink] = nil }
+    public func copyInk() -> MTLTexture? { (scenes[.ink] as? InkScene)?.copy() }
 
     /// Whether drawing now would only repeat what `draw` last put on the screen.
     public func wouldRepeat(_ input: FrameInput) -> Bool {

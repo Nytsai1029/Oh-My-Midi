@@ -26,6 +26,8 @@ public struct FrameInput {
     /// Skips the title's entrance, for a view that is already open when the music starts.
     public var titleIsSettled = false
     public var lyric: (text: String, start: Double, end: Double)?
+    /// The ink of the window, for a picture of what it shows. Ink that is run up afresh takes other shapes.
+    public var ink: MTLTexture?
 
     public init(field: NoteField, look: Look, time: Double, dt: Double, wall: Double) {
         self.field = field

@@ -5,20 +5,22 @@ import OMMCore
 import simd
 
 final class InkScene: SceneRenderer {
-    let isStill = false
+    var isStill: Bool { flowing == 0 && made == wanted?.recipe }
     private struct Splat { var at: SIMD2<Float>, radius: Float, push: Float, dye: SIMD4<Float> }
     private struct Drop { var at: SIMD2<Float>, radius: Float, born: Double, color: SIMD4<Float>, feedsUntil: Double }
 
     private let gpu: RenderContext
     private var velocity: [MTLTexture] = [], pressure: [MTLTexture] = [], dye: [MTLTexture] = []
     private var divergence: MTLTexture!
-    private var aspect: Float = 0
     private var drops: [Drop] = []
     /// The moment the ink has come to. On screen it can still be on its way to that of the picture.
     private var reached: Double?
     private struct Recipe: Equatable { var revision: Int, params: [Float] }
     /// What the ink was made with, and what is asked for since when.
     private var made: Recipe?, wanted: (recipe: Recipe, since: Double)?
+    /// How freely the ink flows. In a pause it comes to a stop, or it would dry up and leave an empty picture.
+    private var flowing: Float = 1
+    private var hasArrived = false
 
     init(_ gpu: RenderContext) { self.gpu = gpu }
 
@@ -38,11 +40,15 @@ final class InkScene: SceneRenderer {
         }
     }
 
+    /// Ink lies at shares of the picture, so it can be stretched a little. A panel that opens must not wash it away.
+    private func fits(_ ink: MTLTexture, _ size: SIMD2<Float>) -> Bool {
+        abs(log(size.x / size.y * Float(ink.height) / Float(ink.width))) < log(1.4)
+    }
+
     private func resize(_ size: SIMD2<Float>) {
-        guard size.x / size.y != aspect else { return }
+        if let ink = dye.first, fits(ink, size) { return }
         reached = nil
-        aspect = size.x / size.y
-        let rows = 256, fine = 900
+        let rows = 256, fine = 900, aspect = size.x / size.y
         func pair(_ rows: Int, _ format: MTLPixelFormat) -> [MTLTexture] { (0..<2).map { _ in gpu.texture(Int(Float(rows) * aspect), rows, format) } }
         velocity = pair(rows, .rgba16Float)
         pressure = pair(rows, .r32Float)
@@ -57,7 +63,8 @@ final class InkScene: SceneRenderer {
         if c.isStill { return isElsewhere }
         // While music plays, new ink flows into the old.
         if c.input.isPlaying { made = nil; return false }
-        let recipe = Recipe(revision: c.field.revision, params: c.params)
+        // From the sixth on they only change how the ink is drawn.
+        let recipe = Recipe(revision: c.field.revision, params: Array(c.params.prefix(5)))
         if wanted?.recipe != recipe { wanted = (recipe, c.input.wall) }
         if made == nil { made = recipe }
         // Not at every step of a slider that is being dragged.
@@ -70,7 +77,7 @@ final class InkScene: SceneRenderer {
     /// False while it is still on its way.
     private func catchUp(_ c: SceneContext) -> Bool {
         let step = 1.0 / 30, now = c.frame
-        if isStale(c) { reached = nil; drops = []; made = wanted?.recipe }
+        if isStale(c) { reached = nil; drops = []; made = wanted?.recipe; flowing = 1 }
         if let reached, abs(c.time - reached) > Self.memory { self.reached = c.time }
         var next = reached.map { $0 + step } ?? c.time - Self.memory, left = c.isStill ? Int.max : 16
         func isBehind() -> Bool { next < c.time - step / 2 }
@@ -119,20 +126,39 @@ final class InkScene: SceneRenderer {
         return Array(splats.suffix(64))
     }
 
+    /// The ink as it is now, unless it is still on its way.
+    func copy() -> MTLTexture? {
+        guard hasArrived, let commands = gpu.queue.makeCommandBuffer(), let encoder = commands.makeBlitCommandEncoder() else { return nil }
+        let copy = gpu.texture(dye[0].width, dye[0].height, dye[0].pixelFormat)
+        encoder.copy(from: dye[0], to: copy)
+        encoder.endEncoding()
+        commands.commit()
+        return copy
+    }
+
     func draw(_ c: SceneContext, into target: MTLTexture) {
+        if let ink = c.input.ink, fits(ink, c.size) { return show(ink, c, target) }
         resize(c.size)
         c.frame.dt = min(1 / 30, max(0, c.frame.dt))
-        if catchUp(c) {
+        hasArrived = catchUp(c)
+        if hasArrived {
             let splats = collect(c, at: c.time, isPlaying: c.input.isPlaying)
+            if c.input.isPlaying { flowing = 1 }
+            c.frame.dt *= flowing
             if c.frame.dt > 0 { flow(c, splats, c.commands) }
+            if !c.input.isPlaying { flowing = flowing < 0.02 ? 0 : flowing * exp(-4 * Float(c.input.dt)) }
         }
+        show(dye[0], c, target)
+    }
+
+    private func show(_ ink: MTLTexture, _ c: SceneContext, _ target: MTLTexture) {
         c.commands.pass([target]) { encoder in
             encoder.setFrame(&c.frame)
             encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             encoder.setRenderPipelineState(gpu.render("Ink", "fullscreenVertex", "inkFragment"))
-            encoder.setFragmentTexture(dye[0], index: 0)
+            encoder.setFragmentTexture(ink, index: 0)
             encoder.setFragmentTexture(gpu.wall(4), index: 1)
             encoder.fullscreen()
             encoder.setRenderPipelineState(gpu.render("Ink", "inkDotVertex", "dotFragment", blend: .over))

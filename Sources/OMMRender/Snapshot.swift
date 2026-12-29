@@ -12,12 +12,12 @@ public final class StillRenderer {
     private let target: MTLTexture
     public let width: Int, height: Int
 
-    public init(width: Int, height: Int, gpu: RenderContext = .shared) {
+    public init(width: Int, height: Int, gpu: RenderContext = .shared, renderer: Renderer? = nil) {
         self.gpu = gpu
         self.width = width
         self.height = height
-        renderer = Renderer(gpu)
-        renderer.transition = 0
+        self.renderer = renderer ?? Renderer(gpu)
+        self.renderer.transition = 0
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .shared

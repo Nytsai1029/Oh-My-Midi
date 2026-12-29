@@ -526,6 +526,7 @@ enum AdjustTab: String, CaseIterable {
     }
 
     private(set) var isSavingFrame = false
+    @ObservationIgnored var shownInk: () -> MTLTexture? = { nil }
 
     func saveFrame() {
         guard !isSavingFrame, let url = destination(.png) else { return }
@@ -538,6 +539,7 @@ enum AdjustTab: String, CaseIterable {
         var input = frame(at: CACurrentMediaTime(), dt: 1.0 / 60, scale: Float(min(width, height)) / 900, headroom: 1)
         input.transparent = exportSettings.isTransparent && exportSettings.codec == .prores
         input.titleShade = 0
+        input.ink = shownInk()
         let song = song, lead = leadTrack, hidden = hiddenTracks, isLive = isLive
         isSavingFrame = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in if isSavingFrame { notice = tr("Saving the frame…") } }
