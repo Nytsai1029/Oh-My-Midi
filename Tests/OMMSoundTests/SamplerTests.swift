@@ -104,6 +104,17 @@ private func frequency(_ x: [Float], _ from: Double, _ to: Double) -> Double {
         #expect(level(held, 0.8, 1.1) > 0.09 && level(held, 1.7, 1.9) < 0.0005)
     }
 
+    /// It keeps the keys that are down when it goes down, and none struck later.
+    @Test func sostenutoKeepsOnlyWhatIsHeld() throws {
+        let kept = play(try Sampler(font()), seconds: 2, [(0, 0x90, 69, 100), (0.1, 0xB0, 66, 127), (0.4, 0x80, 69, 0), (1.2, 0xB0, 66, 0)]).left
+        #expect(level(kept, 0.8, 1.1) > 0.09 && level(kept, 1.7, 1.9) < 0.0005)
+        let later = play(try Sampler(font()), seconds: 1.5, [(0, 0xB0, 66, 127), (0.1, 0x90, 69, 100), (0.4, 0x80, 69, 0)]).left
+        #expect(level(later, 0.2, 0.4) > 0.09 && level(later, 0.8, 1.0) < 0.0005)
+        // The sustain pedal takes over what sostenuto lets go.
+        let both = play(try Sampler(font()), seconds: 2, [(0, 0x90, 69, 100), (0.1, 0xB0, 66, 127), (0.2, 0xB0, 64, 127), (0.4, 0x80, 69, 0), (0.6, 0xB0, 66, 0), (1.2, 0xB0, 64, 0)]).left
+        #expect(level(both, 0.8, 1.1) > 0.09 && level(both, 1.7, 1.9) < 0.0005)
+    }
+
     @Test func choosesRegionsByKeyAndVelocity() throws {
         let sampler = try Sampler(font { maker in
             maker.samples = [(FontMaker.sine(440, seconds: 2), 44_100, 69, nil), (FontMaker.sine(1000, seconds: 2), 44_100, 69, nil)]

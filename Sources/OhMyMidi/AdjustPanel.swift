@@ -531,25 +531,36 @@ private struct WordsTab: View {
                     .padding(.horizontal, 8).frame(height: Metric.row)
                     .overlay { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(theme.ink.opacity(0.18), lineWidth: 1) }
             }
-            FontRow(name: tr("Font"), item: item) { family, face in change(item.kind) { $0.family = family; $0.face = face } }
-            ValueRow(name: tr("Size"), range: 0.01...0.25, standard: standard(item).size, value: binding(item.kind, \.size), readout: Readout(scale: 1000, digits: 0))
-            ValueRow(name: tr("Weight"), range: 0...1, standard: standard(item).weight, value: binding(item.kind, \.weight), readout: Readout(scale: 100, digits: 0))
-            ValueRow(name: tr("Letter spacing"), range: -0.1...0.6, standard: 0, value: binding(item.kind, \.spacing), readout: Readout(scale: 100, digits: 0))
-            ValueRow(name: tr("Opacity"), range: 0.05...1, standard: 1, value: binding(item.kind, \.opacity), readout: Readout(scale: 100, unit: "%", digits: 0))
-            HStack(spacing: 8) {
-                Text(tr("Colour")).font(.body13).foregroundStyle(theme.quiet).padding(.leading, 8)
-                Spacer(minLength: 0)
-                Segments(options: [tr("Ink"), tr("Accent")], selection: Binding(
-                    get: { item.color == nil ? 0 : item.color == "accent" ? 1 : -1 }, set: { index in change(item.kind) { $0.color = index == 0 ? nil : "accent" } }
-                ))
-                let own = item.color.flatMap { $0 == "accent" ? nil : $0 }
-                Swatch(name: tr("Own colour"), hex: own, start: model.look.palette.ink) { hex in change(item.kind) { $0.color = hex } }
-                    .frame(width: 28, height: Metric.row)
+            let isText = item.kind != .pedals
+            if isText {
+                FontRow(name: tr("Font"), item: item) { family, face in change(item.kind) { $0.family = family; $0.face = face } }
+            } else {
+                Segments(options: [tr("Realistic"), tr("Symbol")], selection: Binding(get: { item.isSymbol ? 1 : 0 }, set: { index in change(item.kind) { $0.isSymbol = index == 1 } }), fills: true)
             }
-            .frame(height: Metric.row)
+            ValueRow(name: tr("Size"), range: 0.01...0.25, standard: standard(item).size, value: binding(item.kind, \.size), readout: Readout(scale: 1000, digits: 0))
+            if isText {
+                ValueRow(name: tr("Weight"), range: 0...1, standard: standard(item).weight, value: binding(item.kind, \.weight), readout: Readout(scale: 100, digits: 0))
+                ValueRow(name: tr("Letter spacing"), range: -0.1...0.6, standard: 0, value: binding(item.kind, \.spacing), readout: Readout(scale: 100, digits: 0))
+            }
+            ValueRow(name: tr("Opacity"), range: 0.05...1, standard: 1, value: binding(item.kind, \.opacity), readout: Readout(scale: 100, unit: "%", digits: 0))
+            if isText || item.isSymbol {
+                HStack(spacing: 8) {
+                    Text(tr("Colour")).font(.body13).foregroundStyle(theme.quiet).padding(.leading, 8)
+                    Spacer(minLength: 0)
+                    Segments(options: [tr("Ink"), tr("Accent")], selection: Binding(
+                        get: { item.color == nil ? 0 : item.color == "accent" ? 1 : -1 }, set: { index in change(item.kind) { $0.color = index == 0 ? nil : "accent" } }
+                    ))
+                    let own = item.color.flatMap { $0 == "accent" ? nil : $0 }
+                    Swatch(name: tr("Own colour"), hex: own, start: model.look.palette.ink) { hex in change(item.kind) { $0.color = hex } }
+                        .frame(width: 28, height: Metric.row)
+                }
+                .frame(height: Metric.row)
+            }
             PlacePicker(x: item.x, y: item.y) { x, y in withAnimation(.settle) { change(item.kind) { $0.x = x; $0.y = y } } }.padding(.vertical, 4)
-            SwitchRow(name: tr("Italic"), isOn: binding(item.kind, \.isItalic))
-            SwitchRow(name: tr("Capitals"), isOn: binding(item.kind, \.isUppercase))
+            if isText {
+                SwitchRow(name: tr("Italic"), isOn: binding(item.kind, \.isItalic))
+                SwitchRow(name: tr("Capitals"), isOn: binding(item.kind, \.isUppercase))
+            }
             if [.title, .composer].contains(item.kind) { SwitchRow(name: tr("Only at the start"), isOn: binding(item.kind, \.introOnly)) }
         }
         .padding(.bottom, 16)
@@ -566,6 +577,7 @@ private struct WordsTab: View {
         case .bar: tr("Bar number")
         case .counter: tr("Note counter")
         case .custom: tr("Your own")
+        case .pedals: tr("Pedals")
         }
     }
 

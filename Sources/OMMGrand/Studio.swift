@@ -142,16 +142,18 @@ public final class Studio {
     public func rest() { tracer = nil; still = nil; staged = nil }
 
     private func stage(_ name: String, _ pose: Pose) throws -> Tracer {
-        let tracer = try tracer ?? Tracer(shader: shader)
-        self.tracer = tracer
         let still = still ?? Grand.still()
         self.still = still
-        let name = hasLid ? name + " with lid" : name
-        if staged != name { tracer.load([still, Grand.lid(isOn: hasLid), Grand.moving(pose)]); staged = name }
+        return try load(hasLid ? name + " with lid" : name, [still, Grand.lid(isOn: hasLid), Grand.moving(pose)])
+    }
+    func load(_ name: String, _ meshes: @autoclosure () -> [Mesh]) throws -> Tracer {
+        let tracer = try tracer ?? Tracer(shader: shader)
+        self.tracer = tracer
+        if staged != name { tracer.load(meshes()); staged = name }
         return tracer
     }
 
-    private func clean(_ planes: [Plane], isQuick: Bool = false) -> [Plane] {
+    func clean(_ planes: [Plane], isQuick: Bool = false) -> [Plane] {
         guard let denoiser else { return Array(planes[0..<3]) }
         return planes[0..<3].map { denoiser.clean($0, albedo: planes[3], normal: planes[4], isQuick: isQuick) }
     }
@@ -308,7 +310,7 @@ public final class Studio {
         return s
     }
 
-    private func sum(_ p: [Plane]) -> Plane {
+    func sum(_ p: [Plane]) -> Plane {
         var s = p[0]
         for k in s.values.indices { s.values[k] += p[1].values[k] + p[2].values[k] }
         return s

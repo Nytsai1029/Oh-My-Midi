@@ -100,6 +100,7 @@ enum Inspector {
         case "language": Language.shared.use(value)
         case "type": // into the field that is being edited
             (NSApp.windows.first(where: \.isVisible)?.firstResponder as? NSTextView)?.insertText(value, replacementRange: NSRange(location: 0, length: 100))
+        case "symbol": model.edit { look in for i in look.words.indices { look.words[i].isSymbol = value == "on" } }
         case "font": model.edit { look in for i in look.words.indices where [.title, .composer].contains(look.words[i].kind) { look.words[i].family = value.replacingOccurrences(of: "+", with: " ") } }
         case "values": print("\(value):", model.look.values.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "), model.look.words.first { $0.kind == .title }.map { "title in \($0.family ?? $0.face.rawValue) at \($0.x), \($0.y)" } ?? "", model.look.camera.map { "camera turned \(Int($0.turn)), tilted \(Int($0.tilt))" } ?? "")
         case "popover": // photographs whatever is open beside the window

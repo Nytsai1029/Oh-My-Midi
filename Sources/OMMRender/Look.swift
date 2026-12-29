@@ -107,7 +107,7 @@ public struct Patch: Codable, Hashable, Sendable, Identifiable {
 }
 
 public struct WordItem: Codable, Hashable, Sendable, Identifiable {
-    public enum Kind: String, Codable, CaseIterable, Sendable { case title, composer, chord, lyric, bar, counter, custom }
+    public enum Kind: String, Codable, CaseIterable, Sendable { case title, composer, chord, lyric, bar, counter, custom, pedals }
     public enum Face: String, Codable, CaseIterable, Sendable { case sans, wide, serif, rounded, condensed }
 
     public var kind: Kind
@@ -130,6 +130,8 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
     public var opacity: Float = 1
     /// Nil for the look's ink, "accent" for its accent, or a colour of its own.
     public var color: String?
+    /// Whether the pedals are a plain symbol in that colour instead of a photograph.
+    public var isSymbol = false
     public var id: String { kind.rawValue }
 
     public init(_ kind: Kind, isOn: Bool = false, face: Face = .sans, weight: Float = 0.5, size: Float = 0.05, x: Float, y: Float, introOnly: Bool = false) {
@@ -162,6 +164,7 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
         spacing = try c.decodeIfPresent(Float.self, forKey: .spacing) ?? 0
         opacity = try c.decodeIfPresent(Float.self, forKey: .opacity) ?? 1
         color = try c.decodeIfPresent(String.self, forKey: .color)
+        isSymbol = try c.decodeIfPresent(Bool.self, forKey: .isSymbol) ?? false
     }
 
     public static let defaults: [WordItem] = [
@@ -172,6 +175,7 @@ public struct WordItem: Codable, Hashable, Sendable, Identifiable {
         WordItem(.bar, face: .sans, weight: 0.42, size: 0.018, x: 0.95, y: 0.95),
         WordItem(.counter, face: .condensed, weight: 0.6, size: 0.022, x: 0.98, y: 0.12),
         WordItem(.custom, face: .sans, weight: 0.5, size: 0.018, x: 0.05, y: 0.95),
+        WordItem(.pedals, size: 0.10, x: 0.95, y: 0.86),
     ]
 }
 

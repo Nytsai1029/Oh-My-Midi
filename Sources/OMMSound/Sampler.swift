@@ -28,7 +28,7 @@ public final class Sampler: @unchecked Sendable {
     }
 
     private struct Voice {
-        var isActive = false, isHeld = false, isSustained = false, isReleased = false, isFading = false
+        var isActive = false, isHeld = false, isSustained = false, isCaught = false, isReleased = false, isFading = false
         var channel: UInt8 = 0, key: UInt8 = 0, exclusive: Int32 = 0
         var region: UnsafePointer<SoundFont.Region>!
         var clip = Clip(data: UnsafePointer(bitPattern: 16)!, kept: 0, length: 0, offset: 0)
@@ -98,7 +98,7 @@ public final class Sampler: @unchecked Sendable {
         var preset: Int32 = -1
         var volume: Float = 100, expression: Float = 127, pan: Float = 0, wheel: Float = 0, wheelRange: Float = 2, modulation: Float = 0
         var bank: UInt8 = 0, program: UInt8 = 0, parameter: UInt16 = 0x3FFF
-        var pedal = false, sostenuto = false
+        var pedal = false
     }
     private struct Event { var frame: UInt64; var status: UInt8, data1: UInt8, data2: UInt8 }
 
@@ -262,7 +262,7 @@ public final class Sampler: @unchecked Sendable {
         case 0x80, 0x90:
             for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].isHeld && voices[k].channel == c && voices[k].key == e.data1 {
                 voices[k].isHeld = false
-                if channels[c].pedal || voices[k].isSustained { voices[k].isSustained = true } else { release(k) }
+                if channels[c].pedal || voices[k].isCaught { voices[k].isSustained = true } else { release(k) }
             }
         case 0xB0:
             let value = Float(e.data2)
@@ -275,13 +275,24 @@ public final class Sampler: @unchecked Sendable {
             case 11: channels[c].expression = value
             case 64:
                 channels[c].pedal = e.data2 >= 64
-                if !channels[c].pedal { for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].channel == c && voices[k].isSustained && !voices[k].isHeld { release(k) } }
+                if !channels[c].pedal { for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].channel == c && voices[k].isSustained && !voices[k].isHeld && !voices[k].isCaught { release(k) } }
+            case 66: // Sostenuto catches the keys that are down as it goes down, and no others.
+                for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].channel == c {
+                    if e.data2 >= 64 { if voices[k].isHeld { voices[k].isCaught = true } }
+                    else if voices[k].isCaught {
+                        voices[k].isCaught = false
+                        if voices[k].isSustained, !voices[k].isHeld, !channels[c].pedal { release(k) }
+                    }
+                }
             case 100: channels[c].parameter = channels[c].parameter & 0x3F80 | UInt16(e.data2)
             case 101: channels[c].parameter = channels[c].parameter & 0x7F | UInt16(e.data2) << 7
             case 120: for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].channel == c { voices[k].isFading = true }
             case 121:
                 channels[c].modulation = 0; channels[c].expression = 127; channels[c].wheel = 0; channels[c].pedal = false; channels[c].parameter = 0x3FFF
-                for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].channel == c && voices[k].isSustained && !voices[k].isHeld { release(k) }
+                for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].channel == c {
+                    voices[k].isCaught = false
+                    if voices[k].isSustained, !voices[k].isHeld { release(k) }
+                }
             case 123...127: for k in 0..<Self.voiceCount where voices[k].isActive && voices[k].channel == c { voices[k].isHeld = false; release(k) }
             default: break
             }
@@ -299,6 +310,7 @@ public final class Sampler: @unchecked Sendable {
         voices[k].modulationAtRelease = Self.modulationLevel(voices[k].region.pointee.modulation, voices[k].age, voices[k].modulationHoldScale, voices[k].modulationDecayScale)
         voices[k].isReleased = true
         voices[k].isSustained = false
+        voices[k].isCaught = false
         voices[k].releasedAt = voices[k].age
     }
 

@@ -146,7 +146,7 @@ public final class Renderer {
             }
             return (wordLayer, veilLayer)
         }
-        kept = opening == nil && scene.isStill && hasSettledKeys ? (subject, context.frame, hasWords) : nil
+        kept = opening == nil && scene.isStill && hasSettledKeys && !words.isWaiting ? (subject, context.frame, hasWords) : nil
         develop(context.frame, iris: iris, hasWords: hasWords, to: target, commands: commands, output: output)
     }
 

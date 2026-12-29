@@ -55,6 +55,8 @@ enum CommandLineTool {
         // `--words 1` shows the usual ones, `--words lyric+bar` exactly those.
         if let words = options["words"] {
             let named = words.split(separator: " ").compactMap { WordItem.Kind(rawValue: String($0)) }
+            // `--symbol 1` draws the pedals as a symbol.
+            for i in look.words.indices where options["symbol"] == "1" { look.words[i].isSymbol = true }
             for i in look.words.indices { look.words[i].isOn = (named.isEmpty ? [.title, .composer, .chord] : named).contains(look.words[i].kind) || named.isEmpty && look.words[i].isOn }
         }
 

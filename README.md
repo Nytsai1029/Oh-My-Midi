@@ -47,6 +47,7 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 
 - Opens `.mid`, `.midi`, `.kar` and `.rmi`. Drop files anywhere on the window.
 - Plays through Apple's General MIDI bank or any SoundFont. Parts the font has no instrument for stay with Apple's bank. Large ones are streamed from disk. Fonts are found in `~/Library/Audio/Sounds/Banks`, and others can be added from any file or folder. Drop an audio recording to use that instead.
+- Shows the soft, sostenuto and sustain pedals going down, half-way too, as a photograph of brass pedals or as a plain symbol. Switch them on under **Adjust → Words**.
 - Finds the melody, chords and key by itself. In **Tracks** you can choose the melody yourself.
 - Drop a recording of the piece on the window to hear it in place of the synth. The app finds where it begins by comparing it with the notes, and exports it with the picture.
 - **Play live** listens to connected MIDI keyboards and to the Mac's own keys, names the chords you hold, and appears in other apps as a MIDI destination called "Oh My Midi". Takes are saved as MIDI files in `Music/Oh My Midi`, pedal included, and can be replayed or exported.

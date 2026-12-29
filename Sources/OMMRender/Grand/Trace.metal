@@ -124,7 +124,10 @@ inline Surface surface(uint id, float3 p, float3 n) {
         s.normal = normalize(n + float3(0.10, 0.52, 0) * sin(p.y * 6.2831853 / 0.00115 + part));
         break; }
     case Nickel: s.base = float3(0.640, 0.610, 0.560); s.metal = 1; s.rough = 0.13 + 0.10 * noise(p.xy * 400 + shift); break;
-    case Brass: s.base = float3(0.800, 0.560, 0.235); s.metal = 1; s.rough = 0.20 + 0.12 * noise(p.xy * 260 + shift); break;
+    case Brass:
+        // Pedals are polished, and worn along the foot.
+        if (part == 60) { s.base = float3(0.790, 0.600, 0.335); s.metal = 1; s.rough = 0.13 + 0.05 * fbm(p.xy * float2(420, 60), 3); break; }
+        s.base = float3(0.800, 0.560, 0.235); s.metal = 1; s.rough = 0.20 + 0.12 * noise(p.xy * 260 + shift); break;
     case RedFelt: {
         float a = noise(p.xy * 1500), b = noise(p.xy * 420 + 9), c = fbm(p.xy * 26, 3);
         s.base = float3(0.350, 0.017, 0.021) * (0.66 + 0.36 * a + 0.24 * b + 0.20 * c);

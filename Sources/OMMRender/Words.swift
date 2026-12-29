@@ -1,7 +1,9 @@
 import AppKit
 import CoreText
+import ImageIO
 import Metal
 import OMMCore
+import OMMGrand
 import simd
 
 /// The part of a picture that text is laid out on. It ends where a keyboard begins, because letters cannot be read over black and white keys.
@@ -48,7 +50,7 @@ struct Page {
     private static func foot(_ first: Float, _ high: Float, _ unit: Float) -> Float { min(unit, (high - first) / 0.36) }
 }
 
-/// Draws titles, chord names and lyrics into the picture itself so exports match the screen.
+/// Draws titles, chord names, lyrics and pedals into the picture itself so exports match the screen.
 final class WordPress {
     private struct Slug { var texture: MTLTexture; var width: Float; var height: Float; var pad: Float; var used: Int, reach: Float
         /// Distance from the top of the texture to the middle of a capital, and to the top and bottom of the letters themselves.
@@ -59,7 +61,20 @@ final class WordPress {
         var reach: Float; var pad: Float = 0
     }
 
+    /// Mirrors PedalInfo in Post.metal.
+    private struct Feet { var rect: SIMD4<Float>; var color: SIMD4<Float>; var depths: SIMD4<Float>; var opacity: Float; var isSymbol: Float; var isVeil: Float = 0; var pad: Float = 0 }
+
     private let gpu: RenderContext
+    private var photo: MTLTexture?
+    /// Whether something is missing from the last picture that will be there soon.
+    private(set) var isWaiting = false
+    /// Filled in the background, which takes about a tenth of a second.
+    private var arriving: Arrival?
+    private final class Arrival: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: MTLTexture?
+        var texture: MTLTexture? { get { lock.lock(); defer { lock.unlock() }; return held } set { lock.lock(); held = newValue; lock.unlock() } }
+    }
     private var cache: [String: Slug] = [:]
     private var tick = 0
     /// Where each item landed last frame, in 0...1 of the picture.
@@ -74,6 +89,7 @@ final class WordPress {
     /// `letters` gets the text. `veil` gets how far the picture behind it should recede, which has to happen before the film stage.
     func draw(_ c: SceneContext, into targets: () -> (letters: MTLTexture, veil: MTLTexture)) -> Bool {
         tick += 1
+        isWaiting = false
         frames = [:]
         spots = [:]
         var infos: [(Slug, Info, WordItem.Kind)] = []
@@ -81,8 +97,17 @@ final class WordPress {
         let ink = c.frame.ink
         page = c.page
         let unit = page.unit
+        var feet: Feet?
         for item in c.input.look.words where item.isOn {
             let color = item.color.map { $0 == "accent" ? c.frame.accent : SIMD4(LinearColor(hex: $0).rgb, 1) } ?? ink
+            if item.kind == .pedals {
+                guard item.isSymbol || fetchPhoto(waits: c.isStill) else { isWaiting = true; continue }
+                let height = min(item.size * unit, (size.x * 0.9 - page.left) / Self.pedalShape), width = height * Self.pedalShape, edge = page.edge(item.x, width: width)
+                let middle = max(page.rim + height / 2, min(size.y - page.bottom - page.rim - height / 2, page.row(item.y)))
+                feet = Feet(rect: SIMD4(edge, middle - height / 2, width, height), color: color, depths: SIMD4(c.field.feet(at: c.time), 0), opacity: item.opacity, isSymbol: item.isSymbol ? 1 : 0)
+                spots[.pedals] = (edge, width, middle)
+                frames[.pedals] = CGRect(x: Double(edge / size.x), y: Double((middle - height / 2) / size.y), width: Double(width / size.x), height: Double(height / size.y))
+            }
             for line in content(item, c) where !line.text.isEmpty && line.opacity > 0.003 {
                 guard let slug = slug(line.text, item, height: unit, limit: size.x * 0.9 - page.left) else { continue }
                 // Large letters near the top or the bottom move in as far as it takes to show them whole.
@@ -104,8 +129,14 @@ final class WordPress {
                 if !apart { infos[i].1.opacity *= 1 - infos[j].1.opacity }
             }
         }
+        for (slug, info, _) in infos {
+            guard let b = feet?.rect else { break }
+            let a = info.rect
+            let apart = a.x + slug.pad > b.x + b.z || b.x > a.x + a.z - slug.pad || a.y + slug.top > b.y + b.w || b.y > a.y + slug.bottom
+            if !apart { feet!.opacity *= 1 - info.opacity }
+        }
         if cache.count > 48 { cache = cache.filter { tick - $0.value.used < 240 } }
-        guard !infos.isEmpty else { return false }
+        guard !infos.isEmpty || feet != nil else { return false }
         let targets = targets()
         func press(_ encoder: MTLRenderCommandEncoder, _ slug: Slug, _ info: Info) {
             var info = info
@@ -122,13 +153,74 @@ final class WordPress {
                 veil.blur = 0.9
                 for _ in 0..<2 { press(encoder, slug, veil) }
             }
+            // A photograph covers what is behind it.
+            if var veil = feet, veil.isSymbol > 0 { veil.isVeil = 1; tread(encoder, veil, targets.veil.pixelFormat) }
         }
         c.commands.pass([targets.letters]) { encoder in
             encoder.setRenderPipelineState(gpu.render("Post", "wordVertex", "wordFragment", blend: .over))
             encoder.setFrame(&c.frame)
             for (slug, info, _) in infos { press(encoder, slug, info) }
+            if let feet { tread(encoder, feet, nil) }
         }
         return true
+    }
+
+    // MARK: Pedals
+
+    private static let pedalShape: Float = 960.0 / 528
+
+    /// Whether the photographs are there. On screen the pedals appear a few frames later rather than hold up the picture.
+    private func fetchPhoto(waits: Bool) -> Bool {
+        if photo != nil { return true }
+        if waits { photo = Self.photograph(gpu); return photo != nil }
+        guard let arriving else {
+            let new = Arrival(), gpu = gpu
+            arriving = new
+            DispatchQueue.global(qos: .userInitiated).async { new.texture = Self.photograph(gpu) }
+            return false
+        }
+        photo = arriving.texture
+        return photo != nil
+    }
+    /// The photographed pedals, one slice for each depth, in linear light with their edges already weighted.
+    private static func photograph(_ gpu: RenderContext) -> MTLTexture? {
+        let file = GrandPictures.assets.appending(path: "pedals.heic"), steps = Pedals.steps
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let width = image.width, height = image.height / steps
+        guard let context = CGContext(data: nil, width: width, height: height * steps, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height * steps))
+        defer { withExtendedLifetime(context) {} }
+        let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
+        // The file weights encoded colours by their coverage. The GPU blends light, so the few pixels along the edges are weighted anew.
+        func light(_ x: Float) -> Float { x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        func encoded(_ x: Float) -> Float { x <= 0.0031308 ? x * 12.92 : 1.055 * pow(x, 1 / 2.4) - 0.055 }
+        for k in 0..<(width * height * steps) where bytes[k * 4 + 3] > 0 && bytes[k * 4 + 3] < 255 {
+            let cover = Float(bytes[k * 4 + 3])
+            for i in 0..<3 { bytes[k * 4 + i] = UInt8(encoded(light(min(1, Float(bytes[k * 4 + i]) / cover)) * cover / 255) * 255 + 0.5) }
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm_srgb, width: width, height: height, mipmapped: true)
+        descriptor.textureType = .type2DArray
+        descriptor.arrayLength = steps
+        descriptor.usage = .shaderRead
+        guard let texture = gpu.device.makeTexture(descriptor: descriptor), let commands = gpu.queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
+        for step in 0..<steps {
+            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, slice: step, withBytes: bytes + step * width * height * 4, bytesPerRow: width * 4, bytesPerImage: width * height * 4)
+        }
+        blit.generateMipmaps(for: texture)
+        blit.endEncoding()
+        commands.commit()
+        return texture
+    }
+
+    private func tread(_ encoder: MTLRenderCommandEncoder, _ feet: Feet, _ format: MTLPixelFormat?) {
+        guard feet.opacity > 0.003 else { return }
+        var feet = feet
+        encoder.setRenderPipelineState(format.map { gpu.render("Post", "pedalVertex", "pedalFragment", blend: .over, formats: [$0]) } ?? gpu.render("Post", "pedalVertex", "pedalFragment", blend: .over))
+        encoder.setVertexBytes(&feet, length: MemoryLayout<Feet>.stride, index: 0)
+        encoder.setFragmentBytes(&feet, length: MemoryLayout<Feet>.stride, index: 0)
+        encoder.setFragmentTexture(photo, index: 0)
+        encoder.quads(1)
     }
 
     private struct Line { var text: String; var opacity: Float; var blur: Float = 0; var drift: Float = 0; var isCurrent = true }
@@ -169,6 +261,7 @@ final class WordPress {
         case .bar:
             guard c.field.duration > 0 else { return [] }
             return [Line(text: "\(max(0, Int(c.frame.bar)) + 1)", opacity: 0.8)]
+        case .pedals: return []
         case .counter:
             guard let tally = c.field.tally(at: time) else { return [] }
             return [Line(text: "\(tally.struck.formatted()) / \(tally.total.formatted())   \(tr("%@ per second", tally.perSecond.formatted()))   \(tr("%@ sounding", tally.sounding.formatted()))", opacity: 0.92)]

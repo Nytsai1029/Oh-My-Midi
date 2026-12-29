@@ -35,12 +35,17 @@ Finished sets are kept in `~/Library/Caches/io.github.nytsai1029.ohmymidi/Grand`
 
 `GrandScene.swift` works out the position of every key, damper and string from the notes alone, so any frame can be drawn without the ones before it. A swinging string is drawn as a camera sees it: smeared over its path by the share of time it spends at each point. Falling notes travel on a plane that starts at the back of the keys and leans towards the camera.
 
+## The pedals
+
+`Pedals.swift` models the three pedals on their own, and `GrandBake pedals` photographs them at eight depths into `pedals.heic`, one picture under the other. `Words.swift` draws each pedal from the picture of its own depth, so any combination can be shown.
+
 ## Making the shipped pictures again
 
 ```bash
 scripts/denoiser.sh
 scripts/build.sh release
 .build/release/GrandBake bake --denoiser .build/denoiser/lib
+.build/release/GrandBake pedals --denoiser .build/denoiser/lib
 ```
 
 This takes about 10 minutes of GPU time on an M4 at 384 samples. `--samples` sets the quality (0 rewrites only the maps) and `--view` picks one camera. `GrandBake still --around TURN,TILT,DISTANCE,X,Y,Z` renders a single picture for a quick look, and `--lid 1` puts the lid on.

@@ -736,6 +736,30 @@ import OMMGrand
         #expect(abs(middle.x - 0.5) < 0.01 && abs(middle.y - 0.5) < 0.01)
     }
 
+    /// Every pedal moves its own part of the picture and leaves the others alone.
+    @Test(arguments: [false, true]) func pedalsGoDown(isSymbol: Bool) {
+        var look = LookLibrary.builtIn[0]
+        for i in look.words.indices { look.words[i].isOn = look.words[i].kind == .pedals }
+        look.words[look.words.count - 1].isSymbol = isSymbol
+        look.words[look.words.count - 1].size = 0.25
+        look.set(Schema.shared[6], 0)
+        func picture(_ controller: UInt8?) -> [UInt8] {
+            let events = controller.map { [ControlEvent(time: 1, status: 0xB0, data1: $0, data2: 127, track: 0)] } ?? []
+            let song = Song(title: "", notes: [Note(id: 0, pitch: 60, velocity: 90, channel: 0, track: 0, start: 0, end: 4)], tracks: [Track(id: 0, name: "Piano", channel: 0, program: 0)],
+                            tempo: TempoMap(ticksPerQuarter: 480, tempoEvents: [], meterEvents: []), events: events)
+            let field = SongField(device: Self.gpu.device, song: song)
+            return [UInt8](StillRenderer(width: 960, height: 600).image(FrameInput(field: field, look: look, time: 3, dt: 0, wall: 0)).dataProvider!.data! as Data)
+        }
+        let rest = picture(nil)
+        var middles: [Double] = []
+        for controller in [UInt8(67), 66, 64] {
+            let down = picture(controller), changed = stride(from: 0, to: rest.count, by: 4).filter { k in (0..<3).contains { abs(Int(rest[k + $0]) - Int(down[k + $0])) > 24 } }.map { $0 / 4 % 960 }
+            #expect(changed.count > 200, "\(controller)")
+            middles.append(Double(changed.reduce(0, +)) / Double(max(1, changed.count)))
+        }
+        #expect(middles[1] - middles[0] > 40 && middles[2] - middles[1] > 40)
+    }
+
     @Test func lidCoversTheStrings() throws {
         var look = LookLibrary.builtIn[0]
         look.hasLid = true

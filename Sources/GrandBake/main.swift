@@ -25,14 +25,23 @@ func develop(_ c: SIMD3<Float>) -> SIMD3<Float> {
 func writePNG(_ plane: Plane, exposure: Float, to path: String) {
     var bytes = [UInt8](repeating: 255, count: plane.width * plane.height * 4)
     for k in 0..<(plane.width * plane.height) {
-        let c = develop(SIMD3(plane.values[k * 3], plane.values[k * 3 + 1], plane.values[k * 3 + 2]) * exposure)
-        for i in 0..<3 { bytes[k * 4 + i] = UInt8(min(255, max(0, (c[i] <= 0.0031308 ? c[i] * 12.92 : 1.055 * pow(c[i], 1 / 2.4) - 0.055) * 255 + 0.5))) }
+        let c = display(SIMD3(plane.values[k * 3], plane.values[k * 3 + 1], plane.values[k * 3 + 2]) * exposure)
+        for i in 0..<3 { bytes[k * 4 + i] = UInt8(c[i] * 255 + 0.5) }
     }
-    let image = CGImage(width: plane.width, height: plane.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: plane.width * 4,
-                        space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+    write(bytes, plane.width, plane.height, .noneSkipLast, .png, to: path)
+}
+/// Developed and encoded for a display, from 0 to 1.
+func display(_ light: SIMD3<Float>) -> SIMD3<Float> {
+    let c = develop(light)
+    func encoded(_ x: Float) -> Float { x <= 0.0031308 ? x * 12.92 : 1.055 * pow(x, 1 / 2.4) - 0.055 }
+    return SIMD3(encoded(c.x), encoded(c.y), encoded(c.z))
+}
+func write(_ bytes: [UInt8], _ width: Int, _ height: Int, _ alpha: CGImageAlphaInfo, _ type: UTType, to path: String) {
+    let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                        space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue),
                         provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
-    let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(destination, image, nil)
+    let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, type.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
     CGImageDestinationFinalize(destination)
 }
 
@@ -73,10 +82,24 @@ case "bake":
             else { try studio.develop(view, width: size[0], height: size[1], samples: samples)?.write(to: folder) }
         }
     }
+case "pedals":
+    // One under the other, from up to down, with the floor left out.
+    let size = numbers(option("size") ?? "960x528", "x").map { Int($0) }, samples = Int(option("samples") ?? "256")!, steps = Pedals.steps
+    var bytes = [UInt8](repeating: 0, count: size[0] * size[1] * steps * 4)
+    for step in 0..<steps {
+        let (picture, cover) = try studio.pedals(down: Float(step) / Float(steps - 1), width: size[0], height: size[1], samples: samples)
+        for k in 0..<(size[0] * size[1]) {
+            let c = display(SIMD3(picture.values[k * 3], picture.values[k * 3 + 1], picture.values[k * 3 + 2]) * Float(option("exposure") ?? "0.75")!), at = (step * size[0] * size[1] + k) * 4
+            for i in 0..<3 { bytes[at + i] = UInt8(c[i] * Float(cover[k]) + 0.5) }
+            bytes[at + 3] = cover[k]
+        }
+    }
+    write(bytes, size[0], size[1] * steps, .premultipliedLast, .heic, to: option("out") ?? assets.appending(path: "pedals.heic").path)
 default:
     print("""
     GrandBake still [--view overhead|keys | --around TURN,TILT,DISTANCE,X,Y,Z] [--lid 1] [--size WxH] [--samples N] [--region X,Y,W,H] [--press NOTES] [--mix A,B,C] [--exposure E] [--out FILE]
     GrandBake bake [--view overhead|keys] [--size WxH] [--samples N] [--out DIR]     0 samples rewrites only the maps
-    Both take --denoiser DIR, a folder with the libraries of Open Image Denoise, and --assets DIR.
+    GrandBake pedals [--size WxH] [--samples N] [--exposure E] [--out FILE]     the three pedals at every depth, one under the other
+    All take --denoiser DIR, a folder with the libraries of Open Image Denoise, and --assets DIR.
     """)
 }

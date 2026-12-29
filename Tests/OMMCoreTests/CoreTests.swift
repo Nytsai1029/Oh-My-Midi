@@ -274,3 +274,18 @@ private struct SplitMix: RandomNumberGenerator {
         #expect(Alignment.start(of: [], in: song.notes, duration: song.duration) == nil)
     }
 }
+
+@Suite struct PedalTests {
+    @Test func followsTheFeet() {
+        var feet = PedalMotion()
+        feet.add(0, 67, 127, at: 1); feet.add(0, 64, 60, at: 2); feet.add(3, 64, 127, at: 3); feet.add(3, 64, 0, at: 4); feet.add(0, 121, 0, at: 5)
+        #expect(feet.depths(at: 0.9) == .zero)
+        #expect(feet.depths(at: 1.5) == SIMD3(1, 0, 0))
+        // Half down stays half down, and of two channels the lower foot counts.
+        #expect(abs(feet.depths(at: 2.5).z - 60 / 127) < 0.001 && feet.depths(at: 3.5).z == 1 && abs(feet.depths(at: 4.5).z - 60 / 127) < 0.001)
+        #expect(feet.depths(at: 6) == .zero)
+        // On its way it passes everything in between, and never turns back.
+        let way = stride(from: 0.99, through: 1.1, by: 0.005).map { feet.depths(at: $0).x }
+        #expect(way == way.sorted() && way.contains { $0 > 0.2 && $0 < 0.8 })
+    }
+}

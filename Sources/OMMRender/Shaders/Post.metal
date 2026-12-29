@@ -132,3 +132,38 @@ fragment float4 wordFragment(WordOut in [[stage_in]], texture2d<float> text [[te
     float soft = mix(softened(text, linearZero, in.uv, lod).r, softened(text, linearZero, in.uv, min(lod + 1, most)).r, fract(in.level));
     return in.color * mix(sharp, soft, saturate(in.level));
 }
+
+// MARK: Pedals: soft, sostenuto and sustain, side by side
+
+struct PedalInfo { float4 rect, color, depths; float opacity, isSymbol, isVeil, pad; };
+struct PedalOut { float4 position [[position]]; float2 uv; };
+vertex PedalOut pedalVertex(uint id [[vertex_id]], constant PedalInfo &p [[buffer(0)]], constant Frame &f [[buffer(1)]]) {
+    float2 q = float2(id & 1, id >> 1);
+    return { toClip(p.rect.xy + q * p.rect.zw, f.size), q };
+}
+fragment float4 pedalFragment(PedalOut in [[stage_in]], constant PedalInfo &p [[buffer(0)]], texture2d_array<float> photo [[texture(0)]]) {
+    if (p.isSymbol <= 0) {
+        // Every pedal takes its part from the slice of its own depth. The change from one to the next falls into the gap between them.
+        float k = clamp((in.uv.x - 0.5) / 0.277 + 1, 0.0, 1.999);
+        int left = int(k);
+        float depth = saturate(mix(p.depths[left], p.depths[left + 1], smoothstep(0.42, 0.58, k - left))) * (photo.get_array_size() - 1);
+        uint slice = uint(depth);
+        float4 up = photo.sample(linearZero, in.uv, slice), down = photo.sample(linearZero, in.uv, min(slice + 1, photo.get_array_size() - 1));
+        return mix(up, down, depth - slice) * p.opacity;
+    }
+    // Lengths are shares of the symbol's height.
+    float2 q = (in.uv - 0.5) * p.rect.zw / p.rect.w;
+    float px = p.rect.w, line = max(0.034, 1.4 / px);
+    float rail = sdRoundBox(q - float2(0, -0.37), float2(0.70, line * 0.5), line * 0.5), nearest = rail, shown = fill(rail * px) * 0.6;
+    for (int i = 0; i < 3; i++) {
+        float down = saturate(p.depths[i]);
+        float2 t = float2(q.x - (i - 1) * 0.46, q.y - 0.10 * down);
+        // The outline of the real ones, from under the rail to a round toe.
+        float d = t.y > 0.20 ? length(float2(t.x, t.y - 0.20)) - 0.14 : abs(t.x) - mix(0.062, 0.14, smoothstep(-0.27, 0.10, t.y));
+        d = max(d, -0.37 - q.y);
+        nearest = min(nearest, d);
+        shown = max(shown, max(fill((abs(d + line * 0.5) - line * 0.5) * px) * mix(0.6, 1.0, down), fill(d * px) * down));
+    }
+    if (p.isVeil > 0) return float4(smoothstep(0.17, -0.02, nearest) * 0.75 * p.opacity);
+    return p.color * shown * p.opacity;
+}

@@ -44,6 +44,45 @@ public struct Track: Identifiable, Hashable, Sendable {
     }
 }
 
+/// How far down the soft, the sostenuto and the sustain pedal are, over time. Where several channels use one, the lowest foot counts.
+public struct PedalMotion: Sendable {
+    private static let controllers: [UInt8] = [67, 66, 64]
+    /// Seconds a foot takes from top to bottom.
+    private static let travel = 0.07
+    private var times = [[Double]](repeating: [], count: 3), depths = [[Float]](repeating: [], count: 3)
+    private var now = [[UInt8]](repeating: [UInt8](repeating: 0, count: 16), count: 3)
+
+    public init() {}
+
+    /// Changes have to come in order of time. Other controllers are ignored.
+    public mutating func add(_ channel: UInt8, _ controller: UInt8, _ value: UInt8, at time: Double) {
+        for k in 0..<3 where controller == Self.controllers[k] || controller == 121 {
+            now[k][Int(channel)] = controller == 121 ? 0 : value
+            let depth = Float(now[k].max()!) / 127
+            if depth != depths[k].last ?? 0 { times[k].append(time); depths[k].append(depth) }
+        }
+    }
+
+    /// From 0 to 1 for each pedal. The mean of the last moments, which turns switches into movements and leaves half-pedalling as it is.
+    public func depths(at time: Double) -> SIMD3<Float> {
+        var out = SIMD3<Float>()
+        for k in 0..<3 {
+            var low = 0, high = times[k].count
+            while low < high { let middle = (low + high) / 2; if times[k][middle] <= time { low = middle + 1 } else { high = middle } }
+            let from = time - Self.travel
+            var end = time, sum = 0.0
+            while low > 0, end > from {
+                low -= 1
+                let start = max(times[k][low], from)
+                sum += Double(depths[k][low]) * (end - start)
+                end = start
+            }
+            out[k] = Float(sum / Self.travel)
+        }
+        return out
+    }
+}
+
 public struct ControlEvent: Hashable, Sendable {
     public var time: Double
     public var status: UInt8
@@ -204,6 +243,7 @@ public struct Song: Identifiable, Sendable {
     public var markers: [TextEvent]
     public var duration: Double
     public var pedal: [TimeSpan] = []
+    public private(set) var feet = PedalMotion()
     public var analysis: SongAnalysis = .empty
     /// `reach[i]` is the latest end among notes `0...i`, which bounds how far back a visible window must look.
     public private(set) var reach: [Double] = []
@@ -253,6 +293,7 @@ public struct Song: Identifiable, Sendable {
         for note in sorted where isPitched(note) { low = min(low, Int(note.pitch)); high = max(high, Int(note.pitch)) }
         if low <= high { pitchRange = low...high }
         pedal = Song.pedalSpans(self.events, end: duration)
+        for event in self.events where event.kind == 0xB0 { feet.add(event.channel, event.data1, event.data2, at: event.time) }
         analysis = SongAnalysis(notes: sorted, tempo: tempo, duration: duration, drumTracks: Set(tracks.filter(\.isDrums).map(\.id)), pedal: pedal)
         lead = MelodyFinder.find(in: self, track: nil)
     }

@@ -29,7 +29,9 @@ public class NoteField {
     func chord(at time: Double) -> Chord? { nil }
     /// Notes struck so far, in all, during the last second, and sounding now.
     func tally(at time: Double) -> (struck: Int, total: Int, perSecond: Int, sounding: Int)? { nil }
-    /// How far the sustain pedal is down.
+    /// How far down the soft, the sostenuto and the sustain pedal are.
+    func feet(at time: Double) -> SIMD3<Float> { .zero }
+    /// Whether the sustain pedal is down.
     func pedal(at time: Double) -> Float { 0 }
     /// When a note released at `end` is damped.
     func damped(after end: Double) -> Double { end }
@@ -161,6 +163,7 @@ public final class SongField: NoteField {
         let now = struck(time)
         return (now, song.notes.count, now - struck(time - 1), window(from: time, to: time).reduce(0) { $0 + (song.notes[$1].start <= time && song.notes[$1].end > time ? 1 : 0) })
     }
+    override func feet(at time: Double) -> SIMD3<Float> { song.feet.depths(at: time) }
     private func pedalSpan(at time: Double) -> TimeSpan? {
         let next = partitionPoint(song.pedal.count) { song.pedal[$0].start <= time }
         return next > 0 && time < song.pedal[next - 1].end ? song.pedal[next - 1] : nil
@@ -260,7 +263,9 @@ public final class LiveField: NoteField {
     private var recorded: [Note] = []
     private var controls: [ControlEvent] = []
     private var pedals: [TimeSpan] = []
+    private var motion = PedalMotion()
 
+    override func feet(at time: Double) -> SIMD3<Float> { lock.lock(); defer { lock.unlock() }; return motion.depths(at: time) }
     private func pedalSpan(at time: Double) -> TimeSpan? {
         lock.lock(); defer { lock.unlock() }
         return pedals.last { $0.start <= time }.flatMap { time < $0.end ? $0 : nil }
@@ -441,7 +446,9 @@ public final class LiveField: NoteField {
     public func control(_ status: UInt8, _ data1: UInt8, _ data2: UInt8, at time: Double) {
         lock.lock(); defer { lock.unlock() }
         controls.append(ControlEvent(time: time, status: status, data1: data1, data2: data2, track: 0))
-        guard status & 0xF0 == 0xB0, data1 == 64 else { return }
+        guard status & 0xF0 == 0xB0 else { return }
+        motion.add(status & 0x0F, data1, data2, at: time)
+        guard data1 == 64 else { return }
         let isDown = pedals.last.map { $0.end == .infinity } ?? false
         if data2 >= 64, !isDown { pedals.append(TimeSpan(start: time, end: .infinity)) }
         if data2 < 64, isDown { pedals[pedals.count - 1].end = time }
