@@ -37,7 +37,7 @@ The music decides what matters. The app finds the melody and builds the picture 
 
 ## Panels
 
-- Three levels, told apart by size, shape and where they begin. The name of a part is 15 pt, bare, at the panel's edge. Its settings are bars with 13 pt words inside, 16 pt further in. What belongs to a single setting, such as the numbers of a camera's place or a signal on a value, is another 16 pt in.
+- Three levels, told apart by size, shape and where they begin. The name of a part is 15 pt, bare, at the panel's edge. Its settings are bars with 13 pt words inside. What belongs to a single setting, such as the numbers of a camera's place or a signal on a value, is indented by 16 pt below it.
 - Everything sits on 28 pt lines: name on the left, number or choice on the right, edges shared down the whole panel. Nothing to click is smaller than 24 pt.
 - What is chosen wears one mark for its kind: a ring round a cell, a line at the foot of a bar or a tab, a soft fill behind a line of a list. A solid block of ink is kept for the one main button.
 - Numbers count from 0 to 100 unless the value has a unit of its own, such as seconds, metres or a zoom.

@@ -34,48 +34,39 @@ struct LibraryPanel: View {
                 }
 
                 GroupLabel(tr("Pieces"))
-                Group {
-                    Row(title: tr("Prelude in C major"), detail: "J. S. Bach", isOn: isOpen(Self.prelude)) { pick(Self.prelude) }
-                    Row(title: tr("Canon in D"), detail: "J. Pachelbel", isOn: isOpen(Self.canon)) { pick(Self.canon) }
-                }
-                .belongsAbove()
+                Row(title: tr("Prelude in C major"), detail: "J. S. Bach", isOn: isOpen(Self.prelude)) { pick(Self.prelude) }
+                Row(title: tr("Canon in D"), detail: "J. Pachelbel", isOn: isOpen(Self.canon)) { pick(Self.canon) }
 
                 if !model.recents.isEmpty {
                     GroupLabel(tr("Recent"))
-                    Group {
-                        ForEach(model.recents, id: \.self) { url in
-                            Row(title: url.deletingPathExtension().lastPathComponent, isOn: !model.isLive && model.songFile == url) { model.open(url); model.showsLibrary = false }
-                                .contextMenu {
-                                    Button(tr("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                                    Button(tr("Delete")) { model.forget(url) }
-                                }
-                        }
+                    ForEach(model.recents, id: \.self) { url in
+                        Row(title: url.deletingPathExtension().lastPathComponent, isOn: !model.isLive && model.songFile == url) { model.open(url); model.showsLibrary = false }
+                            .contextMenu {
+                                Button(tr("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                                Button(tr("Delete")) { model.forget(url) }
+                            }
                     }
-                    .belongsAbove()
                 }
 
                 GroupLabel(tr("Sound"), hint: tr("Add SoundFonts from files or folders"), add: model.recordingName == nil ? { model.addSoundsPanel() } : nil)
-                Group {
-                    if let name = model.recordingName {
-                        Row(title: name, isOn: true) {}
-                        ValueRow(name: tr("Starts at"), range: startRange, standard: Float(model.foundStart ?? 0),
-                                 value: Binding(get: { Float(model.recordingStart) }, set: { model.recordingStart = Double($0) }), readout: Readout(unit: " s", digits: 2))
-                        Row(title: tr("Use the synth instead")) { model.detachRecording() }
-                    } else {
-                        ForEach(model.banks) { bank in
-                            Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
-                                .contextMenu { if bank != .system { Button(tr("Delete")) { model.remove(bank) } } }
-                        }
-                        if model.bank != .system { SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll).belongsAbove() }
+                if let name = model.recordingName {
+                    Row(title: name, isOn: true) {}
+                    ValueRow(name: tr("Starts at"), range: startRange, standard: Float(model.foundStart ?? 0),
+                             value: Binding(get: { Float(model.recordingStart) }, set: { model.recordingStart = Double($0) }), readout: Readout(unit: " s", digits: 2))
+                    Row(title: tr("Use the synth instead")) { model.detachRecording() }
+                } else {
+                    ForEach(model.banks) { bank in
+                        Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
+                            .contextMenu { if bank != .system { Button(tr("Delete")) { model.remove(bank) } } }
                     }
-                    VStack(spacing: 2) {
-                        ValueRow(name: tr("Volume", in: "sound"), range: 0...1, standard: 1, value: $model.volume, readout: Readout(scale: 100, digits: 0))
-                        // A recording brings its own.
-                        if model.recordingName == nil { ValueRow(name: tr("Hall"), range: 0...0.6, standard: AppModel.standardRoom, value: $model.room, readout: Readout(scale: 100, digits: 0)) }
-                    }
-                    .padding(.top, 8)
+                    if model.bank != .system { SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll).belongsAbove() }
                 }
-                .belongsAbove()
+                VStack(spacing: 2) {
+                    ValueRow(name: tr("Volume", in: "sound"), range: 0...1, standard: 1, value: $model.volume, readout: Readout(scale: 100, digits: 0))
+                    // A recording brings its own.
+                    if model.recordingName == nil { ValueRow(name: tr("Hall"), range: 0...0.6, standard: AppModel.standardRoom, value: $model.room, readout: Readout(scale: 100, digits: 0)) }
+                }
+                .padding(.top, 8)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)

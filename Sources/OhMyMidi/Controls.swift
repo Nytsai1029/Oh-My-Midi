@@ -306,7 +306,7 @@ struct PanelSection<Content: View>: View {
             }
             .frame(height: Metric.row)
             .onHover { hovers = $0 }
-            if !isFolded { Group { content }.belongsAbove() }
+            if !isFolded { content }
         }
         .padding(.top, 8).padding(.bottom, 16)
     }

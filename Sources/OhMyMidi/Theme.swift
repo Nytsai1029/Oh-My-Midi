@@ -78,11 +78,11 @@ extension Font {
 }
 
 // Three levels, told apart by size, by shape and by where they begin: a part's name is bare text at the edge,
-// its settings are bars one step in, and what belongs to a single setting is another step in.
+// its settings are bars, and what belongs to a single setting is indented below it.
 extension View {
     /// A setting's bar.
     func settingBar() -> some View { modifier(SettingBar()) }
-    /// One step in: belongs to the name or the setting above it.
+    /// Belongs to the line above it.
     func belongsAbove() -> some View { padding(.leading, 16) }
 }
 private struct SettingBar: ViewModifier {

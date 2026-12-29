@@ -589,7 +589,6 @@ private struct WordsTab: View {
             }
             if [.title, .composer].contains(item.kind) { SwitchRow(name: tr("Only at the start"), isOn: binding(item.kind, \.introOnly)) }
         }
-        .belongsAbove()
         .padding(.bottom, 16)
     }
 
@@ -709,8 +708,9 @@ private struct TrackRow: View {
                 .buttonStyle(.word(isOn: !isHidden))
                 .accessibilityLabel(isOnlyHeard ? tr(isHidden ? "Unmute %@" : "Mute %@", trName(track.name, in: "instrument")) : tr(isHidden ? "Show %@" : "Hide %@", trName(track.name, in: "instrument")))
         }
+        .padding(.leading, 8)
         .frame(height: 40)
-        .background { RoundedRectangle(cornerRadius: Metric.corner).fill(theme.ink.opacity(hovers ? 0.045 : 0)).padding(.leading, -6) }
+        .background(theme.ink.opacity(hovers ? 0.045 : 0), in: .rect(cornerRadius: Metric.corner))
         .contentShape(.rect)
         .onHover { hovers = $0 }
     }
