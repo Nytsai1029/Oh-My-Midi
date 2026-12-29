@@ -69,7 +69,7 @@ vertex StreamLine streamLineVertex(uint vid [[vertex_id]], uint iid [[instance_i
     o.position = hidden ? float4(2, 2, 0, 1) : toClip(center + q, f.size);
     o.local = q; o.size = half_;
     // Presence is that of the piano roll's waiting notes, which let the wall show through.
-    float a = saturate(n.color.a * 1.8) * (1 - 0.40 * STREAM_DEPTH * planes[n.track & 255]) * (f.isLight > 0 ? mix(0.66, 1.0, s.lit) : 1.0);
+    float a = saturate(n.color.a * 1.6 + 0.12) * (1 - 0.40 * STREAM_DEPTH * planes[n.track & 255]) * (f.isLight > 0 ? mix(0.74, 1.0, s.lit) : 1.0);
     float at = (center.x + q.x) / f.size.x;
     a *= mix(1.0, smoothstep(-0.02, 0.16, at) * smoothstep(1.02, 0.84, at), STREAM_DEPTH * 0.8);
     o.color = float4(mix(n.color.rgb, streamLit(n.color.rgb, f), s.lit), mix(a, 1.0, s.lit * 0.8));

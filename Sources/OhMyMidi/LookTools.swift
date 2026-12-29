@@ -47,9 +47,9 @@ extension Palette {
     }
 
     /// A new palette that still obeys the rules: one accent, neutral ink, readable contrast.
-    static func random() -> Palette {
+    static func random(dark: Bool = false) -> Palette {
         for _ in 0..<60 {
-            let hue = Float.random(in: 0..<1), light = Bool.random()
+            let hue = Float.random(in: 0..<1), light = !dark && Bool.random()
             let tinted = Float.random(in: 0...1) < 0.35
             let ground = light ? LCH(l: .random(in: 0.86...0.95), c: tinted ? 0.035 : 0.012, h: hue)
                 : LCH(l: .random(in: 0.20...0.34), c: tinted ? 0.045 : 0.010, h: hue)
@@ -71,7 +71,8 @@ extension Look {
     static func surprise(mode: Mode) -> Look {
         let scenes: [SceneKind] = mode == .roll ? SceneKind.rolls : SceneKind.stage.filter { $0 != .lab }
         let scene = scenes.randomElement()!
-        var look = Look("Found", scene, .random())
+        // Dark notes would be lost over the real piano, and rolls live on the colours of their tracks.
+        var look = Look("Found", scene, .random(dark: scene.isReal), scene.isRoll && Float.random(in: 0...1) < 0.65 ? .track : .lead)
         for spec in Schema.scene(scene) {
             if spec.isChoice {
                 if Float.random(in: 0...1) < 0.3, spec.key != "range" { look.set(spec, Float(Int.random(in: 0..<spec.options.count))) }

@@ -332,7 +332,7 @@ public enum Schema {
             .init("seconds", "Time span", 2...20, 8),
             .init("playhead", "Playhead", 0.05...0.95, 0.5),
             .init("spread", "Height", 0.2...1, 0.78),
-            .init("weight", "Line weight", 0.3...5, 1),
+            .init("weight", "Line weight", 0.4...3.5, 1),
             .init("line", "Line", options: ["Solid", "Fading", "Outline", "Brush"]),
             .init("round", "Corners", 0...1, 0),
             .init("depth", "Depth", 0...1, 0.4),
