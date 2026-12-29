@@ -87,9 +87,9 @@ fragment float4 stringPinFragment(PinOut in [[stage_in]], constant Frame &f [[bu
     float a = fill(length(in.local) - in.radius) * 0.75;
     return float4(mix(f.ground.rgb, f.ink.rgb, 0.7) * a, a);
 }
-fragment float4 stringBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]]) {
+fragment float4 stringBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 px = in.uv * f.size;
-    return float4(wallColor(f, px, irradianceAt(cascade, px, f), wall), f.transparent > 0 ? 0 : 1);
+    return float4(wallColor(f, px, irradianceAt(cascade, px, f), wall, backdrop), f.transparent > 0 ? 0 : 1);
 }
 vertex DotOut stringDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {
     Course a = stringCourse(f.dotFrom, f), b = stringCourse(f.dotTo, f);

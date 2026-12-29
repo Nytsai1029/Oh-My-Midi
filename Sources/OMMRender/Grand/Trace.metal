@@ -424,6 +424,19 @@ kernel void keyMap(texture2d<uint, access::write> out [[texture(0)]], constant C
     out.write(uint4(value), gid);
 }
 
+// How much of each pixel the instrument and its bench cover, from 0 to 255. The rest is floor or nothing.
+kernel void coverMap(texture2d<uint, access::write> out [[texture(0)]], constant Camera &camera [[buffer(0)]],
+                     const device uint *materials [[buffer(5)]], primitive_acceleration_structure world [[buffer(7)]], uint2 gid [[thread_position_in_grid]]) {
+    intersector<triangle_data> tracer;
+    uint covered = 0;
+    for (int k = 0; k < 16; k++) {
+        float2 at = (float2(gid + camera.offset) + (float2(k & 3, k >> 2) + 0.5) / 4) / float2(camera.width, camera.height) * 2 - 1;
+        auto hit = tracer.intersect(ray(camera.origin.xyz, normalize(camera.forward.xyz + camera.right.xyz * at.x - camera.up.xyz * at.y), 0.0, 100.0), world);
+        covered += hit.type != intersection_type::none && (materials[hit.primitive_id] & 0xFF) != Floor;
+    }
+    out.write(uint4(covered * 255 / 16), gid);
+}
+
 // The note whose key, hammer or damper shows at each pixel, or 0. The top bit marks dampers. Strings in front are looked through.
 kernel void ownerMap(texture2d<uint, access::write> out [[texture(0)]], constant Camera &camera [[buffer(0)]],
                      const device uint *materials [[buffer(5)]], primitive_acceleration_structure world [[buffer(7)]], uint2 gid [[thread_position_in_grid]]) {

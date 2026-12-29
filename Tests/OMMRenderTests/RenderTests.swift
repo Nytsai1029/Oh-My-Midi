@@ -146,6 +146,68 @@ import OMMGrand
     }
 }
 
+/// Pictures of one's own behind the music.
+@Suite(.serialized) struct BackdropTests {
+    private static let song = Composer.compose(seed: 7, mood: .voyage)
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "backdrop tests \(UUID().uuidString)")
+
+    /// Left half red, right half blue.
+    private func picture() throws -> URL {
+        let context = CGContext(data: nil, width: 640, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1); context.fill(CGRect(x: 0, y: 0, width: 320, height: 400))
+        context.setFillColor(red: 0.1, green: 0.1, blue: 0.8, alpha: 1); context.fill(CGRect(x: 320, y: 0, width: 320, height: 400))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "halves.png")
+        try StillRenderer.writePNG(context.makeImage()!, to: url)
+        return url
+    }
+    private func input(_ look: Look) -> FrameInput {
+        let field = SongField(device: RenderContext.shared.device, song: Self.song)
+        field.recolor(look, hidden: [])
+        return FrameInput(field: field, look: look, time: 40, dt: 1.0 / 60, wall: 40)
+    }
+    /// Blue, green, red and alpha at a place in the picture.
+    private func color(_ input: FrameInput, _ x: Int, _ y: Int, _ renderer: StillRenderer = StillRenderer(width: 480, height: 300)) -> [Int] {
+        let data = renderer.image(input).dataProvider!.data! as Data
+        return (0..<4).map { Int(data[(y * 480 + x) * 4 + $0]) }
+    }
+
+    @Test(arguments: ["Lamplight", "Zenith", "Concert Grand", "Night Line", "Milk", "Night Garden", "Night Map", "Oxblood Strings"]) func showsBehindEveryScene(name: String) throws {
+        var look = LookLibrary.builtIn.first { $0.name == name }!
+        look.words = []
+        let renderer = StillRenderer(width: 480, height: 300), plain = color(input(look), 6, 6, renderer)
+        look.backdrop = Backdrop(file: try Backdrops.shared.add(picture()), dimming: 0)
+        let left = color(input(look), 6, 6, renderer), right = color(input(look), 474, 6, renderer)
+        #expect(left[2] > left[0] + 40 && right[0] > right[2] + 40, "\(left) \(right)")
+        look.backdrop?.dimming = 1
+        if name != "Concert Grand" { #expect(zip(color(input(look), 6, 6, renderer), plain).allSatisfy { abs($0 - $1) < 6 }) }
+    }
+
+    @Test func travelsWithTheLook() throws {
+        var look = LookLibrary.builtIn[1]
+        look.backdrop = Backdrop(file: try Backdrops.shared.add(picture()), dimming: 0.2, blur: 0.4)
+        let packed = try look.packed()
+        #expect(try Look(packed: packed) == look)
+        // A name in a file from elsewhere must not lead out of the folder, and a look without its picture still opens.
+        for name in ["../../secret.jpg", "/etc/hosts", ""] { #expect(Backdrops.shared.url(name) == nil) }
+        let stranger = String(decoding: try JSONEncoder().encode(look), as: UTF8.self).replacing(look.backdrop!.file, with: "..\\/..\\/secret.jpg")
+        let opened = try Look(packed: Data(stranger.utf8))
+        #expect(opened.backdrop == nil && opened.name == look.name)
+        #expect(throws: (any Error).self) { try Backdrops.shared.add(URL(fileURLWithPath: "/etc/hosts")) }
+    }
+
+    /// Light looks used to leave a fog of their wall behind, and the real piano its floor.
+    @Test(arguments: ["Daylight", "Line Drawing", "Harp", "Pressing", "Harmony Map", "Concert Grand", "Zenith"]) func leavesNothingWhenTransparent(name: String) throws {
+        var look = LookLibrary.builtIn.first { $0.name == name }!
+        look.words = []
+        var input = input(look)
+        input.transparent = true
+        #expect(color(input, 6, 292 - (name == "Daylight" || name == "Zenith" ? 280 : 0))[3] < 12)
+        input.look.backdrop = Backdrop(file: try Backdrops.shared.add(picture()), dimming: 0)
+        #expect(color(input, 6, 12)[3] < 12)
+    }
+}
+
 /// Ink is the only scene that depends on what came before.
 @Suite(.serialized) struct InkTests {
     private let screen = Renderer(RenderContext.shared), still = StillRenderer(width: 480, height: 300)
@@ -516,7 +578,10 @@ import OMMGrand
         camera.orbit(0, -200); camera.zoom(100)
         #expect(camera.tilt == PianoCamera.tilts.lowerBound && camera.distance == PianoCamera.distances.upperBound)
         for _ in 0..<50 { camera.slide(1, 1) }
-        #expect(abs(camera.x) <= 0.9 && abs(camera.z) <= 0.6)
+        #expect(PianoCamera.xs.contains(camera.x) && PianoCamera.ys.contains(camera.y) && PianoCamera.zs.contains(camera.z))
+        // Far enough that the piano, 1.5 m wide, can leave the middle altogether.
+        #expect(abs(camera.x) == PianoCamera.xs.upperBound)
+        #expect(camera.nearXs.contains(camera.x) && PianoCamera.places[1].camera.nearXs.upperBound < 1.5)
         var look = LookLibrary.builtIn[0]
         look.camera = camera
         #expect(try JSONDecoder().decode(Look.self, from: JSONEncoder().encode(look)).camera == camera)

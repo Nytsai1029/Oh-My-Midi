@@ -24,7 +24,7 @@ public struct Plane: Sendable {
 final class Tracer {
     let device = MTLCreateSystemDefaultDevice()!
     let queue: MTLCommandQueue
-    private let pipeline: MTLComputePipelineState, mapper: MTLComputePipelineState, nearest: MTLComputePipelineState, owner: MTLComputePipelineState
+    private let pipeline: MTLComputePipelineState, mapper: MTLComputePipelineState, nearest: MTLComputePipelineState, owner: MTLComputePipelineState, cover: MTLComputePipelineState
     private var buffers: [MTLBuffer] = []
     private var world: MTLAccelerationStructure!
 
@@ -53,6 +53,7 @@ final class Tracer {
         mapper = try device.makeComputePipelineState(function: library.makeFunction(name: "keyMap")!)
         nearest = try device.makeComputePipelineState(function: library.makeFunction(name: "nearMap")!)
         owner = try device.makeComputePipelineState(function: library.makeFunction(name: "ownerMap")!)
+        cover = try device.makeComputePipelineState(function: library.makeFunction(name: "coverMap")!)
     }
 
     func load(_ meshes: [Mesh]) {
@@ -185,6 +186,8 @@ final class Tracer {
     func keyMap(_ view: View, width: Int, height: Int) -> [UInt8] { map(mapper, .r8Uint, 1, view, width, height) }
     /// The note whose key, hammer or damper shows at each pixel, or 0. The top bit marks dampers.
     func ownerMap(_ view: View, width: Int, height: Int) -> [UInt8] { map(owner, .r8Uint, 1, view, width, height) }
+    /// How much of each pixel is instrument rather than floor.
+    func coverMap(_ view: View, width: Int, height: Int) -> [UInt8] { map(cover, .r8Uint, 1, view, width, height) }
     /// For each of four pictures of pressed keys, the nearest of its notes. The top bit marks dampers rather than keys.
     func nearMap(_ view: View, width: Int, height: Int) -> [UInt8] { map(nearest, .rgba8Uint, 4, view, width, height) }
 }

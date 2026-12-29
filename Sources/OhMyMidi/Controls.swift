@@ -11,12 +11,19 @@ struct Readout {
     var unit = ""
     /// Digits after the point, or nil for as many as a value of that size needs.
     var digits: Int?
+    /// Seconds as minutes and seconds.
+    var isTime = false
 
     func text(_ value: Float) -> String {
+        if isTime { return TimeLabel.text(Double(value)) }
         let v = value * scale
         return String(format: "%.\(digits ?? (abs(v) >= 9.95 ? 0 : 2))f", v).replacing("-", with: "−") + unit
     }
     func value(_ text: String) -> Float? {
+        if isTime, text.contains(":") {
+            let parts = text.split(separator: ":").map { Float($0.trimmingCharacters(in: .whitespaces)) }
+            return parts.contains { $0 == nil } ? nil : parts.reduce(0) { $0 * 60 + $1! }
+        }
         let plain = text.replacing("−", with: "-").replacing(",", with: ".").filter { $0.isNumber || $0 == "." || $0 == "-" }
         return Float(plain).map { $0 / scale }
     }

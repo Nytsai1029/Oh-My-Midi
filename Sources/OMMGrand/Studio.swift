@@ -29,6 +29,12 @@ public struct Sheet: Codable, Sendable {
     public var eye: [Float], right: [Float], up: [Float], forward: [Float], spread: [Float]
     public var wires: [Wire]
 
+    /// Without what only matters for tracing.
+    var view: View {
+        func three(_ v: [Float]) -> V3 { V3(v[0], v[1], v[2]) }
+        return View(eye: three(eye), right: three(right), up: three(up), forward: three(forward), spread: V2(spread[0], spread[1]), lens: 0, focus: 1)
+    }
+
     init(_ view: View, width: Int, height: Int) {
         self.width = width; self.height = height
         func list(_ v: V3) -> [Float] { [v.x, v.y, v.z] }
@@ -65,6 +71,8 @@ public struct Negative: Sendable {
     public var near: [UInt8], keys: [UInt8]
     /// Like `keys`, but for the four pictures of pressed keys, holding only the keys that are down in each.
     public var pressed: [UInt8]?
+    /// How much of each pixel is instrument rather than floor.
+    public var cover: [UInt8]
 
     /// Pixels in the 10-bit format the app draws from.
     public static func packed(_ plane: Plane, _ code: @escaping @Sendable (Float) -> Float) -> [UInt32] {
@@ -108,7 +116,7 @@ public struct Negative: Sendable {
     }
     public func writeMaps(to folder: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (name, bytes) in [("near.bin", near), ("keys.bin", keys), ("pressed.bin", pressed ?? [])] where !bytes.isEmpty { try (Data(bytes) as NSData).compressed(using: .lzfse).write(to: folder.appending(path: name)) }
+        for (name, bytes) in [("near.bin", near), ("keys.bin", keys), ("pressed.bin", pressed ?? []), ("cover.bin", cover)] where !bytes.isEmpty { try (Data(bytes) as NSData).compressed(using: .lzfse).write(to: folder.appending(path: name)) }
         try JSONEncoder().encode(sheet).write(to: folder.appending(path: "plan.json"))
     }
 }
@@ -154,7 +162,7 @@ public final class Studio {
         _ = exposure.add(samples, budget: 1_200_000)
         let planes = exposure.read()
         return Negative(sheet: Sheet(view, width: width, height: height), lights: clean(planes, isQuick: true), albedo: planes[3],
-                        near: tracer.nearMap(view, width: width / 4, height: height / 4), keys: tracer.keyMap(view, width: width, height: height))
+                        near: tracer.nearMap(view, width: width / 4, height: height / 4), keys: tracer.keyMap(view, width: width, height: height), cover: tracer.coverMap(view, width: width, height: height))
     }
 
     /// Notes four apart are pressed together, so four pictures cover all 88 keys.
@@ -168,7 +176,7 @@ public final class Studio {
         let first = max(4, samples / 10), few = max(20, samples * 3 / 8)
         var tracer = try stage("rest", Pose())
         var result = Negative(sheet: Sheet(view, width: width, height: height), lights: [], albedo: Plane(width: 0, height: 0, values: []),
-                              near: tracer.nearMap(view, width: width / 4, height: height / 4), keys: tracer.keyMap(view, width: width, height: height))
+                              near: tracer.nearMap(view, width: width / 4, height: height / 4), keys: tracer.keyMap(view, width: width, height: height), cover: tracer.coverMap(view, width: width, height: height))
         let boxes = [view.region(V3(-0.632, 0.020, -0.05), V3(0.632, 0.250, 0.18), width: width, height: height), view.region(V3(-0.705, 0.690, 0.06), V3(0.705, 0.960, 0.17), width: width, height: height)].compactMap { $0 }
         // Work is counted in samples of the whole picture.
         let strips = Double(boxes.reduce(0) { $0 + $1.width * $1.height }) / Double(width * height), bareSamples = max(8, samples / 4)
@@ -250,7 +258,7 @@ public final class Studio {
     public func maps(_ view: View, width: Int, height: Int) throws -> Negative {
         var tracer = try stage("rest", Pose())
         let atRest = tracer.ownerMap(view, width: width, height: height), none = Plane(width: 0, height: 0, values: [])
-        var result = Negative(sheet: Sheet(view, width: width, height: height), lights: [], albedo: none, near: tracer.nearMap(view, width: width / 4, height: height / 4), keys: tracer.keyMap(view, width: width, height: height))
+        var result = Negative(sheet: Sheet(view, width: width, height: height), lights: [], albedo: none, near: tracer.nearMap(view, width: width / 4, height: height / 4), keys: tracer.keyMap(view, width: width, height: height), cover: tracer.coverMap(view, width: width, height: height))
         var pressed = [UInt8](repeating: 0, count: width * height * Self.states)
         for state in 0..<Self.states {
             tracer = try stage(state)
@@ -260,6 +268,8 @@ public final class Studio {
         result.pressed = pressed
         return result
     }
+
+    public func cover(_ sheet: Sheet) throws -> [UInt8] { try stage("rest", Pose()).coverMap(sheet.view, width: sheet.width, height: sheet.height) }
 
     private func stage(_ state: Int) throws -> Tracer { try stage("state \(state)", Pose(pressed: Set((1...88).filter { $0 % Self.states == state }))) }
     /// Where a moving part shows, up or down, it decides whose movement a point of the `near` map follows. Elsewhere, where only light and shadow

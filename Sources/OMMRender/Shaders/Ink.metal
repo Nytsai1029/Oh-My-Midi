@@ -128,7 +128,7 @@ kernel void inkAdvectDye(texture2d<float, access::write> out [[texture(0)]], tex
     out.write(d, gid);
 }
 
-fragment float4 inkFragment(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> dye [[texture(0)]], texture2d<float> paper [[texture(1)]]) {
+fragment float4 inkFragment(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> dye [[texture(0)]], texture2d<float> paper [[texture(1)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 uv = in.uv, px = uv * f.size;
     float2 t = 1.5 / float2(dye.get_width(), dye.get_height());
     float4 grain = paper.sample(linearRepeat, px / (f.scale * 620.0));
@@ -143,7 +143,7 @@ fragment float4 inkFragment(FullscreenOut in [[stage_in]], constant Frame &f [[b
     amount = amount * (1 - 0.30 * INK_RIM * smoothstep(0.2, 1.6, amount)) + INK_RIM * min(1.0, length(float2(dx, dy)) * 2.4) * (0.25 + amount * 0.9);
     amount = max(0.0, amount);
 
-    float3 sheet = mix(f.ground2.rgb, f.ground.rgb, uv.y) * (0.5 + f.s[Ambient]);
+    float3 sheet = groundAt(f, uv, mix(f.ground2.rgb, f.ground.rgb, uv.y), backdrop) * (0.5 + f.s[Ambient]);
     sheet *= 1 + (dot(tooth, float2(-0.35, -0.6)) * 0.10 + (grain.b - 0.5) * 0.05) * (0.4 + f.s[Relief] * 3);
     float3 color = f.isLight > 0
         ? sheet * pow(clamp(pigment / max(f.ground.rgb, 0.02), 0.004, 1.0), float3(1 - exp(-amount * 1.25)) * 1.04)

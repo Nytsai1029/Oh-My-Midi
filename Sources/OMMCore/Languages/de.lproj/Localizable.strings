@@ -75,7 +75,7 @@
 
 /* Look */
 "Palette" = "Palette";
-"Ground" = "Hintergrund";
+"Ground" = "Grund";
 "Ink" = "Tinte";
 "Accent" = "Akzent";
 "Colour follows" = "Farbe folgt";
@@ -159,9 +159,26 @@
 "Hall" = "Hall";
 "Picture" = "Bild";
 "File" = "Datei";
-"Dimensions" = "Maße";
-"Length" = "Dauer";
-"File size" = "Dateigröße";
+"Background" = "Hintergrund";
+"Choose a picture…" = "Bild auswählen …";
+"Change…" = "Ändern …";
+"Remove" = "Entfernen";
+"Dimming" = "Abdunklung";
+"Blur" = "Unschärfe";
+"Take its colours" = "Farben übernehmen";
+"Background Picture…" = "Hintergrundbild …";
+"That picture could not be read." = "Das Bild konnte nicht gelesen werden.";
+"Position X" = "Position X";
+"Position Y" = "Position Y";
+"Part" = "Ausschnitt";
+"From" = "Von";
+"To" = "Bis";
+"Quality" = "Qualität";
+"export:Small" = "Klein";
+"export:Standard" = "Standard";
+"export:High" = "Hoch";
+"about %@ left" = "noch etwa %@";
+"Show in Finder" = "Im Finder zeigen";
 "about %@" = "etwa %@";
 "Colours" = "Farben";
 "Upper" = "Oben";

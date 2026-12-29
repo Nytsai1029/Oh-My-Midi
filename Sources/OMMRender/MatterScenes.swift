@@ -160,6 +160,7 @@ final class InkScene: SceneRenderer {
             encoder.setRenderPipelineState(gpu.render("Ink", "fullscreenVertex", "inkFragment"))
             encoder.setFragmentTexture(ink, index: 0)
             encoder.setFragmentTexture(gpu.wall(4), index: 1)
+            encoder.setFragmentTexture(c.backdrop, index: 20)
             encoder.fullscreen()
             encoder.setRenderPipelineState(gpu.render("Ink", "inkDotVertex", "dotFragment", blend: .over))
             encoder.quads(1)
@@ -208,6 +209,7 @@ final class GardenScene: SceneRenderer {
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             encoder.setVertexBytes(&bed, length: 16, index: 4)
             encoder.setFragmentTexture(gpu.wall(4), index: 1)
+            encoder.setFragmentTexture(c.backdrop, index: 20)
             encoder.setRenderPipelineState(gpu.render("Garden", "fullscreenVertex", "gardenBackdrop"))
             encoder.fullscreen()
             encoder.setVertexBuffer(c.field.buffer, offset: 0, index: 0)
@@ -414,6 +416,7 @@ final class NaveScene: SceneRenderer {
 
         c.commands.pass([color!], depth: depth, resolve: target) { encoder in
             encoder.setFrame(&c.frame)
+            encoder.setFragmentTexture(c.backdrop, index: 20)
             encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)

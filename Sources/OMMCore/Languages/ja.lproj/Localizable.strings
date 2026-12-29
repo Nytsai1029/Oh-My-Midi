@@ -75,7 +75,7 @@
 
 /* Look */
 "Palette" = "配色";
-"Ground" = "背景";
+"Ground" = "地色";
 "Ink" = "インク";
 "Accent" = "アクセント";
 "Colour follows" = "色の基準";
@@ -159,9 +159,26 @@
 "Hall" = "ホールの響き";
 "Picture" = "画面";
 "File" = "ファイル";
-"Dimensions" = "寸法";
-"Length" = "長さ";
-"File size" = "ファイルサイズ";
+"Background" = "背景";
+"Choose a picture…" = "画像を選ぶ…";
+"Change…" = "変更…";
+"Remove" = "取り除く";
+"Dimming" = "なじませる";
+"Blur" = "ぼかし";
+"Take its colours" = "画像の色を使う";
+"Background Picture…" = "背景画像…";
+"That picture could not be read." = "その画像を読み込めませんでした。";
+"Position X" = "位置 X";
+"Position Y" = "位置 Y";
+"Part" = "範囲";
+"From" = "開始";
+"To" = "終了";
+"Quality" = "画質";
+"export:Small" = "軽量";
+"export:Standard" = "標準";
+"export:High" = "高画質";
+"about %@ left" = "残り約%@";
+"Show in Finder" = "Finderに表示";
 "about %@" = "約 %@";
 "Colours" = "色";
 "Upper" = "上部";

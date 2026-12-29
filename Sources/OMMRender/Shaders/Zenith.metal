@@ -69,11 +69,11 @@ fragment float4 zenithNoteFragment(ZenithNote in [[stage_in]], constant Frame &f
     return float4(c, 1);
 }
 
-fragment float4 zenithBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], const device Key *keys [[buffer(3)]]) {
+fragment float4 zenithBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], const device Key *keys [[buffer(3)]], texture2d<float> backdrop [[texture(20)]]) {
     ZenithLayout l = zenithLayout(f);
     float2 px = in.uv * f.size;
     float s = f.scale;
-    if (px.y < l.strike) return float4(mix(f.ground2.rgb, f.ground.rgb, in.uv.y), f.transparent > 0 ? 0 : 1);
+    if (px.y < l.strike) return float4(groundAt(f, in.uv, mix(f.ground2.rgb, f.ground.rgb, in.uv.y), backdrop), f.transparent > 0 ? 0 : 1);
 
     // A rail in the accent colour, then the keys.
     float rail = max(2 * s, l.keys * 0.035), v = px.y - l.strike - rail, depth = l.keys - rail;

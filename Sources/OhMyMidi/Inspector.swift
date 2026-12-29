@@ -118,15 +118,22 @@ enum Inspector {
             }
             if let menu = NSApp.mainMenu { list(menu, 0) }
         case "code": model.edit { $0.shader = value.replacingOccurrences(of: "+", with: " ") }
-        case "export": // seconds from the current position, into the inspection folder; "stop" cancels
+        case "sound": model.exportSettings.hasSound = value == "on"
+        case "quality": if let quality = ExportSettings.Quality(rawValue: value) { model.exportSettings.quality = quality }
+        case "export": // seconds from the current position, or "part" for the part chosen in the panel, into the inspection folder; "stop" cancels
             if value == "stop" { model.exporter.cancel(); return }
             let start = max(0, model.clock.time)
             // "bad" aims at a folder nobody may write to.
             let url = value == "bad" ? URL(fileURLWithPath: "/System/inside.mp4") : folder.appending(path: "inside.mp4")
-            var settings = ExportSettings()
+            var settings = model.exportSettings
             settings.lines = 1080
             model.exporter.start(.init(song: model.song, look: model.look, hidden: model.hiddenTracks, leadTrack: model.leadTrack, bank: model.bank, recording: model.recording, recordingStart: model.recordingStart,
-                                       range: start...(start + (Double(value) ?? 3)), settings: settings, url: url))
+                                       range: value == "part" ? model.exportRange : start...(start + (Double(value) ?? 3)), settings: settings, url: url))
+        case "shape": if let shape = ExportSettings.Shape(rawValue: value.replacing("x", with: ":")) { model.exportSettings.shape = shape }
+        case "transparent": model.exportSettings.isTransparent = true; model.exportSettings.codec = .prores
+        case "part": // from+to, in seconds
+            let ends = value.split(separator: "+").compactMap { Double($0) }
+            if ends.count == 2 { model.exportSettings.start = ends[0]; model.exportSettings.end = ends[1] }
         case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
         case "frame": // saves the picture, and tells how long that took and how long the app did not react
             let began = Date()
@@ -146,6 +153,8 @@ enum Inspector {
             }
             try? await Task.sleep(for: .milliseconds(50))
             print("stall \(value): \(String(format: "%.0f ms", (watch?.take() ?? 0) * 1000))")
+        case "backdrop": if value == "none" { model.edit { $0.backdrop = nil } } else { model.setBackdrop(URL(fileURLWithPath: value)) }
+        case "colours": model.takeBackdropColours()
         case "undo": model.undo()
         case "close": NSApp.windows.first(where: \.isVisible)?.performClose(nil)
         case "quit": // from a timer, so that the steps go on while the app asks

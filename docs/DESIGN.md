@@ -11,6 +11,7 @@ The music decides what matters. The app finds the melody and builds the picture 
 - A look has a ground, an ink and one accent. The accent belongs to the melody.
 - Track colours sit in one narrow band of lightness and chroma, so they differ in hue without shouting. The melody's track takes the accent.
 - Accompaniment is a step between ground and ink. A sounding note goes to full ink; a sounding melody note goes to full accent.
+- A picture in place of the ground recedes into it, by 45 percent unless changed, so notes and words stay readable.
 - No pure black or white. No blue-purple gradients, neon, glass panels or heavy outer shadows. Zenith is the exception: black and full-strength colours are what that style is.
 - Ink on ground has a contrast of at least 4.5:1, accent on ground at least 3:1. `PaletteTests` enforces both.
 - The piano roll colours by track. Stage scenes colour the melody and leave the rest in ink, except the concert grand, whose strings each show their own track.

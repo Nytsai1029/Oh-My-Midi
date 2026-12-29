@@ -21,6 +21,8 @@ final class GrandPictures {
     /// Missing while a picture is still developing.
     let bare: MTLTexture?, down: [MTLTexture]?
     let near: MTLTexture, keys: MTLTexture, pressed: MTLTexture?
+    /// How much of each pixel is instrument rather than floor. Sets made by earlier versions lack it until `cover(with:)`.
+    private(set) var cover: MTLTexture?
 
     static let assets = RenderContext.shaderDirectory.deletingLastPathComponent().appending(path: "Grand")
 
@@ -54,7 +56,9 @@ final class GrandPictures {
         near = try Self.map(bytes("near.bin"), sheet.width / 4, sheet.height / 4, .rgba8Uint, 4, gpu)
         keys = try Self.map(bytes("keys.bin"), sheet.width, sheet.height, .r8Uint, 1, gpu)
         pressed = try Self.map(bytes("pressed.bin"), sheet.width, sheet.height, .rgba8Uint, 4, gpu)
+        cover = try? Self.map(bytes("cover.bin"), sheet.width, sheet.height, .r8Unorm, 1, gpu)
     }
+    func cover(with bytes: [UInt8], gpu: RenderContext) { cover = try? Self.map(bytes, sheet.width, sheet.height, .r8Unorm, 1, gpu) }
 
     /// Straight from the studio, without a detour over files.
     init(_ negative: Negative, gpu: RenderContext) throws {
@@ -74,6 +78,7 @@ final class GrandPictures {
         near = try Self.map(negative.near, sheet.width / 4, sheet.height / 4, .rgba8Uint, 4, gpu)
         keys = try Self.map(negative.keys, sheet.width, sheet.height, .r8Uint, 1, gpu)
         pressed = try negative.pressed.map { try Self.map($0, negative.sheet.width, negative.sheet.height, .rgba8Uint, 4, gpu) }
+        cover = try Self.map(negative.cover, sheet.width, sheet.height, .r8Unorm, 1, gpu)
     }
 
     private static func map(_ data: [UInt8], _ width: Int, _ height: Int, _ format: MTLPixelFormat, _ bytes: Int, _ gpu: RenderContext) throws -> MTLTexture {
@@ -250,6 +255,8 @@ class GrandScene: SceneRenderer {
         }
         if linear?.width != target.width || linear?.height != target.height { linear = gpu.texture(target.width, target.height, usage: .drawn) }
         let linear = linear!
+        // Without knowing where the floor is, it stays.
+        if pictures.cover == nil { c.frame.backdrop.x = 0; c.frame.transparent = 0 }
         var info = place(c, pictures)
         hasFadedIn = c.input.wall - (readyAt ?? 0) >= 0.7
         info.fade = Float(min(1, max(0, (c.input.wall - (readyAt ?? 0)) / 0.7)))
@@ -306,6 +313,8 @@ class GrandScene: SceneRenderer {
             encoder.setFragmentTexture(pictures.bare ?? nothing, index: 7)
             for k in 0..<4 { encoder.setFragmentTexture(pictures.down?[k] ?? nothing, index: 8 + k) }
             encoder.setFragmentTexture(pictures.pressed ?? pictures.near, index: 12)
+            encoder.setFragmentTexture(pictures.cover ?? gpu.black, index: 13)
+            encoder.setFragmentTexture(c.backdrop, index: 20)
             encoder.setRenderPipelineState(gpu.render("Grand", "fullscreenVertex", "grandBackdrop"))
             encoder.fullscreen()
 

@@ -66,10 +66,10 @@ fragment LightOut recordArcLight(ArcOut in [[stage_in]], constant Frame &f [[buf
     return emitter(noteLight(f, in.color.rgb, in.flags, (0.4 + in.velocity) * 3.4 * exp(-in.age * 1.9)), 0.6);
 }
 
-fragment float4 recordBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]]) {
+fragment float4 recordBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 px = in.uv * f.size;
     Irradiance light = irradianceAt(cascade, px, f);
-    float3 color = wallColor(f, px, light, wall);
+    float3 color = wallColor(f, px, light, wall, backdrop);
     Disc d = discOf(f);
     float2 q = px - d.center;
     float r = length(q), s = f.scale;

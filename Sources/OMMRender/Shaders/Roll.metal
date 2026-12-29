@@ -141,7 +141,7 @@ fragment float4 rollNoteFragment(RollNote in [[stage_in]], constant Frame &f [[b
 // MARK: Wall and keyboard
 
 fragment float4 rollBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], const device Key *keys [[buffer(3)]],
-                             texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]]) {
+                             texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 px = in.uv * f.size;
     RollLayout l = rollLayout(f);
     float2 q = screenToRoll(px, l);
@@ -152,7 +152,7 @@ fragment float4 rollBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[
     float day = 0.5 + f.s[Ambient];
 
     if (q.y < l.strike) {
-        float3 color = wallColor(f, px, light, wall);
+        float3 color = wallColor(f, px, light, wall, backdrop);
         float oct = fmod(unit, 7.0);
         float line = fill(min(oct, 7 - oct) * l.unit - 0.35 * s) * ROLL_GRID;
         color = mix(color, mix(color, f.ink.rgb, 0.10), line);

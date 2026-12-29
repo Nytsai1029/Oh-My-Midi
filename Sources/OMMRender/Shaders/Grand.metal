@@ -53,11 +53,20 @@ inline GrandLight stillLight(float2 uv, constant GrandInfo &g, texture2d<float> 
 }
 inline float3 balance(float3 c, constant GrandInfo &g) { return c * float3(1 + 0.22 * g.light.w, 1, 1 - 0.30 * g.light.w); }
 
+constant float FLOOR = -0.735; // metres below the key tops, as in Grand.swift
+// The light that `grandDevelop` turns into about this colour.
+inline float3 beforeFilm(float3 c) {
+    c = min(c, 0.96);
+    float3 a = 2.51 - 2.43 * c, b = 0.59 * c - 0.03;
+    return (b + sqrt(b * b + 0.56 * a * c)) / (2 * a) / 0.66;
+}
+
 fragment float4 grandBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], constant GrandInfo &g [[buffer(4)]],
                               constant GrandKey *notes [[buffer(5)]],
                               texture2d<float> cascade [[texture(0)]], texture2d<float> light0 [[texture(1)]], texture2d<float> light1 [[texture(2)]],
                               texture2d<float> light2 [[texture(3)]], texture2d<float> albedo [[texture(4)]],
-                              texture2d<uint> near [[texture(5)]], texture2d<uint> keys [[texture(6)]], array<texture2d<float>, 4> down [[texture(8)]], texture2d<uint> pressed [[texture(12)]]) {
+                              texture2d<uint> near [[texture(5)]], texture2d<uint> keys [[texture(6)]], array<texture2d<float>, 4> down [[texture(8)]], texture2d<uint> pressed [[texture(12)]],
+                              texture2d<float> cover [[texture(13)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 px = in.uv * f.size, uv = toPicture(px, g);
     if (g.isFolded > 0) uv = onFloor(uv);
     GrandLight still = stillLight(uv, g, light0, light1, light2);
@@ -107,7 +116,21 @@ fragment float4 grandBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [
         float3 colored = color * tint / max(held, 0.01) * 1.5 + tint * (surface * 0.55 + 0.06) * (0.55 + 0.75 * reach);
         color = mix(color, colored, saturate(g.play.z * saturate(held * 1.7))) + tint * surface * max(0.0, g.play.z - 1);
     }
-    return float4(color, 1);
+    if (f.backdrop.x <= 0 && f.transparent <= 0) return float4(color, 1);
+
+    float piano = cover.sample(linearClamp, uv).r;
+    if (f.transparent > 0) return float4(color * piano, piano);
+    // A picture in place of the floor takes the shade the piano casts, so the piano stands on it. Farther away it would only sink into the dark of the room.
+    float2 at = toPicture(px, g) * 2 - 1;
+    float3 sight = g.forward.xyz + g.right.xyz * g.right.w * at.x - g.up.xyz * g.up.w * at.y;
+    float2 spot = sight.z < -1e-3 ? g.eye.xy + sight.xy * (FLOOR - g.eye.z) / sight.z : float2(1e3);
+    float away = length(max(abs(spot - float2(0, 1.05)) - float2(0.75, 1.65), 0.0));
+    // Taken from smaller versions, which know the shadow but not the planks.
+    float3 room = decode(light2.sample(pictureSampler, uv, level(3)).rgb, g), wood = albedo.sample(pictureSampler, uv, level(3)).rgb;
+    float shade = clamp(luma(room) / max(luma(wood * wood) * 0.27, 0.004), 0.0, 1.15);
+    shade = mix(shade, 1, smoothstep(0.2, 1.3, away)) * min(dot(g.light.xyz, float3(1.0 / 3)), 1.2);
+    float3 ground = groundAt(f, in.uv, f.ground.rgb, backdrop);
+    return float4(mix(beforeFilm(ground * shade) + ground * e * g.play.w, color, piano), 1);
 }
 
 // MARK: Strings
@@ -285,7 +308,7 @@ fragment float4 grandDevelop(FullscreenOut in [[stage_in]], constant Frame &f [[
     float3 film = saturate(mix(c * (filmCurve(float3(m)).x / m), filmCurve(c), 0.65));
     // Screens that go beyond white let glints do so too.
     film *= 1 + min(f.headroom - 1, 1.6) * smoothstep(1.2, 6.0, m);
-    return float4(film * g.fade, 1);
+    return float4(film * g.fade, f.transparent > 0 ? scene.read(uint2(in.position.xy)).a : 1);
 }
 
 kernel void grandPack(texture2d<float, access::read> in [[texture(1)]], texture2d<float, access::write> out [[texture(0)]], uint2 gid [[thread_position_in_grid]]) {

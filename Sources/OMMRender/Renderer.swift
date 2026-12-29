@@ -19,13 +19,16 @@ public final class Renderer {
     private var opening: (from: SIMD2<Float>, started: Double)?
     private var currentLook: Look?
     private var chapter = 0
+    private var backdrop: MTLTexture?
 
     /// Everything a picture depends on besides the wall clock, which only film grain and scenes that move by themselves follow.
     private struct Subject: Equatable {
         var look: Look, time: Double, chapter: Int, field: ObjectIdentifier, revision: Int, scale: Float, isPlaying: Bool, transparent: Bool
         var title: String, composer: String, titleIsSettled: Bool, lyric: String?
+        var hasBackdrop: Bool
 
-        init(_ input: FrameInput) {
+        init(_ input: FrameInput, hasBackdrop: Bool) {
+            self.hasBackdrop = hasBackdrop
             look = input.look; time = input.time; chapter = input.chapter
             field = ObjectIdentifier(input.field); revision = input.field.revision
             scale = input.scale; isPlaying = input.isPlaying; transparent = input.transparent
@@ -107,7 +110,8 @@ public final class Renderer {
 
     public func draw(_ input: FrameInput, to target: MTLTexture, commands: MTLCommandBuffer, output: Output) {
         resize(target.width, target.height)
-        let subject = Subject(input)
+        backdrop = findBackdrop(input)
+        let subject = Subject(input, hasBackdrop: backdrop != nil)
         if var kept, kept.subject == subject {
             kept.frame.follow(input)
             self.kept = kept
@@ -147,9 +151,13 @@ public final class Renderer {
     func forgetInk() { scenes[.ink] = nil }
     public func copyInk() -> MTLTexture? { (scenes[.ink] as? InkScene)?.copy() }
 
+    private func findBackdrop(_ input: FrameInput) -> MTLTexture? {
+        input.transparent ? nil : input.look.backdrop.flatMap { Backdrops.shared.texture($0.file, waits: transition == 0, gpu: gpu) }
+    }
+
     /// Whether drawing now would only repeat what `draw` last put on the screen.
     public func wouldRepeat(_ input: FrameInput) -> Bool {
-        guard let kept, kept.frame.s.1.z <= 0, kept.subject == Subject(input) else { return false }
+        guard let kept, kept.frame.s.1.z <= 0, kept.subject == Subject(input, hasBackdrop: findBackdrop(input) != nil) else { return false }
         return kept.frame.titleShade == input.titleShade && kept.frame.titleBar == input.titleBar && kept.frame.headroom == input.headroom
     }
 
@@ -167,6 +175,7 @@ public final class Renderer {
             encoder.setFragmentTexture(hasWords ? wordLayer : gpu.black, index: 2)
             encoder.setFragmentTexture(iris < 1 ? frozen : gpu.black, index: 3)
             encoder.setFragmentTexture(hasWords ? veilLayer : gpu.black, index: 4)
+            encoder.setFragmentTexture(backdrop ?? gpu.black, index: 20)
             encoder.fullscreen()
         }
     }
@@ -242,6 +251,7 @@ public final class Renderer {
         frame.playing = input.isPlaying ? 1 : 0
         frame.transparent = input.transparent ? 1 : 0
         frame.isLive = input.field is LiveField ? 1 : 0
+        if let backdrop, let look = look.backdrop { frame.backdrop = SIMD4(1, look.dimming, look.blur, Float(backdrop.width) / Float(backdrop.height)) }
         frame.keyTonic = Float(input.field.key.tonic)
         if let chord = input.field.chord(at: input.time) {
             frame.chordRoot = Int32(chord.root)
@@ -260,7 +270,7 @@ public final class Renderer {
         hasSettledKeys = abs(lowUnit! - low) + abs(highUnit! - high) < 1e-4
         frame.lowUnit = lowUnit!
         frame.highUnit = highUnit!
-        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot, isStill: transition == 0, isCancelled: isCancelled)
+        return SceneContext(gpu: gpu, commands: commands, input: input, signals: signals, frame: frame, params: params, spot: spot, isStill: transition == 0, isCancelled: isCancelled, backdrop: backdrop)
     }
 
     /// Visible keyboard span in white-key units, never narrower than four octaves.

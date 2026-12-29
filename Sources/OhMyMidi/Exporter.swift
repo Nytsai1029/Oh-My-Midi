@@ -5,21 +5,33 @@ import Observation
 import OMMCore
 import OMMRender
 
-struct ExportSettings: Equatable {
-    enum Shape: String, CaseIterable { case wide = "16:9", tall = "9:16", square = "1:1" }
-    enum Codec: String, CaseIterable { case hevc = "HEVC", h264 = "H.264", prores = "ProRes 4444" }
+struct ExportSettings: Codable, Equatable {
+    enum Shape: String, CaseIterable, Codable { case wide = "16:9", tall = "9:16", portrait = "4:5", square = "1:1" }
+    enum Codec: String, CaseIterable, Codable { case hevc = "HEVC", h264 = "H.264", prores = "ProRes 4444"
+        var name: String { self == .prores ? "ProRes" : rawValue }
+    }
+    enum Quality: String, CaseIterable, Codable { case small = "Small", standard = "Standard", high = "High" }
     var shape = Shape.wide
     var lines = 2160
     var fps = 60
     var codec = Codec.hevc
+    /// Only for the compressed formats.
+    var quality = Quality.standard
+    var hasSound = true
     /// Leaves the background out. Only ProRes 4444 can carry it.
     var isTransparent = false
     var usesLoop = false
+    /// Where in the piece it begins and ends. Nil for the very beginning and the end of the last sound.
+    var start: Double?, end: Double?
+
+    /// The part of a piece belongs to that piece, so it is not kept for the next one.
+    private enum CodingKeys: CodingKey { case shape, lines, fps, codec, quality, hasSound, isTransparent }
 
     var size: (width: Int, height: Int) {
         switch shape {
         case .wide: (lines * 16 / 9 / 2 * 2, lines)
         case .tall: (lines, lines * 16 / 9 / 2 * 2)
+        case .portrait: (lines, lines * 5 / 4 / 2 * 2)
         case .square: (lines, lines)
         }
     }
@@ -28,11 +40,12 @@ struct ExportSettings: Equatable {
     /// Average for the compressed formats, typical for ProRes.
     var bitsPerSecond: Double {
         let (width, height) = size
-        return Double(width * height * fps) * (codec == .hevc ? 0.10 : codec == .h264 ? 0.16 : 5.3)
+        let perPixel = switch codec { case .hevc: 0.10; case .h264: 0.16; case .prores: 5.3 }
+        return Double(width * height * fps) * perPixel * (codec == .prores ? 1 : quality == .small ? 0.45 : quality == .high ? 2.2 : 1)
     }
     /// An estimate, so it keeps two digits.
     func bytes(seconds: Double) -> Int64 {
-        let exact = (bitsPerSecond + 256_000) * seconds / 8, step = pow(10, max(0, floor(log10(max(1, exact))) - 1))
+        let exact = (bitsPerSecond + (hasSound ? 256_000 : 0)) * seconds / 8, step = pow(10, max(0, floor(log10(max(1, exact))) - 1))
         return Int64((exact / step).rounded() * step)
     }
 }
@@ -45,6 +58,11 @@ struct ExportSettings: Equatable {
     }
 
     private(set) var progress: Double?
+    /// Of the movie that is being made, or was made last.
+    private(set) var job: Job?
+    /// Seconds to go, once there is something to judge it by.
+    private(set) var remaining: Double?
+    @ObservationIgnored private var firstFrame: Date?
     private(set) var finished: URL?
     private(set) var failure: String?
     @ObservationIgnored private let flag = NSLock()
@@ -63,6 +81,9 @@ struct ExportSettings: Equatable {
         guard progress == nil else { return }
         stops = false
         destination = job.url
+        self.job = job
+        remaining = nil
+        firstFrame = nil
         progress = 0
         finished = nil
         failure = nil
@@ -77,6 +98,15 @@ struct ExportSettings: Equatable {
                 if let message { self.failure = message } else if !stopped { self.finished = job.url }
             }
         }
+    }
+
+    private func advance(to share: Double) {
+        guard progress != nil else { return }
+        progress = share
+        // The first frame can take long, since a piano seen from a new place has to be made for it.
+        guard let firstFrame else { firstFrame = share > 0 ? Date() : nil; return }
+        let spent = Date().timeIntervalSince(firstFrame)
+        if spent > 2 { remaining = spent * (1 - share) / share }
     }
 
     func run(_ job: Job) throws {
@@ -111,17 +141,17 @@ struct ExportSettings: Equatable {
         ])
         audio.expectsMediaDataInRealTime = false
         writer.add(video)
-        writer.add(audio)
+        if job.settings.hasSound { writer.add(audio) }
         guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
         writer.startSession(atSourceTime: .zero)
 
         // Sound and picture are made at the same time; the writer interleaves them.
         var audioError: Error?
         let group = DispatchGroup()
-        DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
+        if job.settings.hasSound { DispatchQueue.global(qos: .userInitiated).async(group: group) { [self] in
             do { try writeAudio(job, to: audio, writer: writer) } catch { audioError = error; cancel() }
             audio.markAsFinished()
-        }
+        } }
         defer { group.wait() }
         do {
             try writeVideo(job, width: width, height: height, fps: fps, to: video, adaptor: adaptor, writer: writer)
@@ -198,7 +228,7 @@ struct ExportSettings: Equatable {
             }
             if index % 6 == 0 {
                 let share = Double(index) / Double(total)
-                DispatchQueue.main.async { if self.progress != nil { self.progress = share } }
+                DispatchQueue.main.async { self.advance(to: share) }
             }
         }
         while !underway.isEmpty {

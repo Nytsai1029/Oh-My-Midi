@@ -44,6 +44,12 @@ enum CommandLineTool {
             let v = camera.split(separator: ",").compactMap { Float($0) }
             look.camera = v.count == 6 ? PianoCamera(turn: v[0], tilt: v[1], distance: v[2], x: v[3], y: v[4], z: v[5]) : PianoCamera.places.first { $0.name.lowercased() == camera.lowercased() }?.camera
         }
+        // A picture's path, and how dim and how soft it is: photo.jpg,0.3,0
+        if let parts = options["backdrop"]?.split(separator: ",").map(String.init), let file = try? Backdrops.shared.add(URL(fileURLWithPath: parts[0])) {
+            look.backdrop = Backdrop(file: file)
+            if parts.count > 1 { look.backdrop?.dimming = Float(parts[1]) ?? 0 }
+            if parts.count > 2 { look.backdrop?.blur = Float(parts[2]) ?? 0 }
+        }
         if options["words"] == nil { for i in look.words.indices { look.words[i].isOn = false } }
         // `--words 1` shows the usual ones, `--words lyric+bar` exactly those.
         if let words = options["words"] {
@@ -86,6 +92,7 @@ enum CommandLineTool {
         for value in (options["time"] ?? "20").split(separator: ",") {
             let time = Double(value) ?? 20
             var input = FrameInput(field: field, look: look, time: time, dt: 1.0 / 60, wall: time + 3)
+            input.transparent = options["transparent"] != nil
             input.scale = scale
             input.title = song.title
             input.composer = song.composer

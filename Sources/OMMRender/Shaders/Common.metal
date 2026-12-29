@@ -23,7 +23,7 @@ struct Frame {
     float dotRest, dotShow, dotVelocity, isLight;
     float dotFromTime, dotToTime;
     float titleBar, titleShade;  // points kept clear at the top for the window's title, and how strongly
-    float isLive; float3 unused;
+    float isLive; float4 backdrop; // 1 if there is a picture behind everything, how dim and how soft it is, and its width over its height
 };
 
 struct Note {
@@ -143,10 +143,35 @@ inline float2 lightDirection(Irradiance i) {
     return sum / total;
 }
 
+// A cubic B-spline over one of the smaller versions of a picture, which hides the squares it is made of.
+inline float4 softened(texture2d<float> picture, sampler s, float2 uv, uint lod) {
+    float2 size = float2(picture.get_width(lod), picture.get_height(lod)), x = uv * size - 0.5, f = fract(x), i = x - f;
+    float2 a = (1 - f) * (1 - f) * (1 - f) / 6, b = (4 + f * f * (3 * f - 6)) / 6, d = f * f * f / 6, c = 1 - a - b - d;
+    float2 low = (i - 0.5 + b / (a + b)) / size, high = (i + 1.5 + d / (c + d)) / size;
+    float2 near = a + b, far = c + d;
+    auto at = [&](float u, float v) { return picture.sample(s, float2(u, v), level(lod)); };
+    return near.y * (near.x * at(low.x, low.y) + far.x * at(high.x, low.y)) + far.y * (near.x * at(low.x, high.y) + far.x * at(high.x, high.y));
+}
+
+// The ground of a scene, or the picture that takes its place. That fills the whole and is cut evenly where the shapes differ.
+inline float3 groundAt(constant Frame &f, float2 uv, float3 plain, texture2d<float> backdrop) {
+    if (f.backdrop.x <= 0) return plain;
+    float want = f.size.x / f.size.y, has = f.backdrop.w, height = float(backdrop.get_height());
+    uv = (uv - 0.5) * (want > has ? float2(1, has / want) : float2(want / has, 1)) + 0.5;
+    float sharp = max(0.0, log2(height * (want > has ? has / want : 1.0) / f.size.y)), soft = f.backdrop.z * max(0.0, log2(height) - 3.0);
+    float3 c;
+    if (soft <= sharp) c = backdrop.sample(linearClamp, uv, level(sharp)).rgb;
+    else {
+        uint lod = uint(soft), next = min(lod + 1, backdrop.get_num_mip_levels() - 1);
+        c = mix(softened(backdrop, linearClamp, uv, lod).rgb, softened(backdrop, linearClamp, uv, next).rgb, fract(soft));
+    }
+    return mix(c, plain, f.backdrop.y);
+}
+
 // The surface behind a lit scene. `wall` holds height gradient (rg) and albedo variation (b).
-inline float3 wallColor(constant Frame &f, float2 px, Irradiance light, texture2d<float> wall) {
+inline float3 wallColor(constant Frame &f, float2 px, Irradiance light, texture2d<float> wall, texture2d<float> backdrop) {
     float2 uv = px / f.size;
-    float3 albedo = mix(f.ground2.rgb, f.ground.rgb, smoothstep(0.0, 1.0, uv.y));
+    float3 albedo = groundAt(f, uv, mix(f.ground2.rgb, f.ground.rgb, smoothstep(0.0, 1.0, uv.y)), backdrop);
     float relief = f.s[Relief];
     float4 near = wall.sample(linearRepeat, px / (f.scale * 900.0));
     float4 far = wall.sample(linearRepeat, px / (f.scale * 2600.0) + 0.37);
@@ -154,10 +179,12 @@ inline float3 wallColor(constant Frame &f, float2 px, Irradiance light, texture2
     float3 e = diffuse(light, slope * relief * (f.isLight > 0 ? 1.4 : 2.6));
     float grainy = 1 + ((near.b - 0.5) * 0.10 + (far.b - 0.5) * 0.30) * relief;
     float raking = 1 + dot(slope, float2(-0.35, -0.6)) * relief * (f.isLight > 0 ? 0.22 : 0.7);
-    float day = 0.5 + f.s[Ambient];
-    if (f.isLight > 0) return albedo * grainy * raking * day + albedo * e * 0.85;
+    float3 day = albedo * grainy * raking * (0.5 + f.s[Ambient]);
+    // Without a background only the light that falls on it is left.
+    if (f.transparent > 0) day = 0;
+    if (f.isLight > 0) return day + albedo * e * 0.85;
     float3 bounce = mix(albedo, float3(luma(albedo)), 0.3) * 1.6 + 0.04;
-    return albedo * grainy * raking * day + bounce * e * 2.4;
+    return day + bounce * e * 2.4;
 }
 
 // Light given off by a sounding note. Ink on paper does not shine, so on light grounds only colour carries.

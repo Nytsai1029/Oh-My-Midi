@@ -14,9 +14,9 @@ inline float2 latticeScreen(float2 p, constant Frame &f, constant LatticeInfo &i
 inline float2 latticeNode(int fifths, int thirds) { return float2(float(fifths) + 0.5 * float(thirds), 0.8660 * float(thirds)); }
 
 fragment float4 latticeBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], constant LatticeInfo &info [[buffer(4)]],
-                                texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]]) {
+                                texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 px = in.uv * f.size;
-    float3 color = wallColor(f, px, irradianceAt(cascade, px, f), wall);
+    float3 color = wallColor(f, px, irradianceAt(cascade, px, f), wall, backdrop);
     float2 p = (px - f.size * 0.5) / latticeUnit(f) * float2(1, -1) + info.camera;
     // Hairlines along the three axes, broken around each node.
     float b = p.y / 0.8660, a = p.x - 0.5 * b;
@@ -27,7 +27,8 @@ fragment float4 latticeBackdrop(FullscreenOut in [[stage_in]], constant Frame &f
     float node = distance(p, float2(fifths + 0.5 * thirds, 0.8660 * thirds));
     line *= smoothstep(0.17, 0.21, node);
     float reach = exp(-pow(length((px - f.size * 0.5) / f.size.y) * 1.5, 4.0));
-    color = mix(color, f.ink.rgb, line * (f.isLight > 0 ? 0.34 : 0.18) * reach);
+    line *= (f.isLight > 0 ? 0.34 : 0.18) * reach;
+    color = mix(color, f.ink.rgb, line);
 
     if (info.triadCount >= 3) {
         float2 t0 = info.triad[0], t1 = info.triad[1], t2 = info.triad[2];
@@ -41,8 +42,9 @@ fragment float4 latticeBackdrop(FullscreenOut in [[stage_in]], constant Frame &f
         float open = 1 - exp(-info.triadAge * 9);
         float a = fill((d + 0.55 * (1 - open)) * unit);
         color = mix(color, mix(f.ground.rgb, f.ink.rgb, f.isLight > 0 ? 0.90 : 0.86), a * 0.13 * open);
+        line = max(line, a * 0.13 * open);
     }
-    return float4(color, f.transparent > 0 ? 0 : 1);
+    return float4(color, f.transparent > 0 ? line : 1);
 }
 
 struct NodeOut { float4 position [[position]]; float2 local; float radius, level; float4 color; float2 uv; float fade; int pc [[flat]]; };

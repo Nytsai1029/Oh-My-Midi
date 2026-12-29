@@ -107,10 +107,10 @@ fragment float4 gardenCutFragment(CutOut in [[stage_in]], constant Frame &f [[bu
     if (in.lead) c = mix(c, mix(f.ground.rgb, f.ink.rgb, 0.03), fill(length(in.local) - in.size * 0.17));
     return float4(c * (0.5 + f.s[Ambient]), 1) * cover;
 }
-fragment float4 gardenBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> paper [[texture(1)]]) {
+fragment float4 gardenBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> paper [[texture(1)]], texture2d<float> backdrop [[texture(20)]]) {
     if (f.transparent > 0) return float4(0);
     float4 grain = paper.sample(linearRepeat, in.uv * f.size / (f.scale * 720.0));
-    float3 c = mix(f.ground2.rgb, f.ground.rgb, in.uv.y) * (0.5 + f.s[Ambient]);
+    float3 c = groundAt(f, in.uv, mix(f.ground2.rgb, f.ground.rgb, in.uv.y), backdrop) * (0.5 + f.s[Ambient]);
     return float4(c * (1 + ((grain.b - 0.5) * 0.10 + dot(grain.rg * 2 - 1, float2(-0.35, -0.6)) * 0.12) * (0.25 + f.s[Relief] * 2)), 1);
 }
 vertex DotOut gardenDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], constant Bed &bed [[buffer(4)]], device float2 *spot [[buffer(9)]]) {

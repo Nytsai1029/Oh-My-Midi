@@ -178,6 +178,14 @@ public struct PianoCamera: Codable, Hashable, Sendable {
     }
 
     public static let turns: ClosedRange<Float> = -180...180, tilts: ClosedRange<Float> = 4...90, distances: ClosedRange<Float> = 0.6...6
+    /// Far enough to put the piano at any edge of the picture.
+    public static let xs: ClosedRange<Float> = -4...4, ys: ClosedRange<Float> = -4...6, zs: ClosedRange<Float> = -0.6...1.5
+    /// The part of that in which some of the piano stays in sight from this far, so that a slider is fine enough close up.
+    public var nearXs: ClosedRange<Float> { Self.reach(0, 0.75 + distance * 0.5, x, Self.xs) }
+    public var nearYs: ClosedRange<Float> { Self.reach(1.05, 1.65 + distance * 0.4, y, Self.ys) }
+    private static func reach(_ middle: Float, _ half: Float, _ now: Float, _ all: ClosedRange<Float>) -> ClosedRange<Float> {
+        max(all.lowerBound, min(now, middle - half))...min(all.upperBound, max(now, middle + half))
+    }
 
     public static let places: [(name: String, camera: PianoCamera)] = [
         ("Pianist", PianoCamera(turn: 0, tilt: 40, distance: 1.6, y: 0.50, z: 0.05)),
@@ -198,10 +206,11 @@ public struct PianoCamera: Codable, Hashable, Sendable {
         tilt = min(Self.tilts.upperBound, max(Self.tilts.lowerBound, tilt + down))
     }
     public mutating func zoom(_ factor: Float) { distance = min(Self.distances.upperBound, max(Self.distances.lowerBound, distance * factor)) }
-    /// Slides sideways and up in the picture, by shares of its height. The point it looks at stays on the instrument.
+    /// Slides sideways and up in the picture, by shares of its height.
     public mutating func slide(_ across: Float, _ up: Float) {
         let view = view(aspect: 1.5), step = distance * view.spread.y * 2, move = view.right * across * step + view.up * up * step
-        x = min(0.9, max(-0.9, x + move.x)); y = min(2.7, max(-0.4, y + move.y)); z = min(0.5, max(-0.6, z + move.z))
+        func kept(_ v: Float, _ range: ClosedRange<Float>) -> Float { min(range.upperBound, max(range.lowerBound, v)) }
+        x = kept(x + move.x, Self.xs); y = kept(y + move.y, Self.ys); z = kept(z + move.z, Self.zs)
     }
 
     /// Rounded, so that cameras no one could tell apart share their pictures.
@@ -209,6 +218,16 @@ public struct PianoCamera: Codable, Hashable, Sendable {
         func round_(_ v: Float, _ step: Float) -> Float { (v / step).rounded() * step }
         return .around(SIMD3(round_(x, 0.005), round_(y, 0.005), round_(z, 0.005)), turn: round_(turn, 0.25), tilt: round_(tilt, 0.25), distance: round_(distance, 0.01), aspect: aspect)
     }
+}
+
+/// A picture in place of the ground.
+public struct Backdrop: Codable, Hashable, Sendable {
+    /// Its name among the `Backdrops`.
+    public var file: String
+    /// How far it recedes into the ground, which keeps notes and words readable, and how soft it is.
+    public var dimming: Float, blur: Float
+    public static let standardDimming: Float = 0.45
+    public init(file: String, dimming: Float = standardDimming, blur: Float = 0) { self.file = file; self.dimming = dimming; self.blur = blur }
 }
 
 public struct ParameterSpec: Hashable, Sendable, Identifiable {
@@ -419,6 +438,7 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
     public var trackColors: [Int: String] = [:]
     /// The real piano's camera, or nil for the fixed one above it.
     public var camera: PianoCamera?
+    public var backdrop: Backdrop?
 
     public init(_ name: String, _ scene: SceneKind, _ palette: Palette, _ mapping: ColorMapping = .lead,
                 _ values: [String: Float] = [:], patches: [Patch] = []) {
@@ -450,6 +470,7 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
         shader = try c.decodeIfPresent(String.self, forKey: .shader) ?? ""
         trackColors = try c.decodeIfPresent([Int: String].self, forKey: .trackColors) ?? [:]
         camera = try c.decodeIfPresent(PianoCamera.self, forKey: .camera)
+        backdrop = try c.decodeIfPresent(Backdrop.self, forKey: .backdrop)
     }
 
     /// The texts of this look for the piece on screen, whose title and composer stay what they are.

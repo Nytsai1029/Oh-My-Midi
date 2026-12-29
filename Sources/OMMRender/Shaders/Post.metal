@@ -48,7 +48,7 @@ inline float3 encodeSRGB(float3 c) {
 // mode 0: extended linear P3 for the screen. mode 1: encoded sRGB for files.
 fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(0)]], constant FinalInfo &info [[buffer(1)]],
                               texture2d<float> scene [[texture(0)]], texture2d<float> bloom [[texture(1)]], texture2d<float> words [[texture(2)]],
-                              texture2d<float> previous [[texture(3)]], texture2d<float> veil [[texture(4)]]) {
+                              texture2d<float> previous [[texture(3)]], texture2d<float> veil [[texture(4)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 uv = in.uv, c = uv - 0.5;
     float aspect = f.size.x / f.size.y;
     float r2 = dot(c * float2(min(aspect, 1.4), 1), c * float2(min(aspect, 1.4), 1));
@@ -70,7 +70,7 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
     if (f.titleShade > 0) {
         // Notes come out from under the title instead of running through it.
         float k = smoothstep(f.titleBar + 14, f.titleBar - 20, uv.y * f.size.y / f.scale) * f.titleShade;
-        base.rgb = mix(base.rgb, f.ground2.rgb * (0.5 + f.s[Ambient]), k);
+        base.rgb = mix(base.rgb, groundAt(f, uv, f.ground2.rgb, backdrop) * (0.5 + f.s[Ambient]), k);
     }
     // Whatever is behind letters recedes into the ground, so text stays readable over notes.
     float3 color = mix(base.rgb + halo, f.ground.rgb, veil.sample(linearClamp, uv, level(0)).r);
@@ -107,19 +107,10 @@ vertex WordOut wordVertex(uint id [[vertex_id]], constant WordInfo &w [[buffer(0
     float2 q = float2(id & 1, id >> 1);
     return { toClip(w.rect.xy + q * w.rect.zw, f.size), q, w.color * w.opacity, w.blur * w.reach };
 }
-// A cubic B-spline over one of the smaller versions of the text, which hides the squares it is made of.
-static float softened(texture2d<float> text, float2 uv, uint lod) {
-    float2 size = float2(text.get_width(lod), text.get_height(lod)), x = uv * size - 0.5, f = fract(x), i = x - f;
-    float2 a = (1 - f) * (1 - f) * (1 - f) / 6, b = (4 + f * f * (3 * f - 6)) / 6, d = f * f * f / 6, c = 1 - a - b - d;
-    float2 low = (i - 0.5 + b / (a + b)) / size, high = (i + 1.5 + d / (c + d)) / size;
-    float2 near = a + b, far = c + d;
-    auto at = [&](float u, float v) { return text.sample(linearZero, float2(u, v), level(lod)).r; };
-    return near.y * (near.x * at(low.x, low.y) + far.x * at(high.x, low.y)) + far.y * (near.x * at(low.x, high.y) + far.x * at(high.x, high.y));
-}
 fragment float4 wordFragment(WordOut in [[stage_in]], texture2d<float> text [[texture(0)]]) {
     float sharp = text.sample(linearZero, in.uv, level(in.level)).r;
     if (in.level <= 0) return in.color * sharp;
     uint most = text.get_num_mip_levels() - 1, lod = min(uint(in.level), most);
-    float soft = mix(softened(text, in.uv, lod), softened(text, in.uv, min(lod + 1, most)), fract(in.level));
+    float soft = mix(softened(text, linearZero, in.uv, lod).r, softened(text, linearZero, in.uv, min(lod + 1, most)).r, fract(in.level));
     return in.color * mix(sharp, soft, saturate(in.level));
 }

@@ -33,10 +33,11 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 
 - Colour by track, melody, pitch, register, velocity or harmony, and pick any track's colour yourself.
 - Every scene has its own values, plus light, surface and film controls, down to colour temperature, faded blacks and cinema bars. Drag a value anywhere along its bar, hold Shift for small steps, click the number to type, or double-click to reset it.
-- Move the real piano's camera: drag the picture to turn it, scroll or pinch to move closer, hold Option to slide. The app traces the new view in the background and sharpens it while you watch. **Adjust → Shape** has ready places such as Pianist, Audience and Strings.
+- Move the real piano's camera: drag the picture to turn it, scroll or pinch to move closer, hold Option to slide, or set its position, height and angles by number. The app traces the new view in the background and sharpens it while you watch. **Adjust → Shape** has ready places such as Pianist, Audience and Strings.
 - **Melody ball** adds a ball that hops along the tune and lands exactly on each note.
 - Drag a signal such as Bass, Tension or Beat onto any value, and the music moves it. The coloured mark on the slider shows where the music is holding it.
 - Set ground, ink and accent, or drop a photo on the window to take its colours.
+- Put a picture of your own behind the music, as dim and as soft as you like. Notes shine on it, and the real piano stands on it. Shared looks bring their picture along.
 - **Surprise me** makes a new look inside the same rules. Save it, or share it as a small `.ommlook` file.
 - Turn on titles, chord names, lyrics or a note counter, then drag them in the picture. Each can use any font on your Mac, with its own weight, spacing, colour, italics and capitals.
 - Copy a look and paste it over another with ⌥⌘C and ⌥⌘V.
@@ -49,7 +50,7 @@ The ninth is **Shader Lab**: write a Metal function and the picture updates as y
 - Drop a recording of the piece on the window to hear it in place of the synth. The app finds where it begins by comparing it with the notes, and exports it with the picture.
 - **Play live** listens to connected MIDI keyboards and to the Mac's own keys, names the chords you hold, and appears in other apps as a MIDI destination called "Oh My Midi". Takes are saved as MIDI files in `Music/Oh My Midi`, pedal included, and can be replayed or exported.
 - Composes short original pieces on request.
-- Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, with an optional transparent background.
+- Exports up to 4K at 120 frames per second in HEVC, H.264 or ProRes 4444, wide, tall or square, as a whole or in part. The panel shows the picture in the chosen format, and the background can be left out.
 
 ## Languages
 

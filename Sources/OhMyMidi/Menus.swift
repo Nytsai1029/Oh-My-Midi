@@ -78,6 +78,8 @@ struct MenuCommands: Commands {
             Divider()
             Button(tr("Save Look"), systemImage: "square.and.arrow.down") { model.saveLook() }.keyboardShortcut("s")
             Button(tr("Share Look…"), systemImage: "square.and.arrow.up.on.square") { model.shareLook() }
+            Divider()
+            Button(tr("Background Picture…"), systemImage: "photo") { model.chooseBackdrop() }.disabled(model.look.scene == .lab)
         }
     }
 }

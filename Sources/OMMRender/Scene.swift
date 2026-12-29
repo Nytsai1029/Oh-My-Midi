@@ -54,8 +54,11 @@ final class SceneContext {
     let isStill: Bool
     /// Asked during work that can take long.
     let isCancelled: () -> Bool
+    /// The look's own picture, or black without one. `frame.backdrop` tells which.
+    let backdrop: MTLTexture
 
-    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float], spot: MTLBuffer, isStill: Bool, isCancelled: @escaping () -> Bool) {
+    init(gpu: RenderContext, commands: MTLCommandBuffer, input: FrameInput, signals: SignalFrame, frame: GPUFrame, params: [Float], spot: MTLBuffer, isStill: Bool, isCancelled: @escaping () -> Bool, backdrop: MTLTexture?) {
+        self.backdrop = backdrop ?? gpu.black
         self.isStill = isStill
         self.isCancelled = isCancelled
         self.gpu = gpu
@@ -217,6 +220,7 @@ class LitScene: SceneRenderer {
             encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
             encoder.setFragmentTexture(lumen.result, index: 0)
             encoder.setFragmentTexture(gpu.wall(Int(c.frame.s.1.x + 0.5)), index: 1)
+            encoder.setFragmentTexture(c.backdrop, index: 20)
             drawColor(encoder, c)
         }
     }

@@ -90,9 +90,9 @@ fragment float4 lineBeadFragment(BeadOut in [[stage_in]]) {
     return float4(in.color.rgb * a, a);
 }
 
-fragment float4 lineBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]]) {
+fragment float4 lineBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> cascade [[texture(0)]], texture2d<float> wall [[texture(1)]], texture2d<float> backdrop [[texture(20)]]) {
     float2 px = in.uv * f.size;
-    return float4(wallColor(f, px, irradianceAt(cascade, px, f), wall), f.transparent > 0 ? 0 : 1);
+    return float4(wallColor(f, px, irradianceAt(cascade, px, f), wall, backdrop), f.transparent > 0 ? 0 : 1);
 }
 
 vertex DotOut lineDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], constant float2 &extent [[buffer(2)]], device float2 *spot [[buffer(9)]]) {

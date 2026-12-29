@@ -52,7 +52,9 @@ enum AdjustTab: String, CaseIterable {
 
     var panel: Panel?
     var tab = AdjustTab.look
-    var exportSettings = ExportSettings()
+    var exportSettings = ExportSettings() {
+        didSet { if Self.remembers, exportSettings != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(exportSettings), forKey: "export") } }
+    }
     /// The text whose settings are open.
     var openWord: WordItem.Kind? = .title
     var showsLibrary = false
@@ -130,6 +132,7 @@ enum AdjustTab: String, CaseIterable {
         UserDefaults.standard.register(defaults: ["volume": 1, "room": Self.standardRoom])
         volume = UserDefaults.standard.float(forKey: "volume")
         room = UserDefaults.standard.float(forKey: "room")
+        if let data = UserDefaults.standard.data(forKey: "export"), let saved = try? JSONDecoder().decode(ExportSettings.self, from: data) { exportSettings = saved }
         recents = (UserDefaults.standard.stringArray(forKey: "recents") ?? []).map(URL.init(fileURLWithPath:))
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         if let path = UserDefaults.standard.string(forKey: "bank"), let saved = banks.first(where: { $0.url.path == path }) { choose(saved) }
@@ -225,6 +228,8 @@ enum AdjustTab: String, CaseIterable {
         pause()
         chapter += 1
         self.song = song
+        exportSettings.start = nil
+        exportSettings.end = nil
         // Names that were typed belong to the piece before, also in the steps that undo leads back to.
         func forgetNames(_ look: Look) -> Look {
             var look = look
@@ -488,14 +493,33 @@ enum AdjustTab: String, CaseIterable {
 
     private static let lookType = NSPasteboard.PasteboardType("io.github.nytsai1029.ohmymidi.look")
     func copyLook() {
-        guard let data = try? JSONEncoder().encode(look) else { return }
+        guard let data = try? look.packed() else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setData(data, forType: Self.lookType)
     }
     func pasteLook() {
-        guard let data = NSPasteboard.general.data(forType: Self.lookType), var pasted = try? JSONDecoder().decode(Look.self, from: data) else { return NSSound.beep() }
+        guard let data = NSPasteboard.general.data(forType: Self.lookType), var pasted = try? Look(packed: data) else { return NSSound.beep() }
         pasted.id = UUID()
         apply(pasted)
+    }
+
+    // MARK: Background picture
+
+    func chooseBackdrop() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        setBackdrop(url)
+    }
+    func setBackdrop(_ url: URL) {
+        do {
+            let file = try Backdrops.shared.add(url)
+            edit { $0.backdrop = Backdrop(file: file, dimming: $0.backdrop?.dimming ?? Backdrop.standardDimming, blur: $0.backdrop?.blur ?? 0) }
+        } catch { say(tr("That picture could not be read.")) }
+    }
+    func takeBackdropColours() {
+        guard let url = look.backdrop.flatMap({ Backdrops.shared.url($0.file) }), let palette = Palette.from(image: url) else { return say(tr("No usable colours in that picture.")) }
+        edit { $0.palette = palette }
     }
 
     func deleteLook(_ target: Look) {
@@ -517,6 +541,13 @@ enum AdjustTab: String, CaseIterable {
 
     // MARK: Pictures
 
+    /// From a moment before the first note until the last sound has faded, or the part that was chosen.
+    var exportRange: ClosedRange<Double> {
+        if exportSettings.usesLoop, let loop { return loop }
+        let start = exportSettings.start ?? -0.8
+        return start...max(start + 0.5, exportSettings.end ?? song.duration + max(1.8, ending))
+    }
+
     /// Asks where to save, and proposes a name.
     func destination(_ type: UTType) -> URL? {
         let panel = NSSavePanel()
@@ -537,7 +568,7 @@ enum AdjustTab: String, CaseIterable {
     func writeFrame(to url: URL) {
         let (width, height) = exportSettings.size
         var input = frame(at: CACurrentMediaTime(), dt: 1.0 / 60, scale: Float(min(width, height)) / 900, headroom: 1)
-        input.transparent = exportSettings.isTransparent && exportSettings.codec == .prores
+        input.transparent = exportSettings.isTransparent
         input.titleShade = 0
         input.ink = shownInk()
         let song = song, lead = leadTrack, hidden = hiddenTracks, isLive = isLive
@@ -644,18 +675,14 @@ extension Song {
 }
 
 enum LookStore {
+    // Self-tests keep their looks to themselves.
+    private static let folder = ProcessInfo.processInfo.environment["OMM_INSPECT"].map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory.appending(path: "OhMyMidi")
     private static var file: URL {
-        // Self-tests keep their looks to themselves.
-        let folder = ProcessInfo.processInfo.environment["OMM_INSPECT"].map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory.appending(path: "OhMyMidi")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder.appending(path: "Looks.json")
     }
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
-    }
     static func load() -> LookFile {
+        Backdrops.shared.folder = folder.appending(path: "Backgrounds")
         guard let data = try? Data(contentsOf: file) else { return LookFile() }
         if let looks = try? LookFile(data) { return looks }
         // Out of the way of the next save, for whoever still wants to repair it.
@@ -663,8 +690,8 @@ enum LookStore {
         return LookFile()
     }
     static func save(_ looks: LookFile) throws { try looks.data().write(to: file, options: .atomic) }
-    static func read(_ url: URL) throws -> Look { try JSONDecoder().decode(Look.self, from: Data(contentsOf: url)) }
-    static func write(_ look: Look, to url: URL) throws { try encoder.encode(look).write(to: url, options: .atomic) }
+    static func read(_ url: URL) throws -> Look { try Look(packed: Data(contentsOf: url)) }
+    static func write(_ look: Look, to url: URL) throws { try look.packed().write(to: url, options: .atomic) }
 }
 
 /// Small stills of every look, drawn by the real renderer with the current song.
@@ -675,7 +702,7 @@ enum LookStore {
     @ObservationIgnored private let queue = DispatchQueue(label: "thumbnails", qos: .utility)
     @ObservationIgnored private lazy var still = StillRenderer(width: 384, height: 240)
 
-    static func key(_ look: Look) -> String { "\(look.scene)|\(look.palette.hashValue)|\(look.mapping)|\(look.values.hashValue)|\(look.shader.hashValue)|\(look.camera.hashValue)" }
+    static func key(_ look: Look) -> String { "\(look.scene)|\(look.palette.hashValue)|\(look.mapping)|\(look.values.hashValue)|\(look.shader.hashValue)|\(look.camera.hashValue)|\(look.backdrop.hashValue)" }
 
     func invalidate() {
         generation += 1

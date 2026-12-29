@@ -77,6 +77,8 @@ private struct LookTab: View {
                         set: { index in model.edit { $0.mapping = ColorMapping.allCases[index] } }
                     ))
                 }
+                // The shader lab paints its own.
+                if model.look.scene != .lab { BackdropSection() }
             }
             HStack(spacing: 8) {
                 Button(tr("Surprise me")) { model.surprise() }.buttonStyle(.bar)
@@ -103,6 +105,43 @@ private struct LookTab: View {
             WellLabel(text: name)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// A picture of one's own behind the music.
+private struct BackdropSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var thumbnail: CGImage?
+
+    var body: some View {
+        PanelSection(tr("Background"), key: "backdrop") {
+            Group {
+                if let backdrop = model.look.backdrop {
+                    HStack(spacing: 4) {
+                        ZStack { if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().aspectRatio(contentMode: .fill) } }
+                            .frame(width: 48, height: Metric.row).clipShape(.rect(cornerRadius: 6))
+                        Button(tr("Change…")) { model.chooseBackdrop() }.buttonStyle(.bar)
+                        Button(tr("Remove")) { model.edit { $0.backdrop = nil } }.buttonStyle(.bar)
+                    }
+                    .task(id: backdrop.file) { thumbnail = Backdrops.shared.thumbnail(backdrop.file, longest: 160) }
+                    row(tr("Dimming"), backdrop, \.dimming, Backdrop.standardDimming)
+                    row(tr("Blur"), backdrop, \.blur, 0)
+                    Button(tr("Take its colours")) { model.takeBackdropColours() }.buttonStyle(.bar)
+                } else {
+                    Button(tr("Choose a picture…")) { model.chooseBackdrop() }.buttonStyle(.bar)
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first else { return false }
+                model.setBackdrop(url)
+                return true
+            }
+        }
+    }
+
+    private func row(_ name: String, _ backdrop: Backdrop, _ path: WritableKeyPath<Backdrop, Float>, _ standard: Float) -> some View {
+        ValueRow(name: name, range: 0...1, standard: standard, value: Binding(get: { backdrop[keyPath: path] }, set: { value in model.edit { $0.backdrop?[keyPath: path] = value } }),
+                 readout: Readout(scale: 100, unit: "%", digits: 0))
     }
 }
 
@@ -321,19 +360,28 @@ private struct CameraSection: View {
                             .accessibilityValue("\(Int(share * 100))%")
                     }
                 }
-            if let camera = model.look.camera {
-                row(tr("Turn"), camera, \.turn, PianoCamera.turns, Readout(unit: "°", digits: 0))
-                row(tr("Tilt"), camera, \.tilt, PianoCamera.tilts, Readout(unit: "°", digits: 0))
-                row(tr("Distance"), camera, \.distance, PianoCamera.distances, Readout(unit: " m", digits: 1))
-            }
+            row(tr("Position X"), \.x, camera.nearXs, Readout(unit: " m", digits: 2))
+            row(tr("Position Y"), \.y, camera.nearYs, Readout(unit: " m", digits: 2))
+            row(tr("Height"), \.z, PianoCamera.zs, Readout(unit: " m", digits: 2))
+            row(tr("Turn"), \.turn, PianoCamera.turns, Readout(unit: "°", digits: 0))
+            row(tr("Tilt"), \.tilt, PianoCamera.tilts, Readout(unit: "°", digits: 0))
+            row(tr("Distance"), \.distance, PianoCamera.distances, Readout(unit: " m", digits: 1))
         }
         .animation(.settle, value: model.developing)
         .animation(.quick, value: model.look.camera == nil)
     }
 
-    private func row(_ name: String, _ camera: PianoCamera, _ path: WritableKeyPath<PianoCamera, Float>, _ range: ClosedRange<Float>, _ readout: Readout) -> some View {
-        ValueRow(name: name, range: range, standard: PianoCamera.places[0].camera[keyPath: path],
-                 value: Binding(get: { camera[keyPath: path] }, set: { value in model.edit { $0.camera?[keyPath: path] = value } }), readout: readout)
+    private var camera: PianoCamera { model.look.camera ?? .above(model.look.scene) }
+
+    private func row(_ name: String, _ path: WritableKeyPath<PianoCamera, Float>, _ range: ClosedRange<Float>, _ readout: Readout) -> some View {
+        let above = PianoCamera.above(model.look.scene)
+        return ValueRow(name: name, range: range, standard: above[keyPath: path], value: Binding(get: { camera[keyPath: path] }, set: { value in
+            model.edit { look in
+                var camera = look.camera ?? above
+                camera[keyPath: path] = value
+                look.camera = camera
+            }
+        }), readout: readout)
     }
 }
 

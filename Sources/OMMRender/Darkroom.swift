@@ -159,6 +159,10 @@ public final class Darkroom: @unchecked Sendable {
     private func stored(_ order: Order, _ gpu: RenderContext) -> GrandPictures? {
         let folder = Self.shelf.appending(path: order.name)
         guard FileManager.default.fileExists(atPath: folder.appending(path: "plan.json").path), let pictures = try? GrandPictures(folder: folder, small: false, gpu: gpu) else { return nil }
+        if pictures.cover == nil, let cover = try? open().cover(pictures.sheet) {
+            pictures.cover(with: cover, gpu: gpu)
+            try? (Data(cover) as NSData).compressed(using: .lzfse).write(to: folder.appending(path: "cover.bin"))
+        }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: folder.path)
         return pictures
     }

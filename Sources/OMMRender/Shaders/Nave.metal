@@ -97,12 +97,12 @@ vertex NaveOut naveShellVertex(uint vid [[vertex_id]], constant Frame &f [[buffe
     return o;
 }
 
-inline float3 naveSky(constant Frame &f, float height) {
+inline float3 naveSky(constant Frame &f, float height, float2 uv, texture2d<float> backdrop) {
     float day = 0.5 + f.s[Ambient];
     float3 low = f.ground.rgb, high = f.isLight > 0 ? mix(f.ground.rgb, float3(1), 0.35) : f.ground2.rgb * 0.75;
-    return mix(low, high, saturate(height)) * day;
+    return groundAt(f, uv, mix(low, high, saturate(height)), backdrop) * day;
 }
-fragment float4 naveFragment(NaveOut in [[stage_in]], constant Frame &f [[buffer(1)]], const device Lamp *lamps [[buffer(4)]], constant LampList &list [[buffer(5)]]) {
+fragment float4 naveFragment(NaveOut in [[stage_in]], constant Frame &f [[buffer(1)]], const device Lamp *lamps [[buffer(4)]], constant LampList &list [[buffer(5)]], texture2d<float> backdrop [[texture(20)]]) {
     float3 p = in.world, n = in.normal;
     float day = 0.5 + f.s[Ambient];
     float3 albedo = f.isLight > 0 ? f.ground2.rgb * 0.94 : f.ground.rgb * 1.15;
@@ -135,7 +135,7 @@ fragment float4 naveFragment(NaveOut in [[stage_in]], constant Frame &f [[buffer
         c += (f.isLight > 0 ? c * glow * 1.1 : (albedo * 1.4 + 0.025) * glow * 1.3);
     }
     float haze = 1 - exp(-max(0.0, p.z - 2.0) * (0.004 + NAVE_HAZE * 0.052));
-    c = mix(c, naveSky(f, 0.12), haze);
+    c = mix(c, naveSky(f, 0.12, in.position.xy / f.size, backdrop), haze);
     float alpha = 1;
     if (in.kind == 3) {
         float3 v = normalize(naveEye(f) - p);
@@ -143,8 +143,8 @@ fragment float4 naveFragment(NaveOut in [[stage_in]], constant Frame &f [[buffer
     }
     return float4(c * alpha, alpha);
 }
-fragment float4 naveSkyFragment(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]]) {
-    return float4(naveSky(f, 0.12 + (0.45 - in.uv.y) * 1.1), 1);
+fragment float4 naveSkyFragment(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> backdrop [[texture(20)]]) {
+    return float4(naveSky(f, 0.12 + (0.45 - in.uv.y) * 1.1, in.uv, backdrop), 1);
 }
 vertex DotOut naveDotVertex(uint vid [[vertex_id]], constant Frame &f [[buffer(1)]], device float2 *spot [[buffer(9)]]) {
     float3 p = float3(mix(naveX(f.dotFrom, f), naveX(f.dotTo, f), f.dotPhase), 2.3, NOW - 0.05);

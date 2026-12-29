@@ -111,7 +111,7 @@ private struct SpokenPosition: View {
     }
 }
 
-private struct TimeLabel: View {
+struct TimeLabel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     static func text(_ seconds: Double) -> String {

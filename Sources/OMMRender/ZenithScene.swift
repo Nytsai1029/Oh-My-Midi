@@ -16,6 +16,7 @@ final class ZenithScene: SceneRenderer {
             var extent = c.size
             encoder.setVertexBytes(&extent, length: 8, index: 2)
             encoder.setVertexBuffer(c.spot, offset: 0, index: 9)
+            encoder.setFragmentTexture(c.backdrop, index: 20)
             encoder.setRenderPipelineState(gpu.render("Zenith", "fullscreenVertex", "zenithBackdrop"))
             encoder.fullscreen()
             if !beats.isEmpty, c.params[7] > 0 {

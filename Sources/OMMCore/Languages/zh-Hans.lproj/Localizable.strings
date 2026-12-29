@@ -75,7 +75,7 @@
 
 /* Look */
 "Palette" = "配色";
-"Ground" = "背景";
+"Ground" = "底色";
 "Ink" = "墨色";
 "Accent" = "强调色";
 "Colour follows" = "颜色依据";
@@ -159,9 +159,26 @@
 "Hall" = "混响";
 "Picture" = "画面";
 "File" = "文件";
-"Dimensions" = "尺寸";
-"Length" = "时长";
-"File size" = "文件大小";
+"Background" = "背景";
+"Choose a picture…" = "选择图片…";
+"Change…" = "更换…";
+"Remove" = "移除";
+"Dimming" = "淡化";
+"Blur" = "模糊";
+"Take its colours" = "使用图片的颜色";
+"Background Picture…" = "背景图片…";
+"That picture could not be read." = "无法读取该图片。";
+"Position X" = "位置 X";
+"Position Y" = "位置 Y";
+"Part" = "片段";
+"From" = "从";
+"To" = "到";
+"Quality" = "质量";
+"export:Small" = "较小";
+"export:Standard" = "标准";
+"export:High" = "高";
+"about %@ left" = "大约还需 %@";
+"Show in Finder" = "在访达中显示";
 "about %@" = "约 %@";
 "Colours" = "颜色";
 "Upper" = "上部";
