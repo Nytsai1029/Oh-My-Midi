@@ -65,7 +65,8 @@ vertex StreamLine streamLineVertex(uint vid [[vertex_id]], uint iid [[instance_i
     float2 half_ = float2(x1 - x0, s.height) * 0.5, center = float2(x0 + half_.x, s.y);
     float2 q = quadCorner(vid) * (half_ + float2(1.5 * f.scale, 1.5 * f.scale + abs(s.bend) + s.height * 0.4));
     StreamLine o;
-    bool hidden = n.color.a <= 0 || (n.flags & Drum) || (s.lit > 0.004) != (wants.x > 0) || (wants.y < 2 && ((n.flags & Lead) != 0) != (wants.y > 0)) || x1 < 0 || x0 > f.size.x;
+    bool front = (n.flags & Lead) || (f.trackCount > 1 && planes[n.track & 255] == 0);
+    bool hidden = n.color.a <= 0 || (n.flags & Drum) || (s.lit > 0.004) != (wants.x > 0) || (wants.y < 2 && front != (wants.y > 0)) || x1 < 0 || x0 > f.size.x;
     o.position = hidden ? float4(2, 2, 0, 1) : toClip(center + q, f.size);
     o.local = q; o.size = half_;
     // Presence is that of the piano roll's waiting notes, which let the wall show through.

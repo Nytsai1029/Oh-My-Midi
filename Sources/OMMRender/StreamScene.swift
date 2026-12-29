@@ -41,7 +41,7 @@ final class StreamScene: SceneRenderer {
                 encoder.quads(guides.count)
             }
             encoder.setVertexBuffer(c.field.buffer, offset: 0, index: 0)
-            // Sounding notes lie over waiting ones, and the melody over the rest, unless there are too many notes to tell.
+            // Sounding notes lie over waiting ones, and the melody's track over the rest, unless there are too many notes to tell.
             encoder.setRenderPipelineState(gpu.render("Stream", "streamLineVertex", "streamLineFragment", blend: .over))
             for lit in Int32(0)...1 {
                 for layer in notes.count < 20_000 ? Int32(0)...1 : 2...2 {
