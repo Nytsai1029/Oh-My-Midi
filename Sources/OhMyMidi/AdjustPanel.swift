@@ -60,7 +60,7 @@ private struct LookTab: View {
                 .padding(.bottom, 8)
 
                 PanelSection(tr("Colours"), key: "colours") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 9), spacing: 4) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: LookLibrary.palettes.count), spacing: 4) {
                         ForEach(LookLibrary.palettes) { palette in PaletteCell(palette: palette) }
                     }
                     .padding(.horizontal, 8)

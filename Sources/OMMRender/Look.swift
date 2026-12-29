@@ -4,9 +4,9 @@ import OMMGrand
 import simd
 
 public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
-    case roll, keys, zenith, grand, line, ink, strings, record, lattice, nave, garden, lab
+    case roll, keys, zenith, stream, grand, line, ink, strings, record, lattice, nave, garden, lab
     public var id: String { rawValue }
-    public static let rolls: [SceneKind] = [.roll, .keys, .zenith]
+    public static let rolls: [SceneKind] = [.roll, .keys, .zenith, .stream]
     public static let stage: [SceneKind] = allCases.filter { !rolls.contains($0) }
     public var isRoll: Bool { Self.rolls.contains(self) }
     /// Scenes built from pictures of a real instrument.
@@ -17,6 +17,7 @@ public enum SceneKind: String, Codable, CaseIterable, Sendable, Identifiable {
         case .roll: "Drawn"
         case .keys: "Real Piano"
         case .zenith: "Zenith"
+        case .stream: "Stream"
         case .grand: "Concert Grand"
         case .line: "Line"
         case .ink: "Ink"
@@ -327,6 +328,22 @@ public enum Schema {
             .init("flash", "Flash", 0...1, 0.8),
             .init("grid", "Bar lines", 0...1, 0),
         ]
+        case .stream: [
+            .init("seconds", "Time span", 2...20, 8),
+            .init("playhead", "Playhead", 0.05...0.95, 0.5),
+            .init("spread", "Height", 0.2...1, 0.78),
+            .init("weight", "Line weight", 0.3...5, 1),
+            .init("line", "Line", options: ["Solid", "Fading", "Outline", "Brush"]),
+            .init("round", "Corners", 0...1, 0),
+            .init("depth", "Depth", 0...1, 0.4),
+            .init("guide", "Playhead line", 0...1, 0),
+            .init("grid", "Bar lines", 0...1, 0),
+            .init("marker", "Marker", options: ["Diamond", "Circle", "Heart", "None"]),
+            .init("size", "Marker size", 0.3...3, 1),
+            .init("ripple", "Ripples", options: ["Rings", "Flare", "Sparks", "None"]),
+            .init("strike", "When struck", options: ["Sink", "Pluck", "Stay"]),
+            .init("amount", "Movement", 0...3, 1),
+        ]
         case .grand: [
             .init("zoom", "Zoom", 1...2.5, 1),
             .init("position", "Position", 0...1, 0.5),
@@ -412,6 +429,10 @@ public enum Schema {
         case .zenith: return [
             Section(name: "Notes", specs: pick("seconds", "lanes", "border", "shade", "flash", "grid") + [dot]),
             Section(name: "Keyboard", specs: pick("keyboard", "range")),
+        ]
+        case .stream: return [
+            Section(name: "Notes", specs: pick("seconds", "spread", "line", "weight", "round", "depth", "playhead", "guide", "grid")),
+            Section(name: "Playing", specs: pick("marker", "size", "ripple", "strike", "amount") + [dot]),
         ]
         case .keys: return [
             Section(name: "Notes", specs: pick("direction", "seconds", "width", "round") + [dot]),

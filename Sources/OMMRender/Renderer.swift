@@ -76,6 +76,7 @@ public final class Renderer {
         case .keys: GrandRollScene.self
         case .grand: GrandScene.self
         case .zenith: ZenithScene.self
+        case .stream: StreamScene.self
         case .line: LineScene.self
         case .ink: InkScene.self
         case .strings: StringsScene.self

@@ -207,7 +207,7 @@ import OMMGrand
         return (0..<4).map { Int(data[(y * 480 + x) * 4 + $0]) }
     }
 
-    @Test(arguments: ["Lamplight", "Zenith", "Concert Grand", "Night Line", "Milk", "Night Garden", "Night Map", "Oxblood Strings"]) func showsBehindEveryScene(name: String) throws {
+    @Test(arguments: ["Lamplight", "Zenith", "Stream", "Concert Grand", "Night Line", "Milk", "Night Garden", "Night Map", "Oxblood Strings"]) func showsBehindEveryScene(name: String) throws {
         var look = LookLibrary.builtIn.first { $0.name == name }!
         look.words = []
         let renderer = StillRenderer(width: 480, height: 300), plain = color(input(look), 6, 6, renderer)
@@ -248,7 +248,7 @@ import OMMGrand
     }
 
     /// Light looks used to leave a fog of their wall behind, and the real piano its floor.
-    @Test(arguments: ["Daylight", "Line Drawing", "Harp", "Pressing", "Harmony Map", "Concert Grand", "Zenith"]) func leavesNothingWhenTransparent(name: String) throws {
+    @Test(arguments: ["Daylight", "Line Drawing", "Harp", "Pressing", "Harmony Map", "Concert Grand", "Zenith", "Stream"]) func leavesNothingWhenTransparent(name: String) throws {
         var look = LookLibrary.builtIn.first { $0.name == name }!
         look.words = []
         var input = input(look)
@@ -256,6 +256,39 @@ import OMMGrand
         #expect(color(input, 6, 292 - (name == "Daylight" || name == "Zenith" ? 280 : 0))[3] < 12)
         input.look.backdrop = Backdrop(file: try Backdrops.shared.add(picture()), dimming: 0)
         #expect(color(input, 6, 12)[3] < 12)
+    }
+}
+
+@Suite struct StreamTests {
+    /// A high melody, and a low track that starts with one note at 4 s, held for a second.
+    private static let song: Song = {
+        let melody = (0..<12).map { Note(id: $0, pitch: UInt8(84 + $0 % 3), velocity: 90, channel: 0, track: 0, start: Double($0) + 0.3, end: Double($0) + 0.9) }
+        let low = Note(id: 12, pitch: 40, velocity: 90, channel: 1, track: 1, start: 4, end: 5)
+        return Song(title: "Test", notes: melody + [low], tracks: (0..<2).map { Track(id: $0, name: "", channel: UInt8($0), program: 0) },
+                    tempo: TempoMap(ticksPerQuarter: 480, tempoEvents: [], meterEvents: []))
+    }()
+    private func picture(_ time: Double, _ values: [String: Float]) -> [UInt8] {
+        var look = LookLibrary.builtIn.first { $0.name == "Stream" }!
+        look.words = []
+        for spec in Schema.all(for: .stream) { if let value = values[spec.key] { look.set(spec, value) } }
+        let field = SongField(device: RenderContext.shared.device, song: Self.song)
+        field.recolor(look, hidden: [])
+        return [UInt8](StillRenderer(width: 480, height: 300).image(FrameInput(field: field, look: look, time: time, dt: 1.0 / 60, wall: 4)).dataProvider!.data! as Data)
+    }
+    /// How many pixels in the lower half of a column stand out from the ground.
+    private func bright(_ picture: [UInt8], column: Int) -> Int { (160..<300).count { row in (0..<3).contains { picture[(row * 480 + column) * 4 + $0] > 90 } } }
+
+    /// Tracks further back move slower, but must not arrive early or late.
+    @Test(arguments: [Float(0), 0.4, 1]) func crossesOnTime(depth: Float) {
+        let frame = picture(4, ["depth": depth, "marker": 3, "ripple": 3, "strike": 2, "grain": 0])
+        #expect(bright(frame, column: 237) == 0 && bright(frame, column: 243) > 0)
+        let end = picture(5, ["depth": depth, "marker": 3, "ripple": 3, "strike": 2, "grain": 0])
+        #expect(bright(end, column: 235) > 0 && bright(end, column: 241) == 0)
+    }
+
+    @Test(arguments: [Float(0), 1]) func givesWayAndComesBack(strike: Float) {
+        #expect(picture(4.1, ["strike": strike, "grain": 0]) != picture(4.1, ["strike": 2, "grain": 0]))
+        #expect(picture(16, ["strike": strike, "grain": 0]) == picture(16, ["strike": 2, "grain": 0]))
     }
 }
 
@@ -456,7 +489,7 @@ import OMMGrand
     private static let song = Composer.compose(seed: 7, mood: .voyage)
     private func pixels(_ renderer: StillRenderer, _ input: FrameInput) -> Data { renderer.image(input).dataProvider!.data! as Data }
 
-    @Test(arguments: ["Daylight", "Zenith", "Real Piano", "Harmony Map", "White Nave", "Meadow"]) func isNeverOutOfDate(name: String) {
+    @Test(arguments: ["Daylight", "Zenith", "Stream", "Real Piano", "Harmony Map", "White Nave", "Meadow"]) func isNeverOutOfDate(name: String) {
         let field = SongField(device: RenderContext.shared.device, song: Self.song)
         let look = LookLibrary.builtIn.first { $0.name == name }!
         field.recolor(look, hidden: [])

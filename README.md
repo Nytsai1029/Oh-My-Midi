@@ -8,12 +8,13 @@ It finds the melody by itself. Give every track its own colour, or let the melod
 
 ## Two modes
 
-**Roll** is a piano roll with a keyboard. Sounding notes light the wall and the keys around them, and waiting notes filter that light like coloured glass. In **Real Piano** the keyboard belongs to a concert grand. **Zenith** is the classic look for dense files: saturated notes on black, a glossy keyboard and a note counter.
+**Roll** is a piano roll. Sounding notes light the wall and the keys around them, and waiting notes filter that light like coloured glass. In **Real Piano** the keyboard belongs to a concert grand. **Zenith** is the classic look for dense files: saturated notes on black, a glossy keyboard and a note counter. **Stream** leaves the keyboard out: every track is a stream of thin lines through the middle of the picture, and each struck note gives way, lights up and carries a marker until it is let go.
 
 | | |
 |---|---|
 | ![Piano roll](docs/images/roll.jpg) Drawn | ![Zenith](docs/images/zenith.jpg) Zenith |
 | ![Real Piano](docs/images/real-piano.jpg) Real Piano, from above | ![Real Piano from the side](docs/images/real-piano-side.jpg) Real Piano, camera moved |
+| ![Stream](docs/images/stream.jpg) Stream | ![Stream with brush strokes](docs/images/stream-brush.jpg) Stream, with brush strokes and round markers |
 
 **Stage** has nine scenes for the same music.
 

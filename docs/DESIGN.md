@@ -14,7 +14,7 @@ The music decides what matters. The app finds the melody and builds the picture 
 - A picture in place of the ground recedes until most of it is within 18 steps of lightness of a dark ground, or 9 of a light one, so notes and words stay readable.
 - No pure black or white. No blue-purple gradients, neon, glass panels or heavy outer shadows. Zenith is the exception: black and full-strength colours are what that style is.
 - Ink on ground has a contrast of at least 4.5:1, accent on ground at least 3:1. `PaletteTests` enforces both.
-- The piano roll colours by track. Stage scenes colour the melody and leave the rest in ink, except the concert grand, whose strings each show their own track.
+- The piano roll colours by track. In Stream the melody's track lies in front, and tracks behind it are smaller and slower but cross the playhead on time. Stage scenes colour the melody and leave the rest in ink, except the concert grand, whose strings each show their own track.
 
 ## Composition
 
