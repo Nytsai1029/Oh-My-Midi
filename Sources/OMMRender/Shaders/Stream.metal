@@ -175,7 +175,8 @@ fragment float4 streamMarkerFragment(StreamMarker in [[stage_in]], constant Fram
 // MARK: Behind and before the notes
 
 fragment float4 streamBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[buffer(1)]], texture2d<float> backdrop [[texture(20)]]) {
-    return float4(groundAt(f, in.uv, mix(f.ground2.rgb, f.ground.rgb, smoothstep(0.0, 1.0, in.uv.y)), backdrop), f.transparent > 0 ? 0 : 1);
+    if (f.transparent > 0) return 0;
+    return float4(groundAt(f, in.uv, mix(f.ground2.rgb, f.ground.rgb, smoothstep(0.0, 1.0, in.uv.y)), backdrop), 1);
 }
 
 struct StreamGuide { float4 position [[position]]; float strength [[flat]]; };

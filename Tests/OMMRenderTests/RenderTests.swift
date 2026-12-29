@@ -247,7 +247,27 @@ import OMMGrand
         #expect(throws: (any Error).self) { try Backdrops.shared.add(URL(fileURLWithPath: "/etc/hosts")) }
     }
 
-    /// Light looks used to leave a fog of their wall behind, and the real piano its floor.
+    /// Soft edges, rings and letters used to come out dark, because their colour was faded twice.
+    @Test(arguments: ["Stream", "Zenith", "Night Map", "Night Line", "Milk"]) func staysWhiteAtItsEdges(name: String) {
+        var look = LookLibrary.builtIn.first { $0.name == name }!, white = 0, soft = 0, dark = 0
+        look.palette.ink = "#FFFFFF"; look.palette.accent = "#FFFFFF"; look.palette.colors = Array(repeating: "#FFFFFF", count: 8)
+        look.set(Schema.shared.first { $0.key == "grain" }!, 0)
+        if look.scene == .zenith { for key in ["border", "shade"] { look.set(Schema.scene(.zenith).first { $0.key == key }!, 0) } }
+        for i in look.words.indices { look.words[i].isOn = look.words[i].kind == .chord }
+        var input = input(look)
+        input.transparent = true
+        let data = [UInt8](StillRenderer(width: 480, height: 300).image(input).dataProvider!.data! as Data)
+        // Above the keyboards, whose keys are not white all over.
+        for k in 0..<480 * 200 where data[k * 4 + 3] > 8 {
+            let alpha = Int(data[k * 4 + 3]), least = (0..<3).map { Int(data[k * 4 + $0]) }.min()!
+            white += 1
+            if alpha < 240 { soft += 1 }
+            if least < alpha * 88 / 100 - 4 { dark += 1 }
+        }
+        #expect(soft > 100 && dark * 50 < white, "\(dark) of \(white) too dark, \(soft) soft")
+    }
+
+    /// Light looks used to leave a fog of their wall behind, and the real piano its floor. Lifted blacks veiled the whole picture.
     @Test(arguments: ["Daylight", "Line Drawing", "Harp", "Pressing", "Harmony Map", "Concert Grand", "Zenith", "Stream"]) func leavesNothingWhenTransparent(name: String) throws {
         var look = LookLibrary.builtIn.first { $0.name == name }!
         look.words = []
@@ -256,6 +276,9 @@ import OMMGrand
         #expect(color(input, 6, 292 - (name == "Daylight" || name == "Zenith" ? 280 : 0))[3] < 12)
         input.look.backdrop = Backdrop(file: try Backdrops.shared.add(picture()), dimming: 0)
         #expect(color(input, 6, 12)[3] < 12)
+        input.look.palette = LookLibrary.palettes[0]
+        input.look.set(Schema.shared.first { $0.key == "fade" }!, 1)
+        if name != "Concert Grand" { #expect(color(input, 6, 12)[3] < 12) }
     }
 }
 

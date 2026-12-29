@@ -73,7 +73,8 @@ fragment float4 zenithBackdrop(FullscreenOut in [[stage_in]], constant Frame &f 
     ZenithLayout l = zenithLayout(f);
     float2 px = in.uv * f.size;
     float s = f.scale;
-    if (px.y < l.strike) return float4(groundAt(f, in.uv, mix(f.ground2.rgb, f.ground.rgb, in.uv.y), backdrop), f.transparent > 0 ? 0 : 1);
+    if (px.y < l.strike && f.transparent > 0) return 0;
+    if (px.y < l.strike) return float4(groundAt(f, in.uv, mix(f.ground2.rgb, f.ground.rgb, in.uv.y), backdrop), 1);
 
     // A rail in the accent colour, then the keys.
     float rail = max(2 * s, l.keys * 0.035), v = px.y - l.strike - rail, depth = l.keys - rail;

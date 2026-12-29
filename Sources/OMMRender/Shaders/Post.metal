@@ -73,7 +73,17 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
         base.rgb = mix(base.rgb, groundAt(f, uv, f.ground2.rgb, backdrop) * (0.5 + f.s[Ambient]), k);
     }
     // Whatever is behind letters recedes into the ground, so text stays readable over notes.
-    float3 color = mix(base.rgb + halo, f.ground.rgb, veil.sample(linearClamp, uv, level(0)).r);
+    float behind = veil.sample(linearClamp, uv, level(0)).r;
+    float3 color = mix(base.rgb + halo, f.transparent > 0 ? float3(0) : f.ground.rgb, behind);
+    // Without a background, colour and coverage go separate ways until the end, or soft edges would come out dark.
+    // Light that falls on nothing covers as much as it shows on black, and less in light looks, where it is only a tint.
+    // Its faintest reaches are left out: they would veil whatever the film is laid over, up to the edges.
+    float alpha = 1;
+    if (f.transparent > 0) {
+        float cover = base.a * (1 - behind), most = saturate(max(color.r, max(color.g, color.b))), light = max(0.0, most - cover);
+        color /= max(max(cover, most), 1e-5);
+        alpha = cover + (1 - cover) * (f.isLight > 0 ? light : encodeSRGB(float3(light)).r) * smoothstep(0.0, 0.07, light);
+    }
 
     color *= exp2(f.s[Exposure]);
     color *= float3(1 + 0.22 * f.s[Temperature], 1, 1 - 0.32 * f.s[Temperature]);
@@ -84,21 +94,25 @@ fragment float4 finalFragment(FullscreenOut in [[stage_in]], constant Frame &f [
 
     color = mix(color, float3(0.055, 0.052, 0.050) + color * 0.80, f.s[Fade]);
     // At full strength these leave a 16:9 picture the shape of a cinema screen, 2.39:1.
-    if (f.s[Cinema] > 0) color *= smoothstep(-0.75, 0.75, (min(uv.y, 1 - uv.y) - 0.128 * f.s[Cinema]) * f.size.y);
+    if (f.s[Cinema] > 0) {
+        float shown = smoothstep(-0.75, 0.75, (min(uv.y, 1 - uv.y) - 0.128 * f.s[Cinema]) * f.size.y);
+        if (f.transparent > 0) alpha *= shown; else color *= shown;
+    }
 
     float4 w = words.sample(linearClamp, uv, level(0));
-    color = color * (1 - w.a) + w.rgb;
-    float alpha = f.transparent > 0 ? saturate(max(max(base.a, w.a), max(color.r, max(color.g, color.b)))) : 1;
+    color = color * alpha * (1 - w.a) + w.rgb;
+    alpha = w.a + alpha * (1 - w.a);
+    color /= max(alpha, 1e-5);
 
     float2 cell = floor(uv * f.size / max(1.0, f.scale * 0.75));
     float grain = hash12(cell + fract(f.wall * 7.13) * 511.0) + hash12(cell + 91.7 + fract(f.wall * 5.37) * 377.0) - 1;
-    color += grain * f.s[Grain] * 0.13 * sqrt(max(luma(color), 0.0) + 0.0004) * alpha;
+    color += grain * f.s[Grain] * 0.13 * sqrt(max(luma(color), 0.0) + 0.0004);
 
     color = shoulder(max(color, 0.0), max(1.0, f.headroom));
-    if (info.mode < 0.5) return float4(color, alpha);
+    if (info.mode < 0.5) return float4(color * alpha, alpha);
     color = encodeSRGB(p3ToSRGB(color));
     color += (hash12(uv * f.size + 3.1) - 0.5) / 255.0;
-    return float4(saturate(color) * (f.transparent > 0 ? alpha : 1.0), alpha);
+    return float4(saturate(color) * alpha, alpha);
 }
 
 struct WordInfo { float4 rect; float4 color; float opacity; float blur; float reach; float pad; };

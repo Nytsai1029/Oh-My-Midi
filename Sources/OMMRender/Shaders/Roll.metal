@@ -156,7 +156,7 @@ fragment float4 rollBackdrop(FullscreenOut in [[stage_in]], constant Frame &f [[
         float oct = fmod(unit, 7.0);
         float line = fill(min(oct, 7 - oct) * l.unit - 0.35 * s) * ROLL_GRID;
         color = mix(color, mix(color, f.ink.rgb, 0.10), line);
-        return float4(color, f.transparent > 0 ? 0 : 1);
+        return float4(color, f.transparent > 0 ? 0.10 * line : 1);
     }
 
     float v = (q.y - l.strike) / s, depth = l.keys / s, u = l.unit / s;
