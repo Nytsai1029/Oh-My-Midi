@@ -211,7 +211,7 @@ vertex RollLine rollBeatVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     float y = l.rising ? l.strike - (f.time - b.time) * l.pps : l.strike - (b.time - f.time) * l.pps;
     float2 q = quadCorner(vid);
     bool hidden = b.bar < 0.5 || y > l.strike - 1 || (l.rising && b.time > f.time);
-    float2 p = float2(l.across * (q.x * 0.5 + 0.5), y + q.y * 0.5 * f.scale);
+    float2 p = float2(l.across * (q.x * 0.5 + 0.5), y + q.y * 0.5 * max(1.0, f.scale));
     return { hidden ? float4(2, 2, 0, 1) : toClip(rollToScreen(p, l), extent), 0.11f * ROLL_GRID };
 }
 fragment float4 rollBeatFragment(RollLine in [[stage_in]], constant Frame &f [[buffer(1)]]) {

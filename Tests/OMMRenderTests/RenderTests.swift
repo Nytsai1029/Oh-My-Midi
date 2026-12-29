@@ -259,6 +259,29 @@ import OMMGrand
     }
 }
 
+/// In pictures as small as a thumbnail, bar lines thinner than a pixel used to come and go in the roll and were missing in Zenith.
+@Suite struct BarLineTests {
+    @Test(arguments: ["Lamplight", "Zenith", "Stream"]) func neverFallBetweenPixels(name: String) {
+        var look = LookLibrary.builtIn.first { $0.name == name }!
+        look.words = []
+        let field = SongField(device: RenderContext.shared.device, song: Composer.canonInD()), renderer = StillRenderer(width: 480, height: 300)
+        field.recolor(look, hidden: [])
+        func picture(_ time: Double, grid: Float) -> [UInt8] {
+            for (key, value) in ["grid": grid, "grain": 0, "bloom": 0] { look.set(Schema.all(for: look.scene).first { $0.key == key }!, value) }
+            var input = FrameInput(field: field, look: look, time: time, dt: 1.0 / 60, wall: 4)
+            input.scale = 0.33
+            return [UInt8](renderer.image(input).dataProvider!.data! as Data)
+        }
+        // Long enough lines in one direction or the other, in the part above any keyboard.
+        for step in 0..<12 {
+            let time = 61 + Double(step) * 0.013, plain = picture(time, grid: 0), lined = picture(time, grid: 1)
+            func differs(_ x: Int, _ y: Int) -> Bool { abs(Int(plain[(y * 480 + x) * 4 + 1]) - Int(lined[(y * 480 + x) * 4 + 1])) > 1 }
+            let isSeen = name == "Stream" ? (0..<480).contains { x in (0..<200).count { differs(x, $0) } > 100 } : (0..<200).contains { y in (0..<480).count { differs($0, y) } > 240 }
+            #expect(isSeen, "\(time)")
+        }
+    }
+}
+
 @Suite struct StreamTests {
     /// A high melody, and a low track that starts with one note at 4 s, held for a second.
     private static let song: Song = {

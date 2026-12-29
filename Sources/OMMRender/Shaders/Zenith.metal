@@ -130,7 +130,7 @@ vertex ZenithLine zenithBarVertex(uint vid [[vertex_id]], uint iid [[instance_id
     float y = round(l.strike - (beats[iid].time - f.time) * l.pps);
     float2 q = quadCorner(vid);
     bool hidden = beats[iid].bar < 0.5 || y > l.strike - 1;
-    return { hidden ? float4(2, 2, 0, 1) : toClip(float2(f.size.x * (q.x * 0.5 + 0.5), y + q.y * 0.5 * f.scale), f.size) };
+    return { hidden ? float4(2, 2, 0, 1) : toClip(float2(f.size.x * (q.x * 0.5 + 0.5), y + q.y * 0.5 * max(1.0, f.scale)), f.size) };
 }
 fragment float4 zenithBarFragment(ZenithLine in [[stage_in]], constant Frame &f [[buffer(1)]]) { return float4(f.ink.rgb, 1) * 0.13 * f.p[7]; }
 
