@@ -9,6 +9,7 @@ struct Theme: Equatable {
     /// Whether the Mac asks for more contrast.
     var isStrong = false
     private var quietShare = 0.72, markShare = 0.58, pictureShare = 0.72
+    private var pictureGround = Color.white, pictureAccent = Color.red
 
     init() {}
     init(_ palette: Palette, isStrong: Bool) {
@@ -17,7 +18,8 @@ struct Theme: Equatable {
         ground = Color(hex: panel.ground)
         quietShare = Double(panel.quiet); markShare = Double(panel.mark); pictureShare = Double(panel.quietOverPicture)
         ink = Color(hex: palette.ink)
-        accent = Color(hex: palette.accent)
+        accent = Color(hex: panel.accent)
+        pictureGround = Color(hex: palette.ground); pictureAccent = Color(hex: palette.accent)
         isLight = palette.isLight
     }
 
@@ -27,9 +29,11 @@ struct Theme: Equatable {
     var mark: Color { ink.opacity(isStrong ? 0.92 : markShare) }
     var faint: Color { ink.opacity(isStrong ? 0.4 : 0.14) }
     var wash: Color { ink.opacity(isStrong ? 0.14 : 0.06) }
-    /// The same for controls that lie on the picture.
+    /// The same for controls on the picture or on a strip of its own colour.
     var overPicture: Theme {
         var theme = self
+        theme.ground = pictureGround
+        theme.accent = pictureAccent
         theme.quietShare = pictureShare
         return theme
     }

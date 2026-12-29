@@ -18,6 +18,7 @@ import OMMGrand
         let panel = palette.panel, bar = Palette.over(Palette.over(panel.ground, palette.ink, 0.06), palette.ink, 0.08)
         #expect(Palette.contrast(Palette.over(bar, palette.ink, panel.quiet), bar) >= 4.5)
         #expect(Palette.contrast(Palette.over(bar, palette.ink, panel.mark), bar) >= 3)
+        #expect(Palette.contrast(panel.accent, panel.ground) >= 3)
         // Most panels are the very colour of the picture.
         #expect(panel.ground == palette.ground || Palette.contrast(palette.ink, palette.ground) < 7)
         if palette.name != "Own" { #expect(Palette.contrast(Palette.over(palette.ground, palette.ink, panel.quietOverPicture), palette.ground) >= 4.5) }

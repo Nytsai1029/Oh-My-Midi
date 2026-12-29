@@ -31,7 +31,7 @@ struct Shell: View {
                         if let notice = model.notice { Notice(text: notice) }
                     }
                     .clipped()
-                    if !model.isPresenting { Deck().background(theme.ground) }
+                    if !model.isPresenting { Deck().environment(\.theme, theme.overPicture).background(theme.overPicture.ground) }
                 }
                 if let panel = model.panel, !model.isPresenting {
                     Group {
@@ -45,7 +45,7 @@ struct Shell: View {
                 }
             }
             if model.isPresenting, chromeIsAwake {
-                Deck().background(theme.ground).transition(.move(edge: .bottom))
+                Deck().environment(\.theme, theme.overPicture).background(theme.overPicture.ground).transition(.move(edge: .bottom))
             }
             if model.isDropTarget { DropCurtain() }
         }

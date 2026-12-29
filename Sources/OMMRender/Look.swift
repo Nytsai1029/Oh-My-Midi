@@ -102,6 +102,8 @@ public struct Palette: Codable, Hashable, Sendable, Identifiable {
     public struct Panel: Sendable {
         /// The look's own ground, or a deeper one where that leaves no room between full and quiet text.
         public var ground: String
+        /// The look's accent, or its ink where the accent would be lost on that ground.
+        public var accent: String
         /// Opacity of the ink in quiet text and in marks, here and in quiet text over the picture.
         public var quiet: Float, mark: Float, quietOverPicture: Float
     }
@@ -111,7 +113,7 @@ public struct Palette: Codable, Hashable, Sendable, Identifiable {
         // Text lies on the filled part of a bar at worst.
         let bar = Self.over(Self.over(ground, ink, 0.06), ink, 0.08)
         func least(_ from: Float, _ contrast: Float, on ground: String) -> Float { stride(from: from, to: 1, by: 0.02).first { Self.contrast(Self.over(ground, ink, $0), ground) >= contrast } ?? 1 }
-        return Panel(ground: ground, quiet: least(0.72, 4.5, on: bar), mark: least(0.58, 3, on: bar), quietOverPicture: least(0.72, 4.5, on: self.ground))
+        return Panel(ground: ground, accent: Self.contrast(accent, ground) >= 3 ? accent : ink, quiet: least(0.72, 4.5, on: bar), mark: least(0.58, 3, on: bar), quietOverPicture: least(0.72, 4.5, on: self.ground))
     }
 }
 
