@@ -3,6 +3,7 @@ import Foundation
 import Metal
 @testable import OMMCore
 import Testing
+import simd
 import OMMGrand
 @testable import OMMRender
 
@@ -143,6 +144,26 @@ import OMMGrand
         for item in WordItem.defaults {
             #expect(page.column(item.x) > page.left && page.row(item.y) < page.size.y - page.bottom)
         }
+    }
+}
+
+/// Blends between the colours of a palette used to run through the colour of its ground.
+@Suite struct NoteColorTests {
+    @Test(arguments: LookLibrary.palettes, [ColorMapping.register, .pitch, .velocity, .track]) func standOutFromTheGround(palette: Palette, mapping: ColorMapping) {
+        let look = Look("Test", .roll, palette, mapping), ground = LCH(LinearColor(hex: palette.ground)), turn = 2 * Float.pi
+        let painter = Painter(look, pitchRange: 21...108, trackIDs: Array(0..<16))
+        for k in 0..<88 {
+            let note = Note(id: k, pitch: UInt8(21 + k), velocity: UInt8(30 + k), channel: 0, track: k % 16, start: 0, end: 1)
+            let c = painter.color(note, isLead: false, chord: nil, key: Key(tonic: 0, isMinor: false)), lch = LCH(LinearColor(SIMD3(c.x, c.y, c.z)))
+            let apart = simd_length(SIMD3(lch.l - ground.l, lch.c * cos(lch.h * turn) - ground.c * cos(ground.h * turn), lch.c * sin(lch.h * turn) - ground.c * sin(ground.h * turn)))
+            #expect(apart > 0.15, "\(palette.name) \(note.pitch): \(apart)")
+        }
+    }
+
+    @Test func leavesOwnColoursAlone() {
+        var look = Look("Test", .roll, LookLibrary.palettes[3], .track)
+        look.trackColors[1] = look.palette.ground
+        #expect(look.trackColor(slot: 1) == look.palette.ground)
     }
 }
 

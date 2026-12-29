@@ -71,6 +71,17 @@ public struct Palette: Codable, Hashable, Sendable, Identifiable {
     /// Dark ink on a light ground. Decides whether sounding notes deepen or light up.
     public var isLight: Bool { LCH(LinearColor(hex: ground)).l > LCH(LinearColor(hex: ink)).l }
 
+    /// The colour, moved towards the ink where it would be lost on the ground. Blends between two colours can run right through that.
+    func standingOut(_ color: LinearColor) -> LinearColor {
+        let ground = LCH(LinearColor(hex: ground))
+        var lch = LCH(color)
+        func ab(_ c: LCH) -> SIMD2<Float> { SIMD2(cos(c.h * 2 * .pi), sin(c.h * 2 * .pi)) * c.c }
+        let apart: Float = 0.16, aside = simd_length_squared(ab(lch) - ab(ground)), step = lch.l - ground.l
+        guard aside + step * step < apart * apart else { return color }
+        lch.l = ground.l + (isLight ? -1 : 1) * (apart * apart - aside).squareRoot()
+        return lch.color
+    }
+
     public static func contrast(_ a: String, _ b: String) -> Float {
         func y(_ hex: String) -> Float {
             let s = LinearColor(hex: hex).srgb
@@ -490,12 +501,12 @@ public struct Look: Codable, Hashable, Identifiable, Sendable {
     public func trackColor(slot: Int) -> String {
         if let own = trackColors[slot] { return own }
         guard !palette.colors.isEmpty else { return palette.ink }
-        let base = palette.colors[slot % palette.colors.count], lap = slot / palette.colors.count
-        guard lap > 0 else { return base }
-        var lch = LCH(LinearColor(hex: base))
+        let base = palette.standingOut(LinearColor(hex: palette.colors[slot % palette.colors.count])), lap = slot / palette.colors.count
+        guard lap > 0 else { return base.hex }
+        var lch = LCH(base)
         lch.l = min(0.92, max(0.3, lch.l + (lap % 2 == 1 ? 0.13 : -0.13)))
         lch.h += 0.03 * Float(lap)
-        return lch.color.hex
+        return palette.standingOut(lch.color).hex
     }
 
     public func storageKey(_ spec: ParameterSpec) -> String {

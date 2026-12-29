@@ -491,7 +491,7 @@ struct Painter {
             guard !colors.isEmpty else { return [.zero] }
             return (0..<steps).map { step in
                 let x = Float(step) * span, i = Int(x)
-                return Self.blend(colors[i % colors.count], colors[(i + 1) % colors.count], x - Float(i))
+                return look.palette.standingOut(LinearColor(Self.blend(colors[i % colors.count], colors[(i + 1) % colors.count], x - Float(i)))).rgb
             }
         }
         ramp = sample(241, Float(max(0, colors.count - 1)) / 240)
