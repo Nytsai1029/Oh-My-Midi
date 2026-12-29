@@ -124,8 +124,10 @@ private struct BackdropSection: View {
                         Button(tr("Remove")) { model.edit { $0.backdrop = nil } }.buttonStyle(.bar)
                     }
                     .task(id: backdrop.file) { thumbnail = Backdrops.shared.thumbnail(backdrop.file, longest: 160) }
-                    row(tr("Dimming"), backdrop, \.dimming, Backdrop.standardDimming)
-                    row(tr("Blur"), backdrop, \.blur, 0)
+                    let dimming = Backdrops.shared.dimming(backdrop.file, for: model.look)
+                    // Double-clicking puts back the value that follows the look and the picture.
+                    row(tr("Dimming"), backdrop.dimming ?? dimming, dimming) { $0.dimming = abs($1 - dimming) < 0.001 ? nil : $1 }
+                    row(tr("Blur"), backdrop.blur, 0) { $0.blur = $1 }
                     Button(tr("Take its colours")) { model.takeBackdropColours() }.buttonStyle(.bar)
                 } else {
                     Button(tr("Choose a picture…")) { model.chooseBackdrop() }.buttonStyle(.bar)
@@ -139,8 +141,8 @@ private struct BackdropSection: View {
         }
     }
 
-    private func row(_ name: String, _ backdrop: Backdrop, _ path: WritableKeyPath<Backdrop, Float>, _ standard: Float) -> some View {
-        ValueRow(name: name, range: 0...1, standard: standard, value: Binding(get: { backdrop[keyPath: path] }, set: { value in model.edit { $0.backdrop?[keyPath: path] = value } }),
+    private func row(_ name: String, _ value: Float, _ standard: Float, set: @escaping (inout Backdrop, Float) -> Void) -> some View {
+        ValueRow(name: name, range: 0...1, standard: standard, value: Binding(get: { value }, set: { new in model.edit { look in if look.backdrop != nil { set(&look.backdrop!, new) } } }),
                  readout: Readout(scale: 100, unit: "%", digits: 0))
     }
 }

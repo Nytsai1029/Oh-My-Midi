@@ -134,6 +134,10 @@ enum Inspector {
         case "part": // from+to, in seconds
             let ends = value.split(separator: "+").compactMap { Double($0) }
             if ends.count == 2 { model.exportSettings.start = ends[0]; model.exportSettings.end = ends[1] }
+        case "exported": // waits for the end, and tells how long it took
+            let began = Date()
+            while model.exporter.progress != nil { try? await Task.sleep(for: .milliseconds(20)) }
+            print("exported \(value): \(String(format: "%.1f s", -began.timeIntervalSinceNow)), failure \(model.exporter.failure ?? "none")")
         case "exporting": print("\(value): progress \(model.exporter.progress.map { String(format: "%.2f", $0) } ?? "none"), finished \(model.exporter.finished?.lastPathComponent ?? "none"), failure \(model.exporter.failure ?? "none")")
         case "frame": // saves the picture, and tells how long that took and how long the app did not react
             let began = Date()

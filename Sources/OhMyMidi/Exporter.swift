@@ -60,6 +60,8 @@ struct ExportSettings: Codable, Equatable {
     private(set) var progress: Double?
     /// Of the movie that is being made, or was made last.
     private(set) var job: Job?
+    /// One of its latest frames, small.
+    private(set) var glimpse: CGImage?
     /// Seconds to go, once there is something to judge it by.
     private(set) var remaining: Double?
     @ObservationIgnored private var firstFrame: Date?
@@ -82,6 +84,7 @@ struct ExportSettings: Codable, Equatable {
         stops = false
         destination = job.url
         self.job = job
+        glimpse = nil
         remaining = nil
         firstFrame = nil
         progress = 0
@@ -197,9 +200,14 @@ struct ExportSettings: Codable, Equatable {
         let lyrics = job.song.lyricLines
         // The GPU works on the next frames while earlier ones are written. The images have to live until their frame is done.
         var underway: [(commands: MTLCommandBuffer, buffer: CVPixelBuffer, image: CVMetalTexture, index: Int)] = []
+        var lastGlimpse = Date.distantPast
         func writeOldest() throws {
             let done = underway.removeFirst()
             done.commands.waitUntilCompleted()
+            if -lastGlimpse.timeIntervalSinceNow > 0.5 {
+                lastGlimpse = Date()
+                if let small = Self.small(done.buffer, ExportPreview.size((width, height))) { DispatchQueue.main.async { self.glimpse = small } }
+            }
             if !adaptor.append(done.buffer, withPresentationTime: CMTime(value: CMTimeValue(done.index), timescale: CMTimeScale(fps))) {
                 throw writer.error ?? CocoaError(.fileWriteUnknown)
             }
@@ -235,6 +243,18 @@ struct ExportSettings: Codable, Equatable {
             guard wait(for: input, writer) else { if isStopped { return }; throw writer.error ?? CocoaError(.fileWriteUnknown) }
             try writeOldest()
         }
+    }
+
+    private static func small(_ buffer: CVPixelBuffer, _ size: CGSize) -> CGImage? {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!, info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        guard let whole = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8,
+                                    bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: space, bitmapInfo: info)?.makeImage(),
+              let context = CGContext(data: nil, width: Int(size.width) * 2, height: Int(size.height) * 2, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info) else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(whole, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        return context.makeImage()
     }
 
     private func writeAudio(_ job: Job, to input: AVAssetWriterInput, writer: AVAssetWriter) throws {

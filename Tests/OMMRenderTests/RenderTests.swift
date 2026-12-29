@@ -183,6 +183,22 @@ import OMMGrand
         if name != "Concert Grand" { #expect(zip(color(input(look), 6, 6, renderer), plain).allSatisfy { abs($0 - $1) < 6 }) }
     }
 
+    /// Bright pictures would swallow the notes of dark looks, and dark ones those of light looks.
+    @Test(arguments: LookLibrary.builtIn.filter { !$0.scene.isReal }.map(\.name)) func recedesAsFarAsItTakes(name: String) throws {
+        let look = LookLibrary.builtIn.first { $0.name == name }!
+        func plain(_ level: CGFloat) throws -> String {
+            let context = CGContext(data: nil, width: 64, height: 40, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(red: level, green: level, blue: level, alpha: 1); context.fill(CGRect(x: 0, y: 0, width: 64, height: 40))
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: "\(level).png")
+            try StillRenderer.writePNG(context.makeImage()!, to: url)
+            return try Backdrops.shared.add(url)
+        }
+        let white = Backdrops.shared.dimming(try plain(1), for: look), black = Backdrops.shared.dimming(try plain(0), for: look)
+        let far = look.palette.isLight ? black : white, near = look.palette.isLight ? white : black
+        #expect(far > 0.6 && far <= 0.9 && near < far, "\(far) \(near)")
+    }
+
     @Test func travelsWithTheLook() throws {
         var look = LookLibrary.builtIn[1]
         look.backdrop = Backdrop(file: try Backdrops.shared.add(picture()), dimming: 0.2, blur: 0.4)

@@ -34,12 +34,12 @@ struct ExportPanel: View {
     }
 
     private var picture: some View {
-        let shown = model.exporter.progress == nil ? settings : model.exporter.job?.settings ?? settings, size = ExportPreview.size(shown.size)
+        let job = model.exporter.progress == nil ? nil : model.exporter.job, shown = job?.settings ?? settings, size = ExportPreview.size(shown.size)
         return VStack(spacing: 8) {
             ZStack {
                 theme.wash
                 if shown.isTransparent { Checkers() }
-                if let image = preview.image { Image(decorative: image, scale: 2).resizable() }
+                if let image = job == nil ? preview.image : model.exporter.glimpse ?? preview.image { Image(decorative: image, scale: 2).resizable() }
             }
             .frame(width: size.width, height: size.height)
             .clipShape(.rect(cornerRadius: Metric.corner))

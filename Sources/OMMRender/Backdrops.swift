@@ -15,6 +15,8 @@ public final class Backdrops: @unchecked Sendable {
     /// The last few in use, newest last.
     private var loaded: [(file: String, texture: MTLTexture)] = []
     private var underway: Set<String> = [], unreadable: Set<String> = []
+    /// How bright the darker and the brighter parts of a picture are.
+    private var tones: [String: ClosedRange<Float>] = [:]
 
     /// Copies a picture and returns its name, which follows from what is in it.
     public func add(_ url: URL) throws -> String {
@@ -49,6 +51,42 @@ public final class Backdrops: @unchecked Sendable {
     private static func image(_ source: CGImageSource, _ longest: Int) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                         kCGImageSourceThumbnailMaxPixelSize: longest] as CFDictionary)
+    }
+
+    /// How far a picture has to recede for a look's notes, which are steps between its ground and its ink, to stand out from it.
+    public func dimming(_ file: String, for look: Look) -> Float {
+        // The notes of a real piano pass over the piano, not over the picture.
+        if look.scene.isReal { return 0.25 }
+        guard let tones = tones(file) else { return 0.45 }
+        func light(_ lightness: Float) -> Float { lightness > 8 ? pow((lightness + 16) / 116, 3) : lightness / 903.3 }
+        func lightness(_ light: Float) -> Float { light > 0.008856 ? 116 * cbrt(light) - 16 : light * 903.3 }
+        let ground = Self.luminance(LinearColor(hex: look.palette.ground).srgb), here = lightness(ground)
+        // Steps of lightness, of a hundred, that it may be away from the ground. On light grounds waiting notes are pale and close to it.
+        let room: Float = look.palette.isLight ? 9 : 18
+        return [tones.lowerBound, tones.upperBound].map { tone -> Float in
+            let apart = lightness(tone) - here
+            guard abs(apart) > room else { return 0.25 }
+            return (tone - light(here + (apart > 0 ? room : -room))) / (tone - ground)
+        }.reduce(0.25) { max($0, min(0.9, $1)) }
+    }
+    private static func luminance(_ srgb: SIMD3<Float>) -> Float {
+        0.2126 * LinearColor.decode(srgb.x) + 0.7152 * LinearColor.decode(srgb.y) + 0.0722 * LinearColor.decode(srgb.z)
+    }
+    private func tones(_ file: String) -> ClosedRange<Float>? {
+        lock.lock()
+        let known = tones[file]
+        lock.unlock()
+        if let known { return known }
+        let side = 48
+        guard let image = thumbnail(file, longest: side), let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        let bytes = UnsafeRawBufferPointer(start: context.data!, count: side * side * 4)
+        let all = (0..<side * side).map { Self.luminance(SIMD3(Float(bytes[$0 * 4]), Float(bytes[$0 * 4 + 1]), Float(bytes[$0 * 4 + 2])) / 255) }.sorted()
+        // The outermost tenth on either side may stand out.
+        let found = all[all.count / 10]...all[all.count * 9 / 10]
+        lock.lock(); tones[file] = found; lock.unlock()
+        return found
     }
 
     /// The picture for the GPU. On screen it is nil until it has been read; stills wait for it.

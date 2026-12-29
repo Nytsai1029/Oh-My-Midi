@@ -224,10 +224,10 @@ public struct PianoCamera: Codable, Hashable, Sendable {
 public struct Backdrop: Codable, Hashable, Sendable {
     /// Its name among the `Backdrops`.
     public var file: String
-    /// How far it recedes into the ground, which keeps notes and words readable, and how soft it is.
-    public var dimming: Float, blur: Float
-    public static let standardDimming: Float = 0.45
-    public init(file: String, dimming: Float = standardDimming, blur: Float = 0) { self.file = file; self.dimming = dimming; self.blur = blur }
+    /// How far it recedes into the ground. Nil for as far as it takes to keep notes and words readable.
+    public var dimming: Float?
+    public var blur: Float
+    public init(file: String, dimming: Float? = nil, blur: Float = 0) { self.file = file; self.dimming = dimming; self.blur = blur }
 }
 
 public struct ParameterSpec: Hashable, Sendable, Identifiable {

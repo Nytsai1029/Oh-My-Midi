@@ -2,7 +2,7 @@ import OMMCore
 import OMMRender
 import SwiftUI
 
-/// Small pictures of what an export will hold, in its own shape. While a movie is made they show how far it is.
+/// Small pictures of what an export will hold, in its own shape.
 @Observable final class ExportPreview {
     private struct Subject: Equatable {
         var song: Song, look: Look, hidden: Set<Int>, lead: Int?, settings: ExportSettings, time: Double
@@ -33,22 +33,19 @@ import SwiftUI
     func follow(_ model: AppModel) async {
         var shown: Subject?
         while !Task.isCancelled {
-            let subject = Self.subject(model), isExporting = model.exporter.progress != nil
-            if let subject, subject != shown {
-                let ink = isExporting ? nil : model.shownInk()
+            if let subject = Self.subject(model), subject != shown {
+                let ink = model.shownInk()
                 let picture = await withCheckedContinuation { done in queue.async { done.resume(returning: self.draw(subject, ink)) } }
                 shown = subject
                 if !Task.isCancelled { image = picture }
             }
-            try? await Task.sleep(for: .milliseconds(isExporting ? 800 : 100))
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
     private static func subject(_ model: AppModel) -> Subject? {
-        if let progress = model.exporter.progress, let job = model.exporter.job {
-            return Subject(song: job.song, look: job.look, hidden: job.hidden, lead: job.leadTrack, settings: job.settings, time: job.range.lowerBound + progress * (job.range.upperBound - job.range.lowerBound))
-        }
-        guard !model.isLive else { return nil }
+        // The exporter shows its own.
+        guard !model.isLive, model.exporter.progress == nil else { return nil }
         return Subject(song: model.song, look: model.look, hidden: model.hiddenTracks, lead: model.leadTrack, settings: model.exportSettings, time: model.clock.time)
     }
 

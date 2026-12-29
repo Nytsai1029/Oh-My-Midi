@@ -251,7 +251,7 @@ public final class Renderer {
         frame.playing = input.isPlaying ? 1 : 0
         frame.transparent = input.transparent ? 1 : 0
         frame.isLive = input.field is LiveField ? 1 : 0
-        if let backdrop, let look = look.backdrop { frame.backdrop = SIMD4(1, look.dimming, look.blur, Float(backdrop.width) / Float(backdrop.height)) }
+        if let backdrop, let chosen = look.backdrop { frame.backdrop = SIMD4(1, chosen.dimming ?? Backdrops.shared.dimming(chosen.file, for: look), chosen.blur, Float(backdrop.width) / Float(backdrop.height)) }
         frame.keyTonic = Float(input.field.key.tonic)
         if let chord = input.field.chord(at: input.time) {
             frame.chordRoot = Int32(chord.root)

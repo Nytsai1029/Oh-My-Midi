@@ -514,7 +514,7 @@ enum AdjustTab: String, CaseIterable {
     func setBackdrop(_ url: URL) {
         do {
             let file = try Backdrops.shared.add(url)
-            edit { $0.backdrop = Backdrop(file: file, dimming: $0.backdrop?.dimming ?? Backdrop.standardDimming, blur: $0.backdrop?.blur ?? 0) }
+            edit { $0.backdrop = Backdrop(file: file, dimming: $0.backdrop?.dimming, blur: $0.backdrop?.blur ?? 0) }
         } catch { say(tr("That picture could not be read.")) }
     }
     func takeBackdropColours() {
