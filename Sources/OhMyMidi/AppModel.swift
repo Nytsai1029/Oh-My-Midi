@@ -68,6 +68,10 @@ enum AdjustTab: String, CaseIterable {
     private(set) var recents: [URL] = []
     private(set) var banks = SoundBank.installed()
     private(set) var bank = SoundBank.system
+    /// Files of the sounds added by hand. Those on a disk that is away stay in here, but not among the `banks`.
+    private var addedSounds = UserDefaults.standard.stringArray(forKey: "sounds") ?? [] {
+        didSet { if Self.remembers { UserDefaults.standard.set(addedSounds, forKey: "sounds") } }
+    }
     private(set) var recordingName: String?
     var recordingStart = 0.0 { didSet { player.recordingStart = recordingStart; player.ending = ending } }
     /// When the recording falls silent, in its own time.
@@ -135,6 +139,7 @@ enum AdjustTab: String, CaseIterable {
         if let data = UserDefaults.standard.data(forKey: "export"), let saved = try? JSONDecoder().decode(ExportSettings.self, from: data) { exportSettings = saved }
         recents = (UserDefaults.standard.stringArray(forKey: "recents") ?? []).map(URL.init(fileURLWithPath:))
             .filter { FileManager.default.fileExists(atPath: $0.path) }
+        banks += SoundBank.found(in: addedSounds.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) })
         if let path = UserDefaults.standard.string(forKey: "bank"), let saved = banks.first(where: { $0.url.path == path }) { choose(saved) }
     }
 
@@ -179,7 +184,9 @@ enum AdjustTab: String, CaseIterable {
     func open(_ urls: [URL]) {
         let songs = ["mid", "midi", "kar", "rmi", "smf"]
         func isSong(_ url: URL) -> Bool { songs.contains(url.pathExtension.lowercased()) }
-        (urls.filter(isSong) + urls.filter { !isSong($0) }).forEach(open)
+        let sounds = urls.filter(SoundBank.mayHold), others = urls.filter { !SoundBank.mayHold($0) }
+        (others.filter(isSong) + others.filter { !isSong($0) }).forEach(open)
+        if !sounds.isEmpty { addSounds(sounds) }
     }
 
     func open(_ url: URL) {
@@ -198,10 +205,7 @@ enum AdjustTab: String, CaseIterable {
                 recordingName = url.deletingPathExtension().lastPathComponent
                 lineUp(url)
             } catch { say(tr("That recording could not be read.")) }
-        case "sf2", "dls":
-            let added = SoundBank(name: url.deletingPathExtension().lastPathComponent, url: url)
-            if !banks.contains(added) { banks.append(added) }
-            choose(added)
+        case "sf2", "dls": addSounds([url])
         case "ommlook":
             do {
                 var imported = try LookStore.read(url)
@@ -290,6 +294,40 @@ enum AdjustTab: String, CaseIterable {
             return
         }
         if Self.remembers { UserDefaults.standard.set(bank.url.path, forKey: "bank") }
+    }
+
+    /// Lists the SoundFonts among these files and folders. A single one is put to use at once.
+    private func addSounds(_ places: [URL]) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = SoundBank.found(in: places)
+            DispatchQueue.main.async { self?.add(found) }
+        }
+    }
+    private func add(_ found: [SoundBank]) {
+        guard let first = found.first else { say(tr("There are no SoundFonts in that folder.")); return }
+        let new = found.filter { !banks.contains($0) }
+        banks += new
+        addedSounds += new.map(\.url.path)
+        if found.count > 1 { say(tr("SoundFonts added: %@", "\(new.count)")); return }
+        choose(first)
+        // One that cannot be played is not worth listing.
+        if bank != first { remove(first) }
+    }
+    func isAdded(_ bank: SoundBank) -> Bool { addedSounds.contains(bank.url.path) }
+    /// Takes a sound added by hand off the list. Its file stays.
+    func remove(_ bank: SoundBank) {
+        guard isAdded(bank) else { return }
+        if self.bank == bank { choose(.system) }
+        banks.removeAll { $0 == bank }
+        addedSounds.removeAll { $0 == bank.url.path }
+    }
+    func addSoundsPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = SoundBank.extensions.compactMap { UTType(filenameExtension: $0) }
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        addSounds(panel.urls)
     }
 
     func openPanel() {

@@ -51,6 +51,9 @@
 "“%@” now plays in time with the notes." = "“%@”已与音符对齐。";
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "“%@”似乎与音符不符。可在“声音”中设置起始位置。";
 "Use it for every part" = "用于所有声部";
+"Add SoundFonts…" = "添加 SoundFont…";
+"Files, or folders that hold some" = "可以选文件，也可以选装有它们的文件夹";
+"Remove from List" = "从列表中移除";
 
 /* Export */
 "export:Shape" = "画面比例";
@@ -377,6 +380,8 @@
 "That look could not be read." = "无法读取该外观。";
 "The look could not be saved there." = "无法将外观保存到该位置。";
 "No usable colours in that picture." = "这张图片里没有可用的颜色。";
+"SoundFonts added: %@" = "已添加 SoundFont：%@ 个";
+"There are no SoundFonts in that folder." = "该文件夹中没有 SoundFont。";
 "Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks." = "Oh My Midi 可以打开 MIDI、音频、SoundFont、图片和外观文件。";
 "This isn't a Standard MIDI File." = "这不是标准 MIDI 文件。";
 "This MIDI file has no notes." = "这个 MIDI 文件没有音符。";

@@ -51,6 +51,9 @@
 "“%@” now plays in time with the notes." = "「%@」を音符に合わせて再生します。";
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "「%@」は音符と合わないようです。「サウンド」で開始位置を設定できます。";
 "Use it for every part" = "すべてのパートに使う";
+"Add SoundFonts…" = "サウンドフォントを追加…";
+"Files, or folders that hold some" = "ファイル、またはファイルが入ったフォルダ";
+"Remove from List" = "リストから削除";
 
 /* Export */
 "export:Shape" = "縦横比";
@@ -377,6 +380,8 @@
 "That look could not be read." = "そのルックは読み込めませんでした。";
 "The look could not be saved there." = "その場所にはルックを保存できませんでした。";
 "No usable colours in that picture." = "その画像には使える色がありません。";
+"SoundFonts added: %@" = "追加したサウンドフォント：%@";
+"There are no SoundFonts in that folder." = "このフォルダにサウンドフォントはありません。";
 "Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks." = "Oh My MidiはMIDI、オーディオ、サウンドフォント、画像、ルックを開けます。";
 "This isn't a Standard MIDI File." = "標準MIDIファイルではありません。";
 "This MIDI file has no notes." = "このMIDIファイルには音符がありません。";

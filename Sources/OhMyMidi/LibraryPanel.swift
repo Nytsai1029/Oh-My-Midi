@@ -56,8 +56,11 @@ struct LibraryPanel: View {
                 } else {
                     ForEach(model.banks) { bank in
                         Row(title: bank.name, isOn: bank == model.bank) { model.choose(bank) }
+                            .contextMenu { if model.isAdded(bank) { Button(tr("Remove from List")) { model.remove(bank) } } }
                     }
                     if model.bank != .system { SwitchRow(name: tr("Use it for every part"), isOn: $model.fontForAll) }
+                    Row(title: tr("Add SoundFonts…")) { model.addSoundsPanel() }
+                        .help(tr("Files, or folders that hold some"))
                 }
                 VStack(spacing: 2) {
                     ValueRow(name: tr("Volume", in: "sound"), range: 0...1, standard: 1, value: $model.volume, readout: Readout(scale: 100, digits: 0))

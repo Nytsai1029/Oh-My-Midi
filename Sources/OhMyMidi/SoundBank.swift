@@ -11,15 +11,31 @@ struct SoundBank: Hashable, Identifiable {
     static let system = SoundBank(name: "Apple General MIDI",
                                   url: URL(fileURLWithPath: "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls"))
 
+    static let extensions = ["sf2", "dls"]
+    private static func isBank(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
+    private static func isFolder(_ url: URL) -> Bool { (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+    private static func banks(_ files: [URL]) -> [SoundBank] {
+        files.filter(isBank).sorted { $0.lastPathComponent < $1.lastPathComponent }.map { SoundBank(name: $0.deletingPathExtension().lastPathComponent, url: $0) }
+    }
+
     /// The system bank plus any SoundFonts in the usual audio folders.
     static func installed() -> [SoundBank] {
         let folders = [FileManager.SearchPathDomainMask.userDomainMask, .localDomainMask].flatMap {
             FileManager.default.urls(for: .libraryDirectory, in: $0).map { $0.appending(path: "Audio/Sounds/Banks") }
         }
-        let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
-        return [system] + files.filter { ["sf2", "dls"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .map { SoundBank(name: $0.deletingPathExtension().lastPathComponent, url: $0) }
+        return [system] + banks(folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] })
+    }
+
+    /// Whether a file is a SoundFont, or a folder that may hold some.
+    static func mayHold(_ url: URL) -> Bool { isBank(url) || isFolder(url) }
+    /// The SoundFonts among these files, and at any depth in these folders. Large folders take a while.
+    static func found(in places: [URL]) -> [SoundBank] {
+        banks(places.flatMap { place -> [URL] in
+            guard isFolder(place) else { return [place] }
+            let inside = FileManager.default.enumerator(at: place, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            // By path, because the enumerator spells some folders its own way.
+            return inside?.compactMap { ($0 as? URL).map { URL(fileURLWithPath: $0.path) } } ?? []
+        })
     }
 }
 

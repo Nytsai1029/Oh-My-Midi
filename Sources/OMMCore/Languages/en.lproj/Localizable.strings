@@ -53,6 +53,9 @@
 "“%@” now plays in time with the notes." = "“%@” now plays in time with the notes.";
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "“%@” does not seem to match the notes. Set where it starts under Sound.";
 "Use it for every part" = "Use it for every part";
+"Add SoundFonts…" = "Add SoundFonts…";
+"Files, or folders that hold some" = "Files, or folders that hold some";
+"Remove from List" = "Remove from List";
 
 /* Export */
 "export:Shape" = "Shape";
@@ -379,6 +382,8 @@
 "That look could not be read." = "That look could not be read.";
 "The look could not be saved there." = "The look could not be saved there.";
 "No usable colours in that picture." = "No usable colours in that picture.";
+"SoundFonts added: %@" = "SoundFonts added: %@";
+"There are no SoundFonts in that folder." = "There are no SoundFonts in that folder.";
 "Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks." = "Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks.";
 "This isn't a Standard MIDI File." = "This isn't a Standard MIDI File.";
 "This MIDI file has no notes." = "This MIDI file has no notes.";

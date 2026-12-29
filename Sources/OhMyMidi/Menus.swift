@@ -161,6 +161,8 @@ private struct SoundMenu: View {
     var body: some View {
         Menu(tr("Sound"), systemImage: "speaker.wave.2") {
             Picker(tr("Sound"), selection: Binding(get: { model.bank }, set: { model.choose($0) })) { ForEach(model.banks) { Text($0.name).tag($0) } }.pickerStyle(.inline).labelsHidden()
+            Divider()
+            Button(tr("Add SoundFonts…")) { model.addSoundsPanel() }
         }
         .disabled(model.recordingName != nil)
     }

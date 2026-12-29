@@ -51,6 +51,9 @@
 "“%@” now plays in time with the notes." = "「%@」已與音符對齊。";
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "「%@」似乎與音符不符。可在「聲音」中設定起始位置。";
 "Use it for every part" = "用於所有聲部";
+"Add SoundFonts…" = "加入 SoundFont…";
+"Files, or folders that hold some" = "可以選檔案，也可以選裝有它們的檔案夾";
+"Remove from List" = "從列表中移除";
 
 /* Export */
 "export:Shape" = "畫面比例";
@@ -377,6 +380,8 @@
 "That look could not be read." = "無法讀取該外觀。";
 "The look could not be saved there." = "無法將外觀儲存到該位置。";
 "No usable colours in that picture." = "這張圖片裡沒有可用的顏色。";
+"SoundFonts added: %@" = "已加入 SoundFont：%@ 個";
+"There are no SoundFonts in that folder." = "該檔案夾中沒有 SoundFont。";
 "Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks." = "Oh My Midi 可以打開 MIDI、音訊、SoundFont、圖片和外觀檔案。";
 "This isn't a Standard MIDI File." = "這不是標準 MIDI 檔案。";
 "This MIDI file has no notes." = "這個 MIDI 檔案沒有音符。";

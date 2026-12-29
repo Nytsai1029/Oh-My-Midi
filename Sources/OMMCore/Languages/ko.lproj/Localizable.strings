@@ -51,6 +51,9 @@
 "“%@” now plays in time with the notes." = "‘%@’의 재생을 음표에 맞췄습니다.";
 "“%@” does not seem to match the notes. Set where it starts under Sound." = "‘%@’은(는) 음표와 맞지 않는 것 같습니다. ‘소리’에서 시작 위치를 정할 수 있습니다.";
 "Use it for every part" = "모든 파트에 사용";
+"Add SoundFonts…" = "사운드폰트 추가…";
+"Files, or folders that hold some" = "파일 또는 파일이 들어 있는 폴더";
+"Remove from List" = "목록에서 제거";
 
 /* Export */
 "export:Shape" = "화면비";
@@ -377,6 +380,8 @@
 "That look could not be read." = "그 룩을 읽을 수 없습니다.";
 "The look could not be saved there." = "그 위치에 룩을 저장할 수 없습니다.";
 "No usable colours in that picture." = "그 그림에는 쓸 만한 색이 없습니다.";
+"SoundFonts added: %@" = "추가한 사운드폰트: %@";
+"There are no SoundFonts in that folder." = "이 폴더에는 사운드폰트가 없습니다.";
 "Oh My Midi opens MIDI, audio, SoundFonts, pictures and looks." = "Oh My Midi는 MIDI, 오디오, 사운드폰트, 그림, 룩 파일을 엽니다.";
 "This isn't a Standard MIDI File." = "표준 MIDI 파일이 아닙니다.";
 "This MIDI file has no notes." = "이 MIDI 파일에는 음표가 없습니다.";

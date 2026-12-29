@@ -68,7 +68,7 @@ import Testing
         // Moods and typefaces take their names from their cases.
         let words = Set(Self.sources.matches(of: #/\w+/#).map { $0.0.capitalized })
         for key in Self.english.keys {
-            let plain = key.contains(":") ? String(key.split(separator: ":", maxSplits: 1)[1]) : key
+            let plain = key.contains(#/:\S/#) ? String(key.split(separator: ":", maxSplits: 1)[1]) : key
             #expect(words.contains(plain) || Self.sources.contains("\"\(plain)\"") || Self.sources.contains("\"\(plain) "), "\(key)")
         }
     }
