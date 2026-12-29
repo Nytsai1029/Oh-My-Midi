@@ -162,7 +162,7 @@ final class Player {
     private func reload() throws {
         let resumesAt = position, wasRunning = engine.isRunning
         synth.silence()
-        engine.stop()
+        Synth.inTurn { engine.stop() }
         defer {
             if wasRunning {
                 startEngine()
@@ -178,7 +178,7 @@ final class Player {
         guard !engine.isRunning else { return }
         do {
             measured.at = -10
-            try engine.start()
+            try Synth.inTurn { try engine.start() }
             synth.preload(programs)
         } catch { NSLog("Audio engine did not start: \(error.localizedDescription)") }
     }
@@ -355,9 +355,9 @@ enum OfflineAudio {
             engine.attach(tape)
             engine.connect(tape, to: engine.mainMixerNode, format: file.processingFormat)
         }
-        try engine.start()
+        try Synth.inTurn { try engine.start() }
+        defer { Synth.inTurn { engine.stop() } }
         synth.preload(PlayEvent.programs(of: song))
-        defer { engine.stop() }
         if let file {
             let rate = file.processingFormat.sampleRate
             let from = AVAudioFramePosition(max(0, start - recordingStart) * rate)

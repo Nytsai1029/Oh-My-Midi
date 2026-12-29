@@ -27,7 +27,7 @@ struct SoundBank: Hashable, Identifiable {
 ///
 /// SoundFonts go to `Sampler`. Apple's sampler cannot stream fonts of several gigabytes: its readers stall and notes go silent.
 final class Synth {
-    private var general = Synth.makeUnit()
+    private var general = Synth.inTurn(Synth.makeUnit)
     private var fontUnit: AVAudioUnitMIDIInstrument?
     private var sampler: Sampler?, samplerURL: URL?, samplerNode: AVAudioSourceNode?
     private var usesFont = [Bool](repeating: false, count: 16)
@@ -37,6 +37,14 @@ final class Synth {
     private let isOffline: Bool
 
     init(isOffline: Bool = false) { self.isOffline = isOffline }
+
+    private static let turn = NSLock()
+    /// Apple's units share state between engines. When two are made, started, loaded or stopped at the same moment, as when a film
+    /// starts while the player changes its sound, they abort the app.
+    static func inTurn<T>(_ body: () throws -> T) rethrows -> T {
+        turn.lock(); defer { turn.unlock() }
+        return try body()
+    }
 
     private static func makeUnit() -> AVAudioUnitMIDIInstrument {
         AVAudioUnitMIDIInstrument(audioComponentDescription: AudioComponentDescription(
@@ -55,13 +63,14 @@ final class Synth {
     func load(_ bank: SoundBank, in engine: AVAudioEngine, format: AVAudioFormat? = nil) throws {
         precondition(!engine.isRunning)
         if output.engine == nil { engine.attach(output) }
-        if general.engine != nil { engine.detach(general) }
-        general = Self.makeUnit()
-        engine.attach(general)
-        engine.connect(general, to: output, fromBus: 0, toBus: 0, format: format)
-        Self.set(SoundBank.system.url, on: general)
-
-        if let fontUnit { engine.detach(fontUnit) }
+        Self.inTurn {
+            if general.engine != nil { engine.detach(general) }
+            general = Self.makeUnit()
+            engine.attach(general)
+            engine.connect(general, to: output, fromBus: 0, toBus: 0, format: format)
+            Self.set(SoundBank.system.url, on: general)
+            if let fontUnit { engine.detach(fontUnit) }
+        }
         if let samplerNode { engine.detach(samplerNode) }
         fontUnit = nil
         samplerNode = nil
@@ -83,11 +92,13 @@ final class Synth {
             engine.connect(node, to: output, fromBus: 0, toBus: 1, format: stereo)
             samplerNode = node
         } else {
-            let unit = Self.makeUnit()
-            engine.attach(unit)
-            engine.connect(unit, to: output, fromBus: 0, toBus: 1, format: format)
-            Self.set(bank.url, on: unit)
-            fontUnit = unit
+            fontUnit = Self.inTurn {
+                let unit = Self.makeUnit()
+                engine.attach(unit)
+                engine.connect(unit, to: output, fromBus: 0, toBus: 1, format: format)
+                Self.set(bank.url, on: unit)
+                return unit
+            }
         }
     }
 
@@ -114,9 +125,11 @@ final class Synth {
                 AudioUnitSetProperty(unit.audioUnit, AudioUnitPropertyID(kAUMIDISynthProperty_EnablePreload), AudioUnitScope(kAudioUnitScope_Global), 0, &on, 4)
             }
         }
-        setPreload(1)
-        for item in programs { send(0xC0 | item.channel, item.program, 0) }
-        setPreload(0)
+        Self.inTurn {
+            setPreload(1)
+            for item in programs { send(0xC0 | item.channel, item.program, 0) }
+            setPreload(0)
+        }
         for item in programs { send(0xC0 | item.channel, item.program, 0) }
     }
 
